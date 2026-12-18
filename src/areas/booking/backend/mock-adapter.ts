@@ -21,7 +21,7 @@ export function createMockBookingBackend(mock: ReturnType<typeof createBookingMo
     async bookAppointment(slotId,patientId,visitType,purpose) { return api.bookAppointment(actor,slotId,patientId,visitType,purpose); },
     async cancelAppointment(id,reason) { return api.cancelAppointment(actor,id,reason); },
     async setAppointmentOutcome(id,outcome) { return api.setAppointmentOutcome(actor,id,outcome); },
-    async upsertAvailability(slot) { return api.upsertAvailability(actor,slot); },
+    async upsertAvailability(slot,op) { return api.upsertAvailability(actor,slot,op); },
     async manageHospitalSlots(op,slot) { return api.manageHospitalSlots(actor,op,slot); }
   };
 }

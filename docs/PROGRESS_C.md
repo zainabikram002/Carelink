@@ -79,3 +79,170 @@ Five additional Node tests: cross-role shared mock, history, location/expiry,
 own appointments and cancellation boundary, input validation.
 UI build, screen rendering, shared route integration and live RPC tests pending.
 Next: doctor registration + profile and affiliation request screens.
+
+## Sixth increment — doctor onboarding and profile
+Fatima confirmed 38 Node tests and local commit 09b3b8b on
+feature/doctor-appointments (working tree clean). Nothing pushed.
+DoctorOnboarding.tsx and DoctorProfile.tsx draft the F5/F6 doctor-side
+screens with separate licence/affiliation receipt, documents, requests,
+invitation response, withdrawal and clinic application. No admin approval
+logic or new auth shell. Eight more Node tests for input checks and exact
+D RPC handoff. Draft c_doctor_registration.sql owns doctor_profiles only
+and uses a required trusted A/D bridge; no release or applied SQL. The
+server-only RPC grant is a proposed design for the public signup flow.
+Password and files go through A's service, not the PostgreSQL payload.
+See backend/ONBOARDING_INTEGRATION.md for exact integration requirements,
+auth/storage failure recovery and security checks. Profile reads and actual
+public registration service remain dependencies. React build/browser and
+Postgres tests remain pending. Next: consultation, prescription and report
+review forms and C clinical RPCs.
+
+## Seventh increment — clinical forms and C clinical backend
+Fatima confirmed 46 passing Node tests on her laptop (sixth patch commit not
+yet confirmed). Consultation, diagnosis, prescription demo, active medications
+and stop forms added to ClinicalRecords through an optional clinicalActions
+prop. Existing separate report review wired via parent callback. Adapter calls
+the PRD B record RPC and C prescription/review RPCs. C-only SQL draft
+c_clinical.sql implements P0 fictional allergy-class check, explicit override
+and auditing bridge, prescription status/history and separate reviewed report
+record, using mandatory A/B integration bridges. See CLINICAL_INTEGRATION.md.
+No real drug dosing, validated rules engine, new shared auth, direct B-table
+writes or deployed migrations. Eight new Node tests: 54 total. Actual UI
+build and browser; shared mock, SQL execute/RLS and privacy tests pending.
+Next: emergency access interface (A engine), clinic availability screen,
+then shared foundation integration and P0 end-to-end verification.
+
+## Eighth increment — emergency UI and clinic availability
+Fatima confirmed 54 tests passed locally. EmergencyAccess.tsx implements
+identity confirmation, declaration, summary-only view, shared and private
+expansion request stages, expiration display, authoritative closure and
+outcome note. No replacement A engine or fake reauthentication; unresolved
+A/B bridge interfaces documented in EMERGENCY_AVAILABILITY_INTEGRATION.md.
+DoctorAvailability.tsx uses the existing booking port for authorized clinic
+slot create/edit, read-only hospital schedule, overlap preview and booking
+history lock. Added nine Node tests (63 total). Actual A/B flows,
+react/browser, PostgreSQL execution and full shared integration remain
+pending. Next: build/test the Vite shared foundation and connect real
+adapters once available. Check current origin/main and feature branch
+status before committing or moving SQL into shared migration history.
+
+## Ninth increment — verified browser preview
+Fatima confirmed 63 Node tests locally. Last fetched origin/main still only
+has README.md; no shared foundation available. An external disposable preview
+(not a deployment or separate team app) compiles copies of the actual C
+components with React 18, strict TypeScript, Vite and Tailwind. Production build
+passed. Browser smoke exercised booking, doctor routes, sample allergy warning
+and save, profile and registration screens, emergency summary/shared/private
+steps and outcome note, read-only hospital slots, clinic slot creation and
+390px mobile layout with no page overflow or uncaught browser errors.
+It exposed an emergency countdown stale-clock bug: refresh the display clock
+when an authoritative session arrives. This C-only fix is included in the
+patch; the preview shell and fake A/B/D services must stay outside Git.
+The preview is fictional/in-memory, never a substitute for shared Auth,
+real SQL/RLS, signed storage, notifications, or actual emergency reauth.
+Next: commit C-only changes, verify origin/main/shared branch again, then
+integrate against actual approved shared files and test live APIs.
+
+## Tenth increment — revised doctor registration
+Fatima requested no PMDC field and no licence/degree document uploads, only
+a profile picture; a private clinic is optional. Revised C form/profile DTO,
+UI, validation, tests and signup bridge draft accordingly. No-workplace
+registration remains possible; no automatic affiliation or clinic application
+is created, no clinical privileges are granted. Manual professional
+verification remains pending with A/admin; a photo alone is not evidence of
+professional entitlement. This explicitly changes F5 in the existing PRD;
+the team must reconcile it with A/D's actual contracts before merging.
+All 63 Node tests, strict TypeScript and Vite compile passed in preparation.
+Browser smoke confirmed a single picture input and successful pending receipt
+without PMDC or workplace, then the other demo workflows passed. External
+preview source updated; preview does not belong in Git.
+
+## Eleventh increment — reference workspace theme
+Reworked C doctor overview/schedule to match the team's CareLink prototype:
+compact metric cards with outline Lucide icons, full-width divided workspace
+rows, original brand mark, typography and palette. Added reusable
+DoctorWorkspaceNav (assistant removed; unavailable P1 lookup gated).
+The external preview shell now has full-height white sidebar, breadcrumbs,
+clinician header, local DM Sans/Manrope fonts and mobile navigation drawer.
+Shared shell remains D-owned; see WORKSPACE_THEME_INTEGRATION.md.
+Strict TypeScript + Vite build and Chromium smoke (including revised
+registration, booking, clinical, emergency and availability) passed.
+Next priority: confirm shared foundation, then actual live integration,
+database permission/concurrency tests and end-to-end demo.
+
+## Twelfth increment — correct role-specific navigation
+Fatima requested removal of registration from doctor dashboard and conditional
+private clinic navigation. Removed all signup/patient links from DoctorWorkspaceNav.
+Clinic item requires current doctor profile with pending/info_requested/approved/
+suspended clinic request; absent, rejected, withdrawn or ended hide it.
+Initial optional clinic application is in Professional profile. Profile mutation
+callback invalidates/refetches server status; never grants workplace privileges.
+Preview home, public signup, patient appointments and doctor workspace are distinct
+views in the same disposable harness. Separate mock requests per doctor. 64 Node
+tests, strict TypeScript, Vite build and Chromium smoke passed, including no
+signup/patient links in doctor sidebar, application showing clinic item, withdrawal
+hiding it, and approved clinic at the other demo workplace. Real route authorization
+and current-user profile integration remain A/D dependencies. No main or deployment
+changes.
+
+## Thirteenth increment — backend validation and practical appointment times
+Appointment times are now a child action inside Today's schedule, not a separate
+doctor sidebar item. Hospital times are read-only; an approved clinic doctor
+can add/edit times and withdraw an unbooked time (including cancelled history).
+No new role or page in the shared shell is required. Existing
+upsert_availability(payload) supports an optional op: "delete" and still accepts
+the original upsert payload. Scope, booking locks and history preserved.
+Node suite: 65/65. Real isolated PostgreSQL integration suite: 17/17 groups
+passed, using test-only A/B/D bridge fixtures and actual C SQL, concurrent DB
+connections, and app-equivalent database roles. Includes all three migrations,
+permissions, transaction rollback, booking races, cross-workplace overlaps,
+registration and fictional clinical workflows. See
+src/areas/booking/backend/tests/README.md. No shared migrations applied or
+database credentials used. Actual Supabase auth, core FKs, role changes,
+notifications/session closure, record visibility and storage remain team
+integration gates, NOT completed live backend integration.
+Strict TypeScript and Vite build, desktop/mobile browser smoke passed for the
+updated schedule route, read-only hospital times, clinic add/remove and
+existing fictional workflows. Preview is separate from the team repo.
+
+## Fourteenth increment — appointments-only doctor schedule
+Doctor dashboard schedule displays real appointment summaries only (booked,
+checked-in, completed, and appointment rows). No empty time counts or hospital
+availability link. Hospital slot management stays with hospital admin.
+Private-clinic appointment-time editing belongs within Private clinic and
+requires an active approved clinic context and professional approval. The
+optional clinic editor prop does not change existing required component props,
+shared contracts, RPC signatures, migrations, auth or another module. Existing
+legacy availability route key is retained for integration compatibility but now
+highlights Private clinic; the component refuses hospital contexts without
+querying slots. Preview loads appointments without a slot-list dependency.
+65 Node tests passed. Strict TypeScript/Vite and Chromium smoke confirmed
+hospital and clinic schedule appointment-only, pending clinic hides the editor,
+approved active private clinic add/remove works, and baseline workflows pass.
+The shared shell may optionally supply clinicAppointmentTimes to the existing
+profile view when the active workplace is the authorized clinic; no required
+prop change or new route, nor changes to other teammates' files.
+
+## Fifteenth increment — doctor cancellation
+Doctor schedule remains appointments-only. A booked visit's details now
+offer Cancel appointment with a required reason and explicit confirmation.
+This calls the existing authenticated cancel_appointment(id, reason) RPC
+through cancelDoctorVisit; validates its response, closes linked access via
+the existing transactional booking-event bridge, and refreshes appointments.
+No production schema, RPC signature, patient module, admin module or auth
+changes. The shared doctor adapter must supply the optional cancelAppointment
+callback, for example:
+  cancelAppointment: async (id, reason) => {
+    await cancelDoctorVisit(bookingBackend, id, reason);
+    await refetchAppointments();
+  }
+The existing c_booking_event bridge must persist the patient notification
+using its already defined scoped payload. Real A/B notification delivery
+remains an integration gate; never create a separate notification service.
+The isolated SQL test fixture now checks patient-scoped notification insert,
+transaction rollback and exactly one notification on repeat attempts using the
+actual C cancellation RPC. Application suite 67/67, SQL groups 18/18.
+Strict TypeScript/Vite build and desktop/mobile Chromium smoke also passed:
+doctor schedule had no availability display, reason and confirmation were
+required, and the fictional patient view showed the cancelled booking plus a
+clearly labeled simulated notification.

@@ -111,9 +111,16 @@ export function createBookingMock(seed: Seed, clock = () => new Date(), makeId: 
       return copy(a);
     },
     listAppointments(actor) { return [...rows.values()].filter(a => canAccess(actor, a)).map(a => project(actor, a)); },
-    upsertAvailability(actor, slot) {
-      requireThat(actor.role === "doctor" && actor.approved && actor.doctorId === slot.doctorId && actor.locationId === slot.locationId && provider(slot.doctorId, slot.locationId)?.location.kind === "clinic",
+    upsertAvailability(actor, slot, op = "upsert") {
+      requireThat(actor.role === "doctor" && actor.approved && actor.doctorId === slot.doctorId && actor.locationId === slot.locationId && visibleProvider(slot.doctorId, slot.locationId)?.location.kind === "clinic",
         "FORBIDDEN", "Doctors may manage their approved clinic availability only.");
+      requireThat(op === "upsert" || op === "delete", "VALIDATION_FAILED", "Invalid operation.");
+      if (op === "delete") {
+        const existing = slots.get(slot.id);
+        requireThat(existing && existing.doctorId === slot.doctorId && existing.locationId === slot.locationId, "FORBIDDEN", "Slot unavailable.");
+        requireThat(!occupied(slot.id), "INVALID_TRANSITION", "Cancel the booking before removing its appointment time.");
+        const removed = copy(existing!); removedSlots.set(slot.id, removed); slots.delete(slot.id); return removed;
+      }
       return writeSlot(slot);
     },
     manageHospitalSlots(actor, op, slot) {

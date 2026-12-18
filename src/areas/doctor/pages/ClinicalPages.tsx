@@ -2,6 +2,8 @@ import * as React from "react";
 import { findRoutes, recordGroups, remainingSeconds, visibleRecords } from "../clinical";
 import type { CareRoute, SharedRecord } from "../clinical";
 import { reportReviewDraft } from "../workflows";
+import { ClinicalActions } from "./ClinicalActions";
+import type { ClinicalActionProps } from "./ClinicalActions";
 
 type Load<T> = { kind:"loading" | "denied" | "error" } | { kind:"ready"; data:T };
 type Base = { workplaceId:string; workplace:string; retry:()=>void; switchAccess:()=>void };
@@ -53,6 +55,7 @@ type ChartProps = Base & {
   openRecord:(id:string)=>void; endSession:(id:string)=>Promise<void>;
   review:(recordId:string,remarks:string)=>Promise<void>;
   prescribe?:()=>void; emergency?:()=>void;
+  clinicalActions?:Omit<ClinicalActionProps,"route"|"workplaceId"|"records"|"onRefresh">;
 };
 export function ClinicalRecords(props:ChartProps) {
   const now=useClock();
@@ -87,7 +90,7 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
         Appointment access · <span role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</span></div>
       <button className={button} onClick={()=>void close()}>End access</button>
     </div>
-    {actions.prescribe && <button className={button} onClick={actions.prescribe}>Add prescription</button>}
+    {actions.clinicalActions?<ClinicalActions {...actions.clinicalActions} route={route} workplaceId={actions.workplaceId} records={records} onRefresh={actions.retry}/>:actions.prescribe&&<button className={button} onClick={actions.prescribe}>Add prescription</button>}
     {recordGroups.map(([heading,kinds])=>{
       const items=records.filter(r=>kinds.some(k=>k===r.kind));
       return <details key={heading} className={card}>
@@ -98,28 +101,29 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
           <p className="text-sm">{r.date} · {sources[r.source]} {r.reviewed?"· Reviewed by doctor":""}</p>
           <button className={button} onClick={()=>actions.openRecord(r.id)}>View</button>
           {(r.kind==="lab" || r.kind==="upload") && !r.reviewed &&
-            <Review recordId={r.id} save={actions.review}/>}
+            <Review recordId={r.id} save={actions.review} refresh={actions.retry}/>}
         </article>)}
       </details>;
     })}
     {actions.emergency && <button className={button} onClick={actions.emergency}>Emergency access</button>}
   </section>;
 }
-function Review({recordId,save}:{recordId:string;save:ChartProps["review"]}) {
+function Review({recordId,save,refresh}:{recordId:string;save:ChartProps["review"];refresh:()=>void}) {
   const [text,setText]=React.useState("");
   const [state,setState]=React.useState<"idle"|"saving"|"saved"|"error">("idle");
   return <details><summary className="cursor-pointer text-sm font-bold">Review report</summary>
     <form className="mt-2 space-y-2" onSubmit={async e=>{
       e.preventDefault();
-      if(!text.trim() || state==="saving" || state==="saved") return;
+      if(!text.trim() || state!=="idle") return;
       const draft=reportReviewDraft(recordId,text);
       setState("saving");
       try {await save(draft.recordId,draft.remarks);setText("");setState("saved");}
       catch {setState("error");}
     }}>
-      <label>Interpretation and remarks<textarea className={input} value={text} required
-        disabled={state==="saving" || state==="saved"} onChange={e=>setText(e.target.value)}/></label>
-      <button className={button} disabled={!text.trim() || state==="saving" || state==="saved"}>Save separate review</button>
+      <label>Interpretation and remarks<textarea className={input} value={text} required maxLength={4000}
+        disabled={state!=="idle"} onChange={e=>setText(e.target.value)}/></label>
+      <button className={button} disabled={!text.trim() || state!=="idle"}>Save separate review</button>
+      {state==="error"&&<button type="button" className={button} onClick={refresh}>Refresh chart</button>}
       <p role="status">{{idle:"",saving:"Saving…",saved:"Review saved.",error:"Review could not be confirmed. Check access and refresh."}[state]}</p>
     </form>
   </details>;

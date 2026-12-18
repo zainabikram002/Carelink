@@ -32,3 +32,14 @@ test("admin responses hide patient ID, purpose and cancellation reason",()=>{
   assert.equal(cancelled.cancellationReason,undefined);
   assert.equal(cancelled.patientId,"Masked");
 });
+test("clinic doctor removes an unbooked time but cannot remove a booked time",()=>{
+  const {api,seed}=setup();
+  const s={...seed.slots[0],id:"clinic-removal",doctorId:ids.otherDoctor,locationId:ids.westEnd};
+  api.upsertAvailability(actors.clinicDoctor,s);
+  const a=api.bookAppointment(actors.patient,s.id,ids.amina,"Consultation","Demo");
+  assert.throws(()=>api.upsertAvailability(actors.clinicDoctor,s,"delete"),isCode("INVALID_TRANSITION"));
+  api.cancelAppointment(actors.patient,a.id,"Demo cancelled");
+  api.upsertAvailability(actors.clinicDoctor,s,"delete");
+  assert.equal(api.listSlots(actors.patient,ids.otherDoctor,ids.westEnd).length,0);
+  assert(api.listAppointments(actors.patient).some(x=>x.id===a.id&&x.status==="cancelled"));
+});

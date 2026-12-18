@@ -60,7 +60,7 @@ Once the shared 000_core.sql and contracts are available:
 - A must implement real closure; a frontend event or queued mock is insufficient.
 - P1 rescheduling not implemented.
 
-## Backend acceptance tests (not yet executed)
+## Backend acceptance tests — isolated PostgreSQL passed; shared integration pending
 - Connect as anon, patient, unrelated patient, approved doctor at the right and
   wrong workplaces, hospital admin and unrelated hospital admin. Confirm direct
   SELECT/INSERT/UPDATE/DELETE and internal helper execution are denied.
@@ -78,6 +78,13 @@ Once the shared 000_core.sql and contracts are available:
 - Verify audit and notifications, exact RPC return types, timestamps in UTC,
   and negative cases for auth changes while requests are in flight.
 
-Status: Node tests exercise the TypeScript mock and transport adapter only.
-PostgreSQL migration execution, actual concurrency, auth/RLS, extension,
-shared bridge behavior and full TypeScript/React builds are not yet verified.
+Status: 65 Node tests and 17 isolated PostgreSQL groups passed, including the
+three C migrations, PostgreSQL grants, btree_gist constraints, real concurrent
+connections, scope checks, and rollback when the test event bridge fails.
+The test-only fixtures are not actual Supabase Auth or A/B/D implementations.
+See tests/README.md for the safe reproducible harness. Shared bridge behavior,
+FKs, role revocation races and deployment remain unverified. The clinic doctor
+can remove an unbooked time using the existing upsert_availability(payload)
+with op: "delete"; default payload shape/operation are unchanged. Removal is
+soft; booked/completed slots cannot be removed. Confirm the additive payload
+field with the team before integration.

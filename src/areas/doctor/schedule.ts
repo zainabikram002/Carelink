@@ -1,5 +1,6 @@
 import { scheduleForDay } from "./workflows.ts";
 import type { AppointmentStatus } from "../booking/contracts.ts";
+import type { BookingBackend } from "../booking/backend/rpc.ts";
 
 // Local view model only. Supply already-authorized summaries through the team adapter.
 export type VisitSummary = {
@@ -27,3 +28,14 @@ export const visitTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Karachi", day: "numeric", month: "short",
   hour: "numeric", minute: "2-digit", hour12: true
 });
+
+
+// Doctor-only UI helper; the authenticated booking RPC is the authority for
+// actor/workplace scope, status transitions, session closure and notification.
+export const validDoctorCancelReason = (reason: string) =>
+  reason.trim().length > 0 && reason.trim().length <= 1000;
+export async function cancelDoctorVisit(api: Pick<BookingBackend,"cancelAppointment">, id: string, reason: string) {
+  if (!id || !validDoctorCancelReason(reason)) throw new Error("Enter a cancellation reason.");
+  const result = await api.cancelAppointment(id, reason.trim());
+  if (result.id !== id || result.status !== "cancelled") throw new Error("Cancellation not confirmed.");
+}

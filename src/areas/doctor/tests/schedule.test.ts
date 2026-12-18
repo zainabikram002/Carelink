@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { splitSchedule } from "../schedule.ts";
+import { splitSchedule, cancelDoctorVisit } from "../schedule.ts";
 import type { DoctorDay, VisitSummary } from "../schedule.ts";
 function visit(hour: number, status: VisitSummary["status"] = "booked"): VisitSummary {
   return { id:String(hour), startsAt:new Date(Date.UTC(2026,11,19,hour)).toISOString(),
@@ -25,4 +25,37 @@ test("cancelled visits are hidden and finished visits do not count as waiting",(
 });
 test("empty schedule has no invented appointments",()=>{
   assert.deepEqual(splitSchedule(day([])),{today:[],upcoming:[],booked:0,checkedIn:0});
+});
+
+
+test("doctor cancellation uses the existing booking port and notifies the scoped patient through its event",async()=>{
+  const {createBookingMock}=await import("../../booking/mock.ts");
+  const {createMockBookingBackend}=await import("../../booking/backend/mock-adapter.ts");
+  const {actors,bookingSeed,ids}=await import("../../booking/tests/fixtures.ts");
+  const now=new Date("2026-12-19T04:00:00Z"),seed=bookingSeed(now),mock=createBookingMock(seed,()=>now);
+  const row=mock.api.bookAppointment(actors.patient,seed.slots[0].id,ids.amina,"Consultation","Demo");
+  const own=createMockBookingBackend(mock,actors.doctor);
+  const other=createMockBookingBackend(mock,actors.clinicDoctor);
+  await assert.rejects(()=>cancelDoctorVisit(other,row.id,"Wrong workplace"),/Appointment unavailable/);
+  await assert.rejects(()=>cancelDoctorVisit(own,row.id,"   "),/reason/);
+  assert.equal(mock.snapshot().events.length,1);
+  await cancelDoctorVisit(own,row.id,"  Doctor unavailable  ");
+  const patient=mock.api.listAppointments(actors.patient).find(a=>a.id===row.id);
+  assert.equal(patient?.status,"cancelled");
+  assert.equal(patient?.cancellationReason,"Doctor unavailable");
+  const event=mock.snapshot().events.at(-1);
+  assert.equal(event?.action,"appointment.cancelled");
+  assert.equal(event?.appointment.patientId,ids.amina);
+  assert.equal(event?.actor.role,"doctor");
+  assert.deepEqual(mock.snapshot().pendingSessionClosures,[row.id]);
+  await assert.rejects(()=>cancelDoctorVisit(own,row.id,"Second cancel"),/not active/);
+  assert.equal(mock.snapshot().events.length,2);
+});
+test("doctor cancellation fails closed on invalid reason or unconfirmed result",async()=>{
+  let called=0;
+  const api={cancelAppointment:async(id:string,reason:string)=>{called++;return {id,slotId:"s",patientId:"p",doctorId:"d",locationId:"l",visitType:"Demo",purpose:"Demo",status:"booked" as const};}};
+  await assert.rejects(()=>cancelDoctorVisit(api,"id","x".repeat(1001)),/reason/);
+  assert.equal(called,0);
+  await assert.rejects(()=>cancelDoctorVisit(api,"id","Demo"),/not confirmed/);
+  assert.equal(called,1);
 });

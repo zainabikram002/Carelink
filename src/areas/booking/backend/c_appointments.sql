@@ -237,10 +237,11 @@ end $$;
 
 create function public.upsert_availability(payload jsonb) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
-declare a jsonb := public.c_actor();
+declare a jsonb := public.c_actor(); op text := coalesce(payload->>'op','upsert');
 begin
   if a->>'role'<>'doctor' then raise exception 'FORBIDDEN'; end if;
-  return public.c_write_slot(a,'upsert',payload);
+  if op not in ('upsert','delete') then raise exception 'VALIDATION_FAILED'; end if;
+  return public.c_write_slot(a,op,payload);
 end $$;
 create function public.manage_hospital_slots(op text, payload jsonb) returns jsonb
 language plpgsql security definer set search_path = pg_catalog, pg_temp as $$

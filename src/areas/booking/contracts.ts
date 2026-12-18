@@ -28,7 +28,7 @@ export type BookingPort = {
   cancelAppointment(actor: Actor, id: Id, reason: string): Appointment;
   setAppointmentOutcome(actor: Actor, id: Id, outcome: "completed" | "no_show"): Appointment;
   listAppointments(actor: Actor): Appointment[];
-  upsertAvailability(actor: Actor, slot: Slot): Slot;
+  upsertAvailability(actor: Actor, slot: Slot, op?: "upsert" | "delete"): Slot;
   manageHospitalSlots(actor: Actor, op: "create" | "edit" | "delete", slot: Slot): Slot;
 };
 export const bookingRpcNames = {

@@ -13,7 +13,7 @@ export interface BookingBackend {
   bookAppointment(slotId: Id, patientId: Id, visitType: string, purpose: string): Promise<Appointment>;
   cancelAppointment(id: Id, reason: string): Promise<Appointment>;
   setAppointmentOutcome(id: Id, outcome: "completed" | "no_show"): Promise<Appointment>;
-  upsertAvailability(slot: Slot): Promise<Slot>;
+  upsertAvailability(slot: Slot, op?: "upsert" | "delete"): Promise<Slot>;
   manageHospitalSlots(op: "create" | "edit" | "delete", slot: Slot): Promise<Slot>;
 }
 const messages: Record<BookingErrorCode, string> = {
@@ -74,7 +74,7 @@ export function createBookingBackend(rpc: RpcTransport): BookingBackend {
     bookAppointment: (slotId, patientId, visitType, purpose) => call("book_appointment", { slot_id: slotId, patient_id: patientId, visit_type: visitType, purpose }, appointment),
     cancelAppointment: (id, reason) => call("cancel_appointment", { id, reason }, appointment),
     setAppointmentOutcome: (id, outcome) => call("set_appointment_outcome", { id, outcome }, appointment),
-    upsertAvailability: payload => call("upsert_availability", { payload }, slot),
+    upsertAvailability: (payload, op = "upsert") => call("upsert_availability", { payload: op === "delete" ? { ...payload, op } : payload }, slot),
     manageHospitalSlots: (op, payload) => call("manage_hospital_slots", { op, payload }, slot)
   };
 }
