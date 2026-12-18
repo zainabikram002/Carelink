@@ -1,5 +1,3 @@
-import { mountPreview } from '../../src/Preview'
-import { adminRoles } from '../../src/contract/enums'
-import { Hospital, ShieldCheck } from 'lucide-react'
+import { mountAccess } from '../../src/auth/mountAccess'
 
-mountPreview('admin', adminRoles, [Hospital, ShieldCheck])
+mountAccess('admin')

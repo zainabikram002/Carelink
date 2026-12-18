@@ -1,0 +1,75 @@
+/* Scoped to the temporary access screens. Shared components remain with Module D. */
+.auth-page {
+  @apply min-h-screen pb-10 text-navy;
+  background: linear-gradient(135deg, #dbeafe, #f2f7fb 65%, #e4f1f4);
+}
+.auth-header {
+  @apply mx-auto flex max-w-[1180px] flex-wrap items-center justify-between gap-2 px-8 py-[22px];
+}
+.auth-page main { @apply mx-auto mt-10 max-w-[1164px] px-8; }
+.auth-columns {
+  @apply grid overflow-hidden rounded-card border border-line bg-white;
+  grid-template-columns: minmax(240px, .85fr) minmax(380px, 1.15fr);
+  box-shadow: 0 20px 50px #163d611c;
+}
+.auth-art {
+  @apply relative grid min-h-[510px] place-items-center overflow-hidden;
+  background: linear-gradient(145deg, #c9e1f7, #dbeafe 60%, #d5eaed);
+}
+.auth-mark {
+  @apply absolute left-7 top-7 size-[42px] rounded-card bg-navy p-2 text-ice;
+}
+.auth-art::before {
+  content: '';
+  position: absolute;
+  width: 85%;
+  height: 55%;
+  border: 1px solid #759fc466;
+  border-radius: 50%;
+  transform: rotate(-24deg);
+  box-shadow: 0 0 0 27px #ffffff25;
+}
+.auth-art-card {
+  @apply relative w-3/4 max-w-[300px] rounded-card border border-line bg-white/95 p-5;
+  box-shadow: 0 16px 35px #173d6322;
+}
+.auth-panel { @apply min-w-0 px-9 py-[34px]; }
+.auth-message { @apply mx-auto max-w-md rounded-card border border-line bg-white p-7; }
+.auth-panel h1, .auth-message h1 { @apply font-display text-[26px] font-extrabold leading-tight tracking-tight; }
+.auth-message h1 { @apply mb-3; }
+.auth-roles { @apply mt-4 flex flex-wrap gap-1.5; }
+.auth-roles a {
+  @apply rounded-control border border-line px-4 py-2 text-[13px] font-semibold text-slate-600 hover:bg-paper;
+}
+.auth-roles a[aria-current] { @apply border-focus bg-ice text-navy; }
+.auth-tabs { @apply mt-5 flex gap-6 border-b border-line text-sm font-semibold text-slate-600; }
+.auth-tabs a { @apply border-b-2 border-transparent py-2; }
+.auth-tabs a[aria-current] { @apply border-navy text-navy; }
+.auth-form label { @apply mb-1.5 mt-4 block text-sm font-semibold; }
+.auth-form input:not([type="hidden"]) {
+  @apply block h-11 w-full rounded-control border border-line pl-3 text-[15px] text-ink;
+}
+.auth-form input[aria-invalid="true"] { @apply border-danger; }
+.auth-form [role="alert"] { @apply mt-2 text-sm text-danger; }
+.auth-form [role="status"] { @apply mt-3 rounded-control bg-ice px-3 py-2 text-sm; }
+.auth-primary {
+  @apply flex min-h-[46px] items-center justify-center gap-3 rounded-control bg-navy px-4 font-semibold text-white hover:bg-ink disabled:opacity-60;
+}
+@media (max-width: 850px) {
+  .auth-page main { @apply mt-4 px-5; }
+  .auth-panel { @apply p-6; }
+  .auth-art-card { @apply w-[86%] p-4; }
+}
+@media (max-width: 700px) {
+  .auth-header { @apply px-5 py-4; }
+  .auth-header a { @apply text-xl; }
+  .auth-columns { grid-template-columns: minmax(0, 1fr); }
+  .auth-art { @apply min-h-[220px]; }
+  .auth-mark { @apply left-3 top-3 size-7 p-1; }
+  .auth-art-card { @apply w-[210px] p-3; }
+  .auth-art-card h2 { @apply mb-1 text-xl; }
+  .auth-art-card > div { @apply py-1 leading-tight; }
+  .auth-panel { @apply px-4 py-5; }
+  .auth-panel h1 { @apply text-[22px]; }
+  .auth-roles a { @apply flex-1 whitespace-nowrap px-2 text-center text-xs; }
+}

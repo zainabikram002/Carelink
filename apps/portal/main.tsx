@@ -1,5 +1,3 @@
-import { mountPreview } from '../../src/Preview'
-import { portalRoles } from '../../src/contract/enums'
-import { HeartPulse, Stethoscope, FlaskConical } from 'lucide-react'
+import { mountAccess } from '../../src/auth/mountAccess'
 
-mountPreview('portal', portalRoles, [HeartPulse, Stethoscope, FlaskConical])
+mountAccess('portal')

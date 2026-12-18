@@ -13,27 +13,27 @@ const sites = [
 
 for (const site of sites) {
   const url = `http://127.0.0.1:${site.port}`
-  test(`${site.name} shows only its preview roles and supports keyboard navigation`, async ({ page }) => {
+  test(`${site.name} shows only its sign-in roles and supports keyboard navigation`, async ({ page }) => {
     const errors: string[] = []
     page.on('pageerror', e => errors.push(e.message))
     await page.setViewportSize({ width: site.width, height: 800 })
     await page.goto(url)
-    await expect(page.getByRole('heading', { name: site.name })).toBeVisible()
+    await expect(page).toHaveTitle(site.name)
     await expect(page.getByText('Demo workspace · fictional data')).toBeVisible()
-    await expect(page.getByText('Mock mode')).toBeVisible()
+    await expect(page.getByText(/Mock sign-in/)).toBeVisible()
     const links = page.getByRole('navigation').getByRole('link')
     await expect(links).toHaveText(site.roles)
     await links.first().focus()
     await page.keyboard.press('Enter')
     await expect(links.first()).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByRole('status')).toContainText('still in development')
-    await expect(page.locator('input')).toHaveCount(0)
+    await expect(page.getByLabel('Email address')).toBeVisible()
+    await expect(page.getByLabel('Password', { exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(site.width)
     expect(errors).toEqual([])
   })
 
-  test(`${site.name} rejects foreign preview links and unknown routes`, async ({ page }) => {
-    for (const path of [site.invalid, '/signin?role=' + site.other]) {
+  test(`${site.name} rejects foreign sign-in links and unknown routes`, async ({ page }) => {
+    for (const path of [site.invalid, '/signin?role=' + site.other, '/signup/hospital_admin']) {
       await page.goto(url + path)
       await expect(page.getByRole('heading', { name: 'Page unavailable' })).toBeVisible()
       await expect(page.getByRole('navigation')).toHaveCount(0)

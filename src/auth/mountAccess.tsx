@@ -1,0 +1,52 @@
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { Plus } from 'lucide-react'
+import { siteRoles, type Site } from '../contract/enums'
+import { roleHome } from '../contract/routes'
+import { site } from '../data'
+import copy from '../i18n/en.json'
+import { SessionProvider } from './SessionProvider'
+import { SignIn, Unavailable } from './SignIn'
+import { RequireRole, SignedIn } from './RequireRole'
+import '../base.css'
+import './auth.css'
+
+export function mountAccess(expected: Site) {
+  const root = document.getElementById('root')
+  if (!root || expected !== site) throw new Error('Unexpected site configuration')
+  const queryClient = new QueryClient()
+
+  createRoot(root).render(<StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <div className="auth-page">
+          <header className="auth-header">
+            <Link to="/" className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-tight">
+              <Plus aria-hidden className="size-[34px] rounded-[10px] bg-navy p-1.5 text-ice" strokeWidth={4} />
+              {site === 'admin' ? copy.admin : 'CareLink'}
+            </Link>
+            <span className="text-xs font-medium text-slate-600">{copy.demo}</span>
+          </header>
+          <main>
+            <SessionProvider>
+              <Routes>
+                <Route path="/" element={<SignIn />} />
+                <Route path="/signin" element={<SignIn />} />
+                {site === 'portal' && <>
+                  <Route path="/signup/patient" element={<SignIn signup="patient" />} />
+                  <Route path="/signup/doctor" element={<SignIn signup="doctor" />} />
+                  <Route path="/app/book/*" element={<RequireRole roles={['patient']}><SignedIn /></RequireRole>} />
+                </>}
+                {siteRoles[site].map(role => <Route key={role} path={roleHome[role] + '/*'}
+                  element={<RequireRole roles={[role]}><SignedIn /></RequireRole>} />)}
+                <Route path="*" element={<Unavailable />} />
+              </Routes>
+            </SessionProvider>
+          </main>
+        </div>
+      </BrowserRouter>
+    </QueryClientProvider>
+  </StrictMode>)
+}
