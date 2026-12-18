@@ -1,0 +1,38 @@
+# Proposed API catalog
+
+The [typed contract](../src/contract/api.ts) gives the ordered §4.4 parameter names and proposed results. [Data shapes](../src/contract/types.ts), [status values](../src/contract/enums.ts), [initial validation](../src/contract/schemas.ts) and [18 error messages](../src/contract/errors.ts) await approval. No endpoint is implemented in Phase 0. Optional catalog signatures reserve names only.
+
+The frontend calls camelCase methods, for example `api.booking.bookAppointment(slotId, patientId, visitType, purpose)`. The adapter maps to named RPC fields `slot_id`, `patient_id`, `visit_type`, `purpose`. Map snake_case rows to camelCase results. Reject known server codes with `ApiError`. Never forward raw exceptions, credentials, medical details or stack traces.
+
+| Owner | Frontend area | RPC names | Additional client methods |
+| --- | --- | --- | --- |
+| A | `api.auth` | `resolve_active_role`, `switch_role_context`, `record_consent` | `signIn`, `signOut`, `requestPasswordReset`, `resetPassword`, `verifyOtp`, `getSession` |
+| A | `api.verification` | `review_verification`, `provision_org_user`, `set_account_status` | — |
+| A | `api.access` | `request_access`, `review_lookup_request`, `touch_session`, `end_access_session`, `expand_emergency_access`, `review_emergency_event` | `openEmergency` |
+| A | `api.healthCard` | `issue_health_card_token`, `revoke_health_card_token`, `resolve_health_card_token` | — |
+| A | `api.audit` | `verify_audit_chain` | — |
+| A | `api.notifications` | `mark_notification_read`, `mark_all_notifications_read` | `list` |
+| B | `api.patient` | `register_patient`, `transition_minor_to_adult`, `upsert_emergency_profile` | `getProfile`, `updateProfile`, `getOverview`, `getHealthProfile`, `getAccessActivity` |
+| B | `api.records` | `create_medical_record`, `update_medical_record`, `add_record_addendum`, `set_record_visibility`, `quarantine_record`, `submit_correction_request` | `listTimeline`, `getRecord`, `getSignedFileUrl`, `uploadExternal`, `listDoctorTimeline`, `getEmergencySummary` |
+| B | `api.lab` | `lab_verify_patient`, `decide_lab_submission`, `cancel_lab_submission` | `submit` |
+| C | `api.doctor` | `register_doctor`, `start_handover` | — |
+| C | `api.clinical` | `check_prescription_safety`, `create_prescription`, `stop_prescription`, `get_active_medications`, `create_report_review`, `create_episode`, `add_record_to_episode`, `respond_correction_request` | — |
+| C | `api.booking` | `search_providers`, `book_appointment`, `reschedule_appointment`, `cancel_appointment`, `set_appointment_outcome`, `upsert_availability`, `manage_hospital_slots` | — |
+| D | `api.affiliations` | `submit_affiliation_request`, `respond_affiliation_info`, `accept_hospital_invite`, `withdraw_request`, `invite_doctor`, `review_affiliation`, `submit_clinic_application`, `review_clinic_application` | — |
+| D | `api.admin` | `assisted_register_patient`, `resolve_dispute`, `add_investigation_note`, `update_platform_setting` | `getHospitalStats`, `getPlatformStats`, `listActivity`, `getEmergencyFeed`, `exportAuditCsv` |
+
+## Cross-module interfaces
+
+- A implements the auth client, `a-login-guard`, `a-emergency-open`, `a-session-reaper` and `a-pattern-scan`. The scanner is listed as P1 in §3.5, but required suspicious flags are P0 under §0.5. Retain those flags for P0.
+- A's internal SQL helpers are `has_doctor_privilege(doctor_id, ctx_type, ctx_id)`, `has_active_access(doctor_user_id, patient_id, scope)`, `log_audit(...)` and `notify(user_id, type, title, body, entity_type, entity_id, idempotency_key)`. Propose `log_audit(action, entity_type, entity_id, metadata)` with actor and context taken from trusted server state. No direct browser exposure. Serialize hash-chain appends. Use identical §4.6 event names across modules.
+- B implements internal `generate_carelink_id()` and `hash_identity(n)`, `v_patient_timeline`, `v_patient_timeline_for_doctor`, `v_emergency_summary`, `v_patient_access_log`, `b-external-upload`, `b-lab-submit`, `b-quarantine-reaper` and `b-fileurl` for `get_signed_file_url(attachment_id)`. Use private storage and five-minute audited URLs. C writes records through B. The patient timeline has 25 rows per page.
+- C owns clinical and booking APIs, including hospital slot management consumed by D. Booking outcome and cancellation must close the linked A session in the same transaction. C's doctor registration coordinates A licence review and D affiliation requests separately.
+- D owns all eight F6 RPCs on page 23, the views `v_hospital_stats`, `v_platform_stats`, `v_admin_activity`, `v_emergency_feed` and optional `d-auditexport` for `export_audit_csv(filters)`. No clinical joins in admin responses.
+
+## Proposed schema keys
+
+- `profiles.id = auth.users.id`. Other tables have their own UUID, created_at and updated_at. Writers must advance updated_at. Use `patients.id` for patient data and `doctors.id` for workplace links. The access engine uses `doctors.user_id` for `doctor_user_id`.
+- A role assignment has a nullable context pair. Patient and main admin are unscoped. Hospital admin and laboratory staff require an existing organization of the correct type. A doctor may have an unscoped onboarding role. Membership alone grants no patient privileges.
+- A creates the affiliation, clinic application and location tables. D owns transition writes. D must check the current state and affected organization under lock. The initial partial unique index rejects duplicate open doctor/hospital relationships.
+- C adds the foreign key from `access_sessions.appointment_id` to its future `appointments.id` in a later migration. A must still enforce patient, doctor, workplace, session lifetime and privilege consistency. No browser may set the effective role or patient scope by passing an ID.
+- The initial database denies direct application grants. Each owner supplies tested policies, checked security-definer RPCs with fixed search paths and limited execute grants, and auditable mutations before enabling reads or writes.
