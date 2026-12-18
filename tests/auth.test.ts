@@ -40,16 +40,18 @@ describe('Day 1 mock auth', () => {
   })
 
   it('blocks the sixth attempt until fifteen minutes after failure five', async () => {
-    const { auth, demo } = createMockAuth('portal')
+    const storage = store()
+    const { auth, demo } = createMockAuth('portal', storage)
     const { email, password } = demo.credentials('patient')
     for (let i = 0; i < 5; i++) {
       vi.advanceTimersByTime(minute)
       await expect(auth.signIn(email, 'wrong', 'patient')).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
     }
     vi.advanceTimersByTime(15 * minute - 1)
-    await expect(auth.signIn(email.toUpperCase(), password, 'patient')).rejects.toMatchObject({ code: 'RATE_LIMITED' })
+    const restored = createMockAuth('portal', storage).auth
+    await expect(restored.signIn(email.toUpperCase(), password, 'patient')).rejects.toMatchObject({ code: 'RATE_LIMITED' })
     vi.advanceTimersByTime(1)
-    await expect(auth.signIn(email, password, 'patient')).resolves.toMatchObject({ roles: ['patient'] })
+    await expect(restored.signIn(email, password, 'patient')).resolves.toMatchObject({ roles: ['patient'] })
   })
 
   it.each(['suspended', 'inactive'] as const)('blocks and logs %s accounts', async status => {

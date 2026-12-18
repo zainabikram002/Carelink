@@ -13,7 +13,7 @@ export const data = dataConfig({
 export const site: Site = import.meta.env.MODE === 'admin' ? 'admin' : 'portal'
 
 const workspace = import.meta.env.DEV && data.mode === 'mock'
-  ? (await import('./mock')).createMockWorkspace(site, window.sessionStorage)
+  ? (await import('./mock')).createMockWorkspace(site, typeof window === 'undefined' ? undefined : window.sessionStorage)
   : null
 
 export const demo = workspace?.demo

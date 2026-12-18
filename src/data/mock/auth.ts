@@ -136,12 +136,19 @@ export function createMockAuth(site: Site, storage?: Store, f = createFixtures()
     async signIn(email, password, role) {
       const normalized = email.trim().toLowerCase()
       const account = accounts.find(a => a.email === normalized && a.role === role)
-      const prior = failures.get(normalized) ?? []
-      if (prior.length >= 5 && Date.now() < prior[prior.length - 1]! + 15 * minute) deny('RATE_LIMITED')
+      // Preserve known account lockouts across reloads without persisting typed email addresses.
+      const owner = accounts.find(a => a.email === normalized)
+      const failureKey = owner && `${key}.failures.${owner.userId}`
+      const saved = failureKey && storage?.getItem(failureKey)
+      const prior = saved ? saved.split(',').map(Number).filter(Number.isFinite) : failures.get(normalized) ?? []
+      const last = prior.at(-1)
+      if (prior.length >= 5 && last !== undefined && Date.now() < last + 15 * minute) deny('RATE_LIMITED')
       if (!account || !signInSchema(site).safeParse({ email: normalized, password, role }).success ||
           password !== (passwords.get(account.userId) ?? f.mockPassword)) {
         const recent = prior.filter(t => t > Date.now() - 15 * minute)
-        failures.set(normalized, [...recent, Date.now()])
+        recent.push(Date.now())
+        failures.set(normalized, recent)
+        if (failureKey) storage?.setItem(failureKey, recent.join(','))
         deny('UNAUTHENTICATED')
       }
       if (account.status !== 'active') {
@@ -150,6 +157,7 @@ export function createMockAuth(site: Site, storage?: Store, f = createFixtures()
       }
       const session = save(defaultContext(f, account))
       failures.delete(normalized)
+      if (failureKey) storage?.removeItem(failureKey)
       log('auth.login', account.userId)
       return session
     },
