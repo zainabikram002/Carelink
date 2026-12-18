@@ -1,4 +1,4 @@
--- Run as migration owner after a_auth in a disposable test database. Each fixture
+-- Run as migration owner after all A migrations in a disposable test database. Each fixture
 -- uses a separate Auth session and tests execute with the actual database grants.
 begin;
 create function pg_temp.uid(n int) returns uuid language sql immutable as $$
@@ -134,6 +134,133 @@ set local role authenticated;
 select pg_temp.claims(3);
 select public.switch_role_context('doctor','hospital',pg_temp.uid(30));
 reset role;
+
+-- B/C's internal read helper runs as the migration owner with the caller's JWT.
+create function pg_temp.can_read(scope text) returns boolean language sql security definer
+set search_path=public,pg_temp as $$
+  select public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),$1)
+$$;
+do $$ begin
+  assert not has_function_privilege('authenticated','public.has_active_access(uuid,uuid,text)','EXECUTE');
+  assert not has_function_privilege('authenticated','public.a_reap_sessions()','EXECUTE');
+  assert not has_table_privilege('authenticated','public.health_card_tokens','SELECT');
+  assert not has_table_privilege('authenticated','public.emergency_access_logs','SELECT');
+end $$;
+
+set local role authenticated;
+do $$
+declare
+  card jsonb;
+  old_card jsonb;
+  ref jsonb;
+  sid uuid;
+  args jsonb := jsonb_build_object('ctx',jsonb_build_object('type','hospital','id',pg_temp.uid(30)),
+    'category','critical_trauma','reason','Synthetic test emergency declaration','acknowledged',true);
+begin
+  perform pg_temp.claims(1);
+  begin
+    perform public.issue_health_card_token(pg_temp.uid(42));
+    raise exception 'Issued for another patient';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  old_card := public.issue_health_card_token(pg_temp.uid(41));
+  perform pg_temp.claims(3);
+  ref := public.resolve_health_card_token(old_card->>'token');
+  assert ref ? 'patientRef' and ref-'patientRef'='{}' and ref->>'patientRef'<>pg_temp.uid(41)::text;
+  assert not pg_temp.can_read('summary') and not pg_temp.can_read('shared');
+  perform pg_temp.claims(1);
+  card := public.issue_health_card_token(pg_temp.uid(41));
+  assert card->>'token'<>old_card->>'token';
+  perform pg_temp.claims(3);
+  begin
+    perform public.resolve_health_card_token(old_card->>'token');
+    raise exception 'Accepted old QR';
+  exception when raise_exception then assert sqlerrm='IDENTITY_MISMATCH',sqlerrm; end;
+  begin
+    perform public.a_open_emergency(args || ref);
+    raise exception 'Accepted pre-rotation scan';
+  exception when raise_exception then assert sqlerrm='IDENTITY_MISMATCH',sqlerrm; end;
+  begin
+    perform public.a_open_emergency(args || jsonb_build_object('patientRef',pg_temp.uid(41)));
+    raise exception 'Accepted raw UUID';
+  exception when raise_exception then assert sqlerrm='IDENTITY_MISMATCH',sqlerrm; end;
+  for i in 1..5 loop
+    ref := public.resolve_health_card_token(card->>'token');
+    begin
+      perform public.a_open_emergency(args || ref || '{"acknowledged":false}');
+      raise exception 'Missing acknowledgement';
+    exception when raise_exception then assert sqlerrm='VALIDATION_FAILED',sqlerrm; end;
+    sid := (public.a_open_emergency(args || ref)->>'id')::uuid;
+    assert pg_temp.can_read('summary') and not pg_temp.can_read('shared') and not pg_temp.can_read('private');
+    begin
+      perform public.a_open_emergency(args || ref);
+      raise exception 'Replayed patient reference';
+    exception when raise_exception then assert sqlerrm='IDENTITY_MISMATCH',sqlerrm; end;
+    perform pg_temp.claims(5);
+    assert not pg_temp.can_read('summary');
+    begin
+      perform public.touch_session(sid);
+      raise exception 'Admin touching clinical session';
+    exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+    perform pg_temp.claims(3);
+    perform public.touch_session(sid);
+    assert public.expand_emergency_access(sid,'shared','Synthetic second justification')->>'scope'='shared';
+    assert pg_temp.can_read('shared') and not pg_temp.can_read('private');
+    begin
+      perform public.expand_emergency_access(sid,'private','No re-authentication');
+      raise exception 'Private access without re-authentication';
+    exception when raise_exception then assert sqlerrm='REAUTH_REQUIRED',sqlerrm; end;
+    if i<5 then
+      perform public.end_access_session(sid);
+      assert not pg_temp.can_read('summary') and not pg_temp.can_read('shared');
+    end if;
+  end loop;
+  perform pg_temp.claims(1);
+  perform public.revoke_health_card_token((card->>'id')::uuid);
+  perform pg_temp.claims(3);
+  begin
+    perform public.resolve_health_card_token(card->>'token');
+    raise exception 'Accepted revoked card';
+  exception when raise_exception then assert sqlerrm='IDENTITY_MISMATCH',sqlerrm; end;
+end $$;
+reset role;
+
+do $$
+declare sid uuid; event_id uuid;
+begin
+  assert (select count(*) from public.security_flags where kind='emergency_frequency')=2;
+  assert (select count(*) from public.notifications where user_id=pg_temp.uid(1) and type='emergency.open')=5;
+  assert (select count(*) from public.notifications where user_id=pg_temp.uid(5) and type='emergency.open')=5;
+  assert not exists (select from public.notifications where type='emergency.open'
+    and (body || title) ~* 'Synthetic|critical_trauma|CL-TEST');
+  assert not exists (select from public.audit_logs where metadata::text ~* 'Synthetic|critical_trauma|CL-TEST');
+  assert (select count(*) from public.audit_logs where action='emergency.open')=5;
+  select id into strict sid from public.access_sessions where ended_at is null;
+  select id into strict event_id from public.emergency_access_logs where session_id=sid;
+  assert (select expires_at-started_at from public.access_sessions where id=sid)=interval '2 hours';
+  update public.access_sessions set last_activity_at=statement_timestamp()-interval '15 minutes' where id=sid;
+  assert not pg_temp.can_read('shared');
+  begin
+    perform public.touch_session(sid);
+    raise exception 'Revived idle session';
+  exception when raise_exception then assert sqlerrm='ACCESS_EXPIRED',sqlerrm; end;
+  update public.access_sessions set started_at=statement_timestamp()-interval '2 hours',
+    last_activity_at=statement_timestamp(),expires_at=statement_timestamp() where id=sid;
+  assert not pg_temp.can_read('summary');
+  assert public.a_reap_sessions()=1;
+  assert public.a_reap_sessions()=0;
+  perform pg_temp.claims(4);
+  begin
+    perform public.review_emergency_event(event_id,'reviewed_ok','Test review');
+    raise exception 'Hospital admin performed platform review';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(5);
+  perform public.review_emergency_event(event_id,'flagged','Review required');
+  begin
+    perform public.review_emergency_event(event_id,'reviewed_ok','Duplicate');
+    raise exception 'Overwrote review';
+  exception when raise_exception then assert sqlerrm='INVALID_TRANSITION',sqlerrm; end;
+  assert exists(select from public.security_flags where kind='emergency_review' and entity_id=event_id);
+end $$;
 
 update public.doctor_hospital_affiliations set status='suspended' where doctor_id=pg_temp.uid(33);
 update carelink_private.logins set expires_at=now()-interval '1 second' where user_id=pg_temp.uid(1);
