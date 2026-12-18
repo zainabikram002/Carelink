@@ -1,0 +1,22 @@
+{
+  "demo": "Demo workspace · fictional data",
+  "portal": "CareLink Portal",
+  "admin": "CareLink Administration",
+  "roles": {
+    "patient": "Patient",
+    "doctor": "Doctor",
+    "lab_staff": "Laboratory",
+    "hospital_admin": "Hospital admin",
+    "main_admin": "CareLink Admin"
+  },
+  "preview": "Foundation preview",
+  "signIn": "Sign in",
+  "back": "Back to home",
+  "unavailable": "Sign-in and dashboards are still in development.",
+  "unknown": "Page unavailable",
+  "wrongSite": "This address is unavailable on this website.",
+  "mock": "Mock mode",
+  "supabase": "Supabase mode",
+  "setup": "Add the shared Supabase URL and public key to enable the client.",
+  "chooseRole": "Preview a role"
+}
