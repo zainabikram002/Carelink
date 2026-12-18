@@ -1,3 +1,5 @@
+export const displayTimeZone = 'Asia/Karachi'
+
 export const portalRoles = ['patient', 'doctor', 'lab_staff'] as const
 export const adminRoles = ['hospital_admin', 'main_admin'] as const
 export const userRoles = [...portalRoles, ...adminRoles] as const

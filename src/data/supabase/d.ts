@@ -1,10 +1,8 @@
 import type { ModuleD } from '../../contract/api'
-import type { GetClient } from './client'
+import type { SupabaseAdapter } from './client'
 import { pendingD } from '../pending'
 
-export function supabaseD(getClient: GetClient): ModuleD {
-  // Acquire the client inside each implemented method, never at import time.
-  void getClient
+export const supabaseD: SupabaseAdapter<ModuleD> = () => {
   return {
     affiliations: { ...pendingD.affiliations },
     admin: { ...pendingD.admin },

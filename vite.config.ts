@@ -6,10 +6,29 @@ import { dataConfig } from './src/data/config.ts'
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, import.meta.dirname, 'VITE_')
   const data = dataConfig(env, command === 'serve')
+  const origin = env.VITE_SUPABASE_URL && new URL(env.VITE_SUPABASE_URL).origin
+  const connections = origin ? ` ${origin} ${origin.replace(/^http/, 'ws')}` : ''
   return {
     define: { 'import.meta.env.VITE_DATA_MODE': JSON.stringify(data.mode) },
     envDir: import.meta.dirname,
-    plugins: [react()],
+    plugins: [react(), {
+      name: 'carelink-netlify-headers',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: '_headers',
+          source: [
+            '/*',
+            `  Content-Security-Policy: default-src 'self'; connect-src 'self'${connections}; frame-ancestors 'none'; object-src 'none'; base-uri 'self'`,
+            '  X-Frame-Options: DENY',
+            '  Referrer-Policy: no-referrer',
+            '  Strict-Transport-Security: max-age=31536000',
+            '',
+          ].join('\n'),
+        })
+      },
+    }],
     css: { postcss: import.meta.dirname },
     server: {
       host: '127.0.0.1',

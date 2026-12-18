@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { Site } from '../../contract/enums'
 
 export type GetClient = () => SupabaseClient
+export type SupabaseAdapter<T> = (getClient: GetClient) => T
 
 export function clientFor(site: Site, url?: string, anonKey?: string): GetClient {
   let client: SupabaseClient | undefined
