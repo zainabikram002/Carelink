@@ -1,4 +1,4 @@
-import type { RequestStatus, UserRole, VerificationStatus } from '../../contract/enums'
+import type { AccountStatus, RequestStatus, UserRole, VerificationStatus } from '../../contract/enums'
 
 // One deterministic namespace per entity kind. Append IDs, never renumber them.
 function id(kind: number, sequence: number) {
@@ -34,8 +34,9 @@ const doctors = [
   doctor(4, 'Dr. Raza Ali'), doctor(5, 'Dr. Iman Farooq'), doctor(6, 'Dr. Hina Khan'),
 ]
 
-function account(userId: string, role: UserRole, alias: string, ctxId: string | null = null) {
-  return { userId, role, ctxId, email: `${alias}@carelink.invalid`, status: 'active' as const }
+function account(userId: string, role: UserRole, alias: string, ctxId: string | null = null,
+  status: AccountStatus = 'active') {
+  return { userId, role, ctxId, email: `${alias}@carelink.invalid`, status }
 }
 
 const affiliations: [number, number, RequestStatus][] = [
@@ -48,6 +49,7 @@ const affiliations: [number, number, RequestStatus][] = [
 const baseline = {
   now: '2026-12-18T05:00:00Z',
   mockOtp: '123456',
+  mockPassword: 'CareLink!Demo26',
   amina, samira, city, central, hospitals, labs, patients, doctors,
   clinic: { id: id(7, 1), name: 'West End Clinic', doctorId: samira.id, status: 'approved' },
   accounts: [

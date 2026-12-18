@@ -10,8 +10,12 @@ export const data = dataConfig({
   VITE_SUPABASE_ANON_KEY: anonKey,
 }, import.meta.env.DEV)
 
-const site: Site = import.meta.env.MODE === 'admin' ? 'admin' : 'portal'
+export const site: Site = import.meta.env.MODE === 'admin' ? 'admin' : 'portal'
 
-export const api: Api = import.meta.env.DEV && data.mode === 'mock'
-  ? (await import('./mock')).createMockApi()
-  : (await import('./supabase')).createSupabaseApi(site, url, anonKey)
+const workspace = import.meta.env.DEV && data.mode === 'mock'
+  ? (await import('./mock')).createMockWorkspace(site, window.sessionStorage)
+  : null
+
+export const demo = workspace?.demo
+export const api: Api = workspace?.api ??
+  (await import('./supabase')).createSupabaseApi(site, url, anonKey)

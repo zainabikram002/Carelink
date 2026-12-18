@@ -1,9 +1,9 @@
 import type { ModuleA } from '../../contract/api'
 import { pendingA } from '../pending'
 
-export function mockA(): ModuleA {
+export function mockA(auth: ModuleA['auth']): ModuleA {
   return {
-    auth: { ...pendingA.auth },
+    auth,
     verification: { ...pendingA.verification },
     access: { ...pendingA.access },
     healthCard: { ...pendingA.healthCard },

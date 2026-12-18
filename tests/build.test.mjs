@@ -16,7 +16,7 @@ for (const [site, label] of [['portal', 'Portal'], ['admin', 'Administration']])
     assert.ok(scripts.length > 0)
     for (const file of scripts) {
       // Supabase JS includes the literal prefix in its own key-type check.
-      const unsafe = /CL-DEMO-0042|Amina Yusuf|\b123456\b|sb_secret_[A-Za-z0-9_-]+/
+      const unsafe = /CL-DEMO-0042|Amina Yusuf|CareLink!Demo26|@carelink\.invalid|\b123456\b|sb_secret_[A-Za-z0-9_-]+/
       assert.ok(!unsafe.test(read(`assets/${file}`)), `Unexpected fixture or secret in ${file}`)
     }
   })
