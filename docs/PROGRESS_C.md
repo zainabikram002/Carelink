@@ -35,3 +35,47 @@ Check existing interfaces first. These are proposals, not approved RPC names.
 - [ ] Defer P1/P2 until the Day 3 P0 journey passes.
 
 Next task after foundation approval — verify shared DTOs and implement the first patient booking to doctor schedule workflow against the shared mock adapter.
+
+## Second increment — dashboard and schedule
+Fatima confirmed local commit 21385b1 and 19 passing Node tests. Latest fetch showed README.md only on origin/main. No push or merge.
+Draft React components DoctorDashboard and DoctorSchedule in src/areas/doctor/pages/DoctorPages.tsx. Wire to /app/doctor and /app/doctor/schedule in the shared portal after foundation approval. Supply the active workplace and server-filtered visits through the typed adapter. Provide navigation, retry and an outcome callback that awaits server confirmation and refreshed data. Only enable availability for an approved private clinic. Leave lookup disabled until P1.
+Local display model in schedule.ts is provisional. Confirm checked-in status, slot totals and outcome permissions with the team. No new fixture identities. Three new schedule tests, 22 total Node tests passed in preparation. UI rendering, React build, Vitest, type checking and live access checks pending.
+
+## Third increment — patient search and shared records
+Fatima confirmed 22 Node tests locally. Last confirmed commit 21385b1. Second patch commit unconfirmed.
+ClinicalPages.tsx exports MyPatients and ClinicalRecords for the doctor routes. Adapter must supply current workplace, active appointment sessions, expected patient/session IDs, authorized timeline, and allergy banner text. A must validate every access and handle session termination. B must filter timeline on the server, invalidate on privacy changes and provide signed attachment access. C review callback must save a separate review and refresh data. No live access or data fetching is included. Only appointment sessions are covered. Emergency and prescription entry points need handlers. No new shared contract or infrastructure.
+Six additional display-logic tests. React rendering, typecheck, database verification and browser tests pending.
+
+## Fourth increment — appointment backend draft
+Fatima confirmed 28 Node tests locally. SQL for appointment_slots, appointments
+and the PRD booking/availability RPCs now lives in
+src/areas/booking/backend/c_appointments.sql (draft; not auto-applied).
+The typed async RPC adapter is backend/rpc.ts; five transport tests added.
+Preparation Node test total: 33 passing. SQL has not been run because the shared
+core/identity/privilege/audit/session bridges and a PostgreSQL test instance
+are not available here. See backend/INTEGRATION.md for bridge proposals, foreign
+key and migration review, mock/SQL history difference and live test checklist.
+Do not deploy or represent simulated tests as live backend QA.
+Next: patient provider search, slot selection and booking confirmation UI
+using the adapter interface; doctor registration and remaining clinical forms,
+then clinical RPC drafts alongside their corresponding shared dependencies.
+
+## Fifth increment — patient appointment screens
+Fatima confirmed 33 Node tests and uncommitted C-only changes locally.
+PatientAppointments in src/areas/booking/pages/PatientBooking.tsx implements
+provider/location search, time selection, review and confirmation, upstream
+SLOT_TAKEN refresh, upcoming/history and reason-based cancellation.
+Route integration: /app/patient/appointments uses initialView="appointments";
+ /app/book uses initialView="book". Mount only in the authenticated patient
+shell. The shared provider must pass a stable API, active patient UUID and
+contextKey that changes with identity/role/session. Use mode="mock" only for
+the explicitly labeled demo. In live mode, inject the signed-in RPC adapter.
+No separate app shell, database, dependencies or route registrations were added.
+The mock adapter exposes the same asynchronous interface, and all roles must
+share a single mock instance. Update mock history preservation to match draft
+SQL (D review pending). Provider names for inactive or missing providers in
+historical appointments are unavailable pending approved metadata projection.
+Five additional Node tests: cross-role shared mock, history, location/expiry,
+own appointments and cancellation boundary, input validation.
+UI build, screen rendering, shared route integration and live RPC tests pending.
+Next: doctor registration + profile and affiliation request screens.

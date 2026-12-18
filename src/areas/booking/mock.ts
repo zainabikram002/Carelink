@@ -15,6 +15,7 @@ function requireThat(ok: unknown, code: BookingError["code"], message: string): 
 export function createBookingMock(seed: Seed, clock = () => new Date(), makeId: () => Id = () => crypto.randomUUID()) {
   const providers = copy(seed.providers);
   const slots = new Map(seed.slots.map(s => [s.id, copy(s)]));
+  const removedSlots = new Map<Id, Slot>();
   const rows = new Map((seed.appointments ?? []).map(a => [a.id, copy(a)]));
   const events: BookingEvent[] = [];
   const pendingSessionClosures = new Set<Id>();
@@ -53,9 +54,10 @@ export function createBookingMock(seed: Seed, clock = () => new Date(), makeId: 
   }
   function writeSlot(slot: Slot) {
     const existing = slots.get(slot.id);
+    requireThat(!removedSlots.has(slot.id), "FORBIDDEN", "Slot unavailable.");
     if (existing) {
       requireThat(existing.doctorId === slot.doctorId && existing.locationId === slot.locationId, "FORBIDDEN", "Cannot move a slot to another doctor or location.");
-      requireThat(!occupied(slot.id), "INVALID_TRANSITION", "Cancel the booking with a reason before changing a booked slot.");
+      requireThat(![...rows.values()].some(row => row.slotId === slot.id), "INVALID_TRANSITION", "Preserve booked and cancelled appointment history; create a new slot instead.");
     }
     validateSlot(slot); slots.set(slot.id, copy(slot)); return copy(slot);
   }
@@ -121,7 +123,7 @@ export function createBookingMock(seed: Seed, clock = () => new Date(), makeId: 
       else requireThat(existing && existing.locationId === actor.hospitalId && existing.doctorId === slot.doctorId, "FORBIDDEN", "Slot unavailable.");
       if (op === "delete") {
         requireThat(!occupied(slot.id), "INVALID_TRANSITION", "Cancel the booking with a reason before deleting.");
-        const removed = copy(existing!); slots.delete(slot.id); return removed;
+        const removed = copy(existing!); removedSlots.set(slot.id, removed); slots.delete(slot.id); return removed;
       }
       return writeSlot(slot);
     }
@@ -129,6 +131,6 @@ export function createBookingMock(seed: Seed, clock = () => new Date(), makeId: 
   return {
     api,
     // Mock-only outputs: A's real session/audit/notification service will consume transactional server events.
-    snapshot: () => copy({ appointments: [...rows.values()], slots: [...slots.values()], events, pendingSessionClosures: [...pendingSessionClosures] })
+    snapshot: () => copy({ appointments: [...rows.values()], slots: [...slots.values()], removedSlots: [...removedSlots.values()], events, pendingSessionClosures: [...pendingSessionClosures] })
   };
 }
