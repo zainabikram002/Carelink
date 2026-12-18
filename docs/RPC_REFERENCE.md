@@ -1,6 +1,6 @@
 # Proposed API catalog
 
-The [typed contract](../src/contract/api.ts) gives the ordered §4.4 parameter names and proposed results. [Data shapes](../src/contract/types.ts), [status values](../src/contract/enums.ts), [initial validation](../src/contract/schemas.ts) and [18 error messages](../src/contract/errors.ts) await approval. No endpoint is implemented in Phase 0. Optional catalog signatures reserve names only.
+The [typed contract](../src/contract/api.ts) gives the ordered §4.4 parameter names and proposed results. [Data shapes](../src/contract/types.ts), [status values](../src/contract/enums.ts), [initial validation](../src/contract/schemas.ts) and [18 error messages](../src/contract/errors.ts) await approval. Day 1 implements only the local `api.auth` methods listed in [Module A progress](PROGRESS_A.md). There are no live endpoints. Optional catalog signatures reserve names only.
 
 The frontend calls camelCase methods, for example `api.booking.bookAppointment(slotId, patientId, visitType, purpose)`. The adapter maps to named RPC fields `slot_id`, `patient_id`, `visit_type`, `purpose`. Map snake_case rows to camelCase results. Reject known server codes with `ApiError`. Never forward raw exceptions, credentials, medical details or stack traces.
 

@@ -2,7 +2,7 @@
 
 Health and well-being
 
-Team VORP's **Phase 0 proposal** for two React 18 frontends, one shared Supabase project and one migration history. The local previews list roles and exercise navigation. They never issue a session. All feature calls currently reject with `AdapterPendingError`.
+Team VORP's **local Module A Day 1 build** adds mock sign-in, role guards and idle sessions to the proposed Phase 0 foundation. The two React 18 frontends share one migration history. No live authentication or clinical content is enabled.
 
 Read [AGENTS.md](AGENTS.md) and both v6 references before development. Keep the supplied PDF and HTML together locally. They are ignored by Git and neither is shipped with the apps. The PDF governs behavior and ownership. Use the HTML for layout and interactions.
 
@@ -15,13 +15,15 @@ Use Git, Node 24 LTS and npm 11. The lockfile was tested with Node 24.11.1 and n
 | `npm run dev:portal` | http://127.0.0.1:5173 | `npm run build:portal` | `dist/portal` |
 | `npm run dev:admin` | http://127.0.0.1:5174 | `npm run build:admin` | `dist/admin` |
 
-Open either root or `/signin` and select a role. No login or backend is required. Stop the servers before Playwright starts its own instances. Each build emits SPA redirects and Netlify security headers. D coordinates the actual sites after review.
+Open either root or `/signin`, select a role, choose **Use demo details**, then **Sign in**. Never enter real credentials. Each role lands on a temporary protected page with Switch access and Sign out. Registration and domain dashboards await their owners. See [local auth behavior](docs/DEMO.md).
+
+Stop the servers before Playwright starts its own instances. Each build emits SPA redirects and Netlify security headers. D coordinates the actual sites after review.
 
 ## Environment
 
 Development defaults to `mock`. To exercise client configuration, copy `.env.example` to an ignored root `.env.local` and restart Vite. Set `VITE_DATA_MODE=supabase`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` using the team's single project and **public** anon or publishable key. Never put privileged keys, passwords, tokens or real patient data in client variables, Git, screenshots or fixtures.
 
-Production builds force Supabase mode. Without configuration the preview identifies the missing setup and the client cannot connect. No domain operation is live. The two sites have distinct auth storage keys. Browser configuration and URL filtering cannot enforce server permissions.
+Production builds force Supabase mode and omit the mock adapter and demo credentials. Sign-in stays unavailable even with a configured client until the login guard and role RPCs are implemented. The two sites use distinct storage keys. Browser configuration and URL filtering cannot enforce server permissions.
 
 ## Verify locally
 
@@ -44,4 +46,4 @@ npm run test:e2e
 - Apply [000_core.sql](supabase/migrations/000_core.sql) first. Subsequent migrations use unique UTC timestamps such as `20261219090000_b_records.sql`. Coordinate the sequence across owners. Preserve applied history. Keep Edge names prefixed with `a-`, `b-`, `c-` or `d-`.
 - Branch from the **reviewed shared base**. Zayan uses `feature/core-security`, Zainab `feature/patient-lab`, Fatima `feature/doctor-appointments` and Ayesha `feature/admin-portals`. Use focused reviewed PRs. Never push directly to main.
 
-See [Phase 0 progress](docs/PROGRESS_A.md), [security results](docs/SECURITY_TESTS.md) and [demo scope](docs/DEMO.md).
+See [Module A progress](docs/PROGRESS_A.md), [security results](docs/SECURITY_TESTS.md) and [demo scope](docs/DEMO.md).

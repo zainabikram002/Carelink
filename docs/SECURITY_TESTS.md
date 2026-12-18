@@ -1,4 +1,17 @@
-# Foundation checks · 19 December 2026 (Asia/Karachi)
+# Local checks · 19 December 2026 (Asia/Karachi)
+
+## Module A Day 1
+
+| Check | Result | Scope |
+| --- | --- | --- |
+| `npm ls --depth=0`, TypeScript and ESLint | Pass | Existing lockfile. A missing locale key reference found by TypeScript was fixed and rechecked. |
+| `npm test` | 18 passed | Both sites, all five roles, suspended/inactive accounts, audit markers, tab-scoped lockout, expiry, unassigned roles, contexts, OTP limits, reset and foundation checks. |
+| `npm run build` | 2 builds and 2 artifact tests passed | Mock mode requested in the environment. Both production outputs exclude the fictional IDs, demo credentials and OTP markers. |
+| `npm run test:e2e -- --workers=2` | 13 passed | Chrome, 360–1280 px. Keyboard access, login, refresh, sign-out, foreign routes, 403, switching, validation, mock recovery, idle warning, renewal and expiry. |
+
+No database migrations or live endpoints changed. The SQL suite and network-dependent dependency scan below are the earlier foundation results. These mock tests cannot establish any §7.2 live security guarantee. Browser storage can be edited and lockout or OTP state is local to the demo. No shared Supabase changes, deployed tests or real account access occurred.
+
+## Phase 0 foundation checks
 
 | Check | Result | Evidence and limits |
 | --- | --- | --- |

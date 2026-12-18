@@ -1,6 +1,6 @@
 # Proposed route and permission matrix
 
-Phase 0 serves only the two roots and their own `/signin` previews. The role query string selects a preview label. Every other URL shows an unavailable page. All protected routes below need both A's future session guard and server authorization. Only the current website's roles may appear in Switch access.
+Day 1 mounts the sign-in shell at both roots and `/signin` until D supplies the public landing page. Use `/signin?role=doctor` to select a role. The query never grants a session. The two Portal signup URLs show pending notices. The protected prefixes below mount A's `RequireRole` with temporary signed-in destinations. An unsigned visitor goes to the correct sign-in form. An authenticated user with the wrong role sees a 403. Foreign site paths are unavailable. Live server authorization is still required.
 
 | Website | Route | Audience | Owner and boundary |
 | --- | --- | --- | --- |
