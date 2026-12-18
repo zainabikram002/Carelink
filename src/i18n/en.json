@@ -23,7 +23,7 @@
     "demoOnly": "Mock sign-in · Use fictional details only.",
     "fill": "Use demo details",
     "demoHelp": "Fill with fictional details",
-    "livePending": "Live sign-in is still in development.",
+    "livePending": "Live sign-in is unavailable.",
     "email": "Email address",
     "password": "Password",
     "show": "Show password",

@@ -16,6 +16,8 @@ const workspace = import.meta.env.DEV && data.mode === 'mock'
   ? (await import('./mock')).createMockWorkspace(site, typeof window === 'undefined' ? undefined : window.sessionStorage)
   : null
 
+const live = workspace ? null : (await import('./supabase')).createSupabaseWorkspace(site, url, anonKey)
 export const demo = workspace?.demo
-export const api: Api = workspace?.api ??
-  (await import('./supabase')).createSupabaseApi(site, url, anonKey)
+export const api: Api = workspace?.api ?? live!.api
+// Login activity never renews a doctor's separate patient-access session.
+export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()

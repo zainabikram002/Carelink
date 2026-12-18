@@ -55,8 +55,8 @@ function LoginForm({ role, recover, success }: { role: UserRole; recover: (email
       setError('root', { message })
     }
   })
-  if (!demo) return <p role="status" className="mt-5 text-slate-600">
-    {t.livePending} {!data.configured && copy.setup}
+  if (!demo && !data.configured) return <p role="status" className="mt-5 text-slate-600">
+    {t.livePending} {copy.setup}
   </p>
   const details = demo
   return <form className="auth-form" noValidate onSubmit={submit}>
@@ -78,16 +78,16 @@ function LoginForm({ role, recover, success }: { role: UserRole; recover: (email
       </button>
     </div>
     {errors.password && <p id="password-error" role="alert">{t.passwordError}</p>}
-    <button type="button" className="ml-auto mt-3 block text-sm font-semibold hover:underline"
-      onClick={() => recover(getValues('email'))}>{t.forgot}</button>
+    {details && <button type="button" className="ml-auto mt-3 block text-sm font-semibold hover:underline"
+      onClick={() => recover(getValues('email'))}>{t.forgot}</button>}
     {errors.root && <p role="alert">{errors.root.message}</p>}
     <button className="auth-primary mt-5 w-full" disabled={isSubmitting}>
       {isSubmitting ? t.signingIn : copy.signIn}<ArrowRight size={18} aria-hidden />
     </button>
-    <button type="button" className="mt-3 w-full rounded-control border border-line bg-paper p-2 text-sm hover:bg-ice"
+    {details && <button type="button" className="mt-3 w-full rounded-control border border-line bg-paper p-2 text-sm hover:bg-ice"
       disabled={isSubmitting} onClick={() => reset({ ...details.credentials(role), role })}>
       <strong>{t.fill}</strong><span className="block text-xs text-slate-600">{t.demoHelp}</span>
-    </button>
+    </button>}
   </form>
 }
 

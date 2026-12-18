@@ -1,14 +1,94 @@
 import type { ModuleA } from '../../contract/api'
-import type { SupabaseAdapter } from './client'
+import { siteRoles, type Site } from '../../contract/enums'
+import { ApiError, errorMessages, type ErrorCode } from '../../contract/errors'
+import type { Notification, RoleContext, Session } from '../../contract/types'
+import type { GetClient } from './client'
 import { pendingA } from '../pending'
 
-export const supabaseA: SupabaseAdapter<ModuleA> = () => {
-  return {
-    auth: { ...pendingA.auth },
+type Result = { data: unknown; error: { message?: string } | null }
+
+function failure(message?: unknown): ApiError {
+  return new ApiError(typeof message === 'string' && Object.hasOwn(errorMessages, message)
+    ? message as ErrorCode : 'FORBIDDEN')
+}
+
+function result<T>({ data, error }: Result): T {
+  if (error) throw failure(error.message)
+  return data as T
+}
+
+export function supabaseA(client: GetClient, site: Site) {
+  async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+    return result<T>(await client().rpc(name, args))
+  }
+
+  async function session(refresh = false): Promise<Session | null> {
+    const auth = client().auth
+    const local = await auth.getSession()
+    if (local.error || !local.data.session) return null
+    try {
+      const s = await rpc<Session>('a_session_state', { website: site, refresh_idle: refresh })
+      if (s && s.active.userId === local.data.session.user.id &&
+          s.active.accountStatus === 'active' && Date.parse(s.expiresAt) > Date.now() &&
+          s.roles.includes(s.active.role) && s.roles.every(role => siteRoles[site].some(r => r === role))) {
+        return s
+      }
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e
+    }
+    await auth.signOut({ scope: 'local' })
+    return null
+  }
+
+  const auth: ModuleA['auth'] = {
+    ...pendingA.auth,
+    async signIn(email, password, role) {
+      if (!siteRoles[site].some(r => r === role)) throw new ApiError('UNAUTHENTICATED')
+      const db = client()
+      const { data, error } = await db.functions.invoke('a-login-guard', {
+        body: { email, password, role, site },
+      })
+      if (error || !data) throw new ApiError('UNAUTHENTICATED')
+      if (data.code) throw failure(data.code)
+      if (!data.access_token || !data.refresh_token) throw new ApiError('UNAUTHENTICATED')
+      const granted = await db.auth.setSession(data)
+      if (granted.error) throw new ApiError('UNAUTHENTICATED')
+      const s = await session()
+      if (!s || s.active.role !== role) {
+        await db.auth.signOut({ scope: 'local' })
+        throw new ApiError('UNAUTHENTICATED')
+      }
+      return s
+    },
+    getSession: () => session(),
+    async signOut() {
+      const ended = await rpc('a_end_login').then(() => true, () => false)
+      const response = await client().auth.signOut({ scope: 'local' })
+      if (!ended || response.error) throw new ApiError('UNAUTHENTICATED')
+    },
+    resolveActiveRole: role => rpc<RoleContext>('resolve_active_role', { role }),
+    switchRoleContext: (role, ctx_type, ctx_id) => rpc('switch_role_context', { role, ctx_type, ctx_id }),
+    recordConsent: (user_id, type, version) => rpc('record_consent', { user_id, type, version }),
+  }
+
+  const api: ModuleA = {
+    auth,
     verification: { ...pendingA.verification },
     access: { ...pendingA.access },
     healthCard: { ...pendingA.healthCard },
-    audit: { ...pendingA.audit },
-    notifications: { ...pendingA.notifications },
+    audit: {
+      verifyAuditChain: (from, to) => rpc('verify_audit_chain', { from, to }),
+    },
+    notifications: {
+      async list() {
+        const response = await client().from('notifications')
+          .select('id,title,body,entityType:entity_type,entityId:entity_id,createdAt:created_at,readAt:read_at')
+          .order('created_at', { ascending: false })
+        return result<Notification[]>(response)
+      },
+      markNotificationRead: id => rpc('mark_notification_read', { id }),
+      markAllNotificationsRead: () => rpc('mark_all_notifications_read'),
+    },
   }
+  return { api, refreshLogin: () => session(true) }
 }

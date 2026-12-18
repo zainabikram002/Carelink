@@ -9,7 +9,7 @@ export function clientFor(site: Site, url?: string, anonKey?: string): GetClient
   return () => {
     if (!url || !anonKey) throw new Error('Supabase configuration is incomplete.')
     client ??= createClient(url, anonKey, {
-      auth: { storageKey: `carelink-${site}-auth` },
+      auth: { storageKey: `carelink-${site}-auth`, detectSessionInUrl: false },
     })
     return client
   }

@@ -6,7 +6,13 @@ import { supabaseC } from './c'
 import { supabaseD } from './d'
 import { clientFor } from './client'
 
-export function createSupabaseApi(site: Site, url?: string, anonKey?: string): Api {
+export function createSupabaseWorkspace(site: Site, url?: string, anonKey?: string) {
   const client = clientFor(site, url, anonKey)
-  return { ...supabaseA(client), ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
+  const core = supabaseA(client, site)
+  const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
+  return { api, refreshLogin: core.refreshLogin }
+}
+
+export function createSupabaseApi(site: Site, url?: string, anonKey?: string): Api {
+  return createSupabaseWorkspace(site, url, anonKey).api
 }

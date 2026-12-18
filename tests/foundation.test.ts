@@ -68,7 +68,7 @@ describe('fixtures and adapters', () => {
     const live = createSupabaseApi('portal')
     expect(Object.keys(mock)).toEqual(Object.keys(live))
     for (const api of [mock, live]) {
-      await expect(api.auth.recordConsent(createFixtures().amina.userId, 'terms', '1')).rejects.toThrow(AdapterPendingError)
+      await expect(api.access.reviewLookupRequest(createFixtures().amina.id, 'reject', 'test')).rejects.toThrow(AdapterPendingError)
       await expect(api.patient.getProfile()).rejects.toThrow(AdapterPendingError)
       await expect(api.booking.searchProviders({})).rejects.toThrow(AdapterPendingError)
       await expect(api.admin.getPlatformStats()).rejects.toThrow(AdapterPendingError)
