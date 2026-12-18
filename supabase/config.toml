@@ -1,0 +1,5 @@
+project_id = "carelink"
+
+# The password exchange precedes sign-in. All other functions require an authenticated request.
+[functions.a-login-guard]
+verify_jwt = false
