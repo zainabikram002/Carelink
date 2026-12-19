@@ -1,7 +1,4 @@
-/**
- * Module D types. PROPOSED additions to /src/contract (not frozen, not merged by D alone).
- * See docs/D_CONTRACT_REQUESTS.md. Replace ApiError with the contract's errors.ts once it exists.
- */
+/** Development dashboard models only. Live operations use the shared contract. */
 export type ErrorCode =
   | 'UNAUTHENTICATED' | 'FORBIDDEN' | 'NOT_VERIFIED' | 'ACCOUNT_SUSPENDED' | 'INVALID_TRANSITION'
   | 'DUPLICATE_ACTIVE_REQUEST' | 'VALIDATION_FAILED' | 'REAUTH_REQUIRED' | 'NOT_FOUND';
