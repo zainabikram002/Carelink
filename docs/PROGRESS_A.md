@@ -4,9 +4,15 @@
 
 GitHub `feature/core-security` was verified at `876cf59` after pushing the ten Day 2 commits. Main remained at `3051ad1`. Appointment work (`cff38fc`, `3b63f4a`) and emergency follow-up remain local. No shared database changes or contract freeze.
 
+### Account setup and job preparation
+
+- `c7458f6`, `c1652af` and `5013b3f` add local Supabase recovery and staff invitation acceptance using Mailpit and fictional accounts. D can connect its main admin form with the proposed `inviteStaff` helper. The mock OTP remains isolated.
+- `4b52162` prepares the optional five-minute reaper schedule. No shared project changes or outbound messages. See [setup and verification](ACCOUNT_SETUP.md).
+- Local checks passed. Actual Supabase Auth, mail capture and scheduled execution remain unverified because this workspace lacks Docker, the Supabase CLI and project configuration. Next integrate the owners’ adapters and test the cross-role flows, including these checks. Final QA, deployment verification and rehearsal follow.
+
 ### Activity checks and demo preparation
 
-Local commits `45259af` and `0d3425e` add the remaining P0 activity checks and [repeatable seed preparation](../supabase/seed/SEED.md). Three working stages remain after local preparation. First complete live Auth, recovery, invitations and job configuration. Then integrate and test across modules. Finish with deployment checks, QA and rehearsal. See [results](SECURITY_TESTS.md).
+Local commits `45259af` and `0d3425e` add the remaining P0 activity checks and [repeatable seed preparation](../supabase/seed/SEED.md). See [results](SECURITY_TESTS.md).
 
 - Doctor activity flags ten distinct patients in one rolling hour. Lab activity flags five mismatches per staff member. Login monitoring flags four distinct source addresses for one account. These rules run on insertion and produce one open flag of each kind per user. Earlier emergency frequency and deadline checks remain in force. The optional §3.5 scheduled scanner remains behind the Day 3 gate.
 - B should call the owner-only `carelink_private.record_lab_mismatch()` on a failed staff match and return an error result without rolling back the transaction. B still owns lab lookup and rate limiting. D can consume the metadata kinds `patient_volume`, `lab_match_failures` and `login_ip_count` through its restricted admin views.
@@ -26,7 +32,7 @@ The proposed Module A migration and Supabase adapter now implement F7 appointmen
 
 ### Setup for integration after team review
 
-Apply the migrations in filename order on a disposable Supabase instance. Keep the plain PostgreSQL test bootstrap away from Supabase. Serve the three A functions. Set server-only `CARELINK_PORTAL_ORIGIN` and `CARELINK_ADMIN_ORIGIN` to distinct exact browser origins without trailing slashes. The functions use Supabase-provided URL and API keys. Never copy the service role key into Vite. Only the pre-login guard disables JWT verification. Schedule `a-session-reaper` every five minutes with a trusted service-role bearer. No scheduler has been configured. See [test results](SECURITY_TESTS.md).
+Follow [the account setup guide](ACCOUNT_SETUP.md) for the four functions, distinct site origins, test inbox and optional reaper. Keep the plain PostgreSQL bootstrap away from Supabase and never copy privileged keys into Vite.
 
 ### Remaining P0 dependencies and next work
 

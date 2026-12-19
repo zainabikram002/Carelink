@@ -21,6 +21,8 @@ Stop the servers before Playwright starts its own instances. Each build emits SP
 
 ## Environment
 
+See [account setup and session cleanup](docs/ACCOUNT_SETUP.md) for opt-in fictional staff invitations, password recovery via local Mailpit and the optional scheduler. The default demo stays in mock mode.
+
 Development defaults to `mock`. To exercise client configuration, copy `.env.example` to an ignored root `.env.local` and restart Vite. Set `VITE_DATA_MODE=supabase`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` using the team's single project and **public** anon or publishable key. Never put privileged keys, passwords, tokens or real patient data in client variables, Git, screenshots or fixtures.
 
 Production builds force Supabase mode and omit the mock adapter and demo credentials. Configured sign-in requires the [Module A backend](docs/PROGRESS_A.md), including a provisioned fictional Auth user, matching profile and active assignment. The two sites use distinct storage keys. Browser configuration and URL filtering cannot enforce server permissions.

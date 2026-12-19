@@ -2,7 +2,11 @@
 
 ## Module A Day 2 · local
 
-The dependency tree resolved and npm audit reported zero vulnerabilities in the earlier Day 2 run. Deno checked all three function entry points. Strict TypeScript, ESLint, 32 Vitest tests, both production builds and both artifact checks passed after the activity and seed changes. The 13 Chrome tests passed against local mock servers with `CARELINK_REUSE_SERVERS=1` and `PLAYWRIGHT_CHANNEL=chrome`. Edge tests use simulated HTTP responses. No hosted Auth, gateway, scheduler, Realtime or end-to-end clinical data flow was exercised.
+The dependency tree resolved and npm audit reported zero vulnerabilities in the earlier Day 2 run. Deno checked all four function entry points. Strict TypeScript, ESLint, 40 Vitest tests, both production builds and both artifact checks passed after the account setup changes. The 13 Chrome tests passed against local mock servers with `CARELINK_REUSE_SERVERS=1` and `PLAYWRIGHT_CHANNEL=chrome`. Edge tests use simulated HTTP responses. No hosted Auth, gateway, scheduler, Realtime or end-to-end clinical data flow was exercised.
+
+Two additional Chrome tests passed with `npm run test:setup -- --workers=1` in Supabase mode using intercepted HTTP calls. They cover portal recovery and admin invitation acceptance without automatic login. A Vite process lock on the already-running preview was addressed with separate test ports and cache directories. Both production scans initially caught the demo domain in the help text. The copy was corrected without changing the scans.
+
+Standalone and C draft SQL runs passed invitation expiry, wrong site, suspended organization, unauthorized approver, duplicate/replay prevention, recovery throttling and previous session invalidation. To repeat the optional scheduler check on plain disposable PostgreSQL, run `supabase/tests/local_job_stubs.sql`, then `supabase/jobs/a_session_reaper.sql` twice, then `supabase/tests/a_jobs.sql`. The test used synthetic Vault, Cron and HTTP objects. No remote job was installed or invoked.
 
 Activity thresholds passed in the standalone and combined C draft runs. Tests cover distinct patients and addresses, repeated and stale samples, failed lab identity checks, unauthorized callers, duplicate flags and absence of raw IP addresses from audit metadata. Hosted address provenance and B’s real identity flow remain unverified.
 
@@ -15,7 +19,7 @@ PostgreSQL 15.20 passed the migration sequence below. The local bootstrap simula
 Use a **fresh disposable plain PostgreSQL cluster only** as its owner. Do not run the bootstrap against any Supabase project. The foundation assertions must run before the later migrations grant limited reads.
 
 ```sh
-psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/migrations/20261219060000_a_emergency_followup.sql -f supabase/migrations/20261219070000_a_activity_flags.sql -f supabase/tests/a_security.sql
+psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/migrations/20261219060000_a_emergency_followup.sql -f supabase/migrations/20261219070000_a_activity_flags.sql -f supabase/migrations/20261219080000_a_account_setup.sql -f supabase/tests/a_security.sql
 ```
 
 Account checks passed on a fresh cluster after qualifying an ambiguous email column. Cases include cross-role denial, unconfirmed identity, suspended lab, duplicate assignment, hospital and lab scope, proof requirement, wrong target, replay denial and old session rejection after reactivation. Deno checked the updated login guard. Supabase Auth identity fields are simulated in this suite.
