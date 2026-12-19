@@ -457,6 +457,72 @@ begin
   assert (select count(*) from public.security_flags where entity_id=missed and kind='emergency_outcome_overdue')=1;
 end $$;
 
+savepoint account_setup;
+update auth.users set email='demo1@carelink.invalid',email_confirmed_at=now() where id=pg_temp.uid(1);
+do $$
+declare
+  invitation uuid;
+  address text := 'newstaff@carelink.invalid';
+begin
+  assert not has_function_privilege('authenticated','public.a_finish_setup(uuid,text,text)','EXECUTE');
+  assert not has_function_privilege('anon','public.a_reserve_invite(text,uuid,text)','EXECUTE');
+  assert not has_function_privilege('authenticated','carelink_private.assign_staff(text,uuid,text,uuid)','EXECUTE');
+  perform pg_temp.claims(4);
+  set local role authenticated;
+  begin
+    perform public.a_reserve_invite('hospital',pg_temp.uid(30),address);
+    raise exception 'Non-main admin invited staff';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(5);
+  begin
+    perform public.a_reserve_invite('laboratory',pg_temp.uid(72),address);
+    raise exception 'Suspended organization';
+  exception when raise_exception then assert sqlerrm='NOT_VERIFIED',sqlerrm; end;
+  invitation := public.a_reserve_invite('hospital',pg_temp.uid(30),address);
+  begin
+    perform public.a_reserve_invite('laboratory',pg_temp.uid(32),address);
+    raise exception 'Replaced outstanding invite';
+  exception when raise_exception then assert sqlerrm='DUPLICATE_ACTIVE_REQUEST',sqlerrm; end;
+  reset role;
+  insert into auth.users(id,email) values(pg_temp.uid(90),address);
+  assert not public.a_setup_eligible(pg_temp.uid(90),'admin','invite');
+  update auth.users set email_confirmed_at=now() where id=pg_temp.uid(90);
+  assert not public.a_setup_eligible(pg_temp.uid(90),'portal','invite');
+  assert not exists(select from public.role_assignments where user_id=pg_temp.uid(90));
+  update public.hospitals set account_status='suspended' where id=pg_temp.uid(30);
+  assert not public.a_setup_eligible(pg_temp.uid(90),'admin','invite');
+  begin
+    perform public.a_finish_setup(pg_temp.uid(90),'admin','invite');
+    raise exception 'Organization suspended before acceptance';
+  exception when raise_exception then assert sqlerrm='NOT_VERIFIED',sqlerrm; end;
+  update public.hospitals set account_status='active' where id=pg_temp.uid(30);
+  update carelink_private.staff_invites set expires_at=now()-interval '1 second' where id=invitation;
+  assert not public.a_setup_eligible(pg_temp.uid(90),'admin','invite');
+  update carelink_private.staff_invites set expires_at=now()+interval '1 hour' where id=invitation;
+  set local role service_role;
+  assert public.a_setup_eligible(pg_temp.uid(90),'admin','invite');
+  perform public.a_finish_setup(pg_temp.uid(90),'admin','invite');
+  begin
+    perform public.a_finish_setup(pg_temp.uid(90),'admin','invite');
+    raise exception 'Reused invitation';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  reset role;
+  assert exists(select from public.role_assignments where user_id=pg_temp.uid(90)
+    and role='hospital_admin' and context_id=pg_temp.uid(30));
+  assert not public.a_setup_eligible(pg_temp.uid(1),'admin','recovery');
+  assert public.a_setup_eligible(pg_temp.uid(1),'portal','recovery');
+  assert not public.a_recovery_request('unknown@carelink.invalid','portal');
+  for i in 1..3 loop
+    assert public.a_recovery_request('demo1@carelink.invalid','portal');
+  end loop;
+  assert not public.a_recovery_request(' DEMO1@carelink.invalid ','portal');
+  perform public.a_finish_setup(pg_temp.uid(1),'portal','recovery');
+  perform pg_temp.claims(1);
+  assert (carelink_private.active_login()).id is null;
+  assert exists(select from public.audit_logs where action='auth.password_reset' and entity_id=pg_temp.uid(1));
+end $$;
+rollback to account_setup;
+
 -- Isolate simulated activity from the clinical session and audit fixtures.
 savepoint activity_test;
 do $$
