@@ -92,6 +92,8 @@ describe('Module B patient mock', () => {
     const timeline = await api.records.listTimeline({}, 1)
     expect(timeline.items.filter(item => item.id === report.id)).toHaveLength(1)
     expect((await api.records.getRecord(report.id)).visibility).toBe('private_until_shared')
+    const attachments = await api.records.listAttachments(report.id)
+    expect(attachments).toEqual([])
   })
 
   it('declines a report without adding it to the timeline', async () => {
@@ -112,6 +114,46 @@ describe('Module B patient mock', () => {
     await api.records.setRecordVisibility(record.id, 'shared')
 
     expect((await api.records.getRecord(record.id)).visibility).toBe('shared')
+  })
+
+  it('lists actual attachment IDs and returns an empty list for records without files', async () => {
+    const api = mockBForTests()
+    const record = (await api.records.listTimeline({}, 1)).items.find(item => item.recordSource !== 'patient_uploaded')!
+    expect(await api.records.listAttachments(record.id)).toEqual([])
+    await expect(api.records.getSignedFileUrl(record.id)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+
+    const uploaded = await api.records.uploadExternal({
+      title: 'Patient supplied report', labName: 'External provider', testName: 'CBC',
+      testDate: '2026-12-19', description: 'Fictional report',
+      file: new File(['%PDF-1.7 report bytes'], 'patient-report.pdf', { type: 'application/pdf' }),
+    })
+    const attachments = await api.records.listAttachments(uploaded.id)
+    expect(attachments).toHaveLength(1)
+    expect(attachments[0]!.id).not.toBe(uploaded.id)
+    expect(attachments[0]).toMatchObject({ mimeType: 'application/pdf', fileBytes: 21 })
+    const signed = await api.records.getSignedFileUrl(attachments[0]!.id)
+    await expect(fetch(signed.url).then(response => response.text())).resolves.toBe('%PDF-1.7 report bytes')
+    URL.revokeObjectURL(signed.url)
+    await expect(api.records.getSignedFileUrl(uploaded.id)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+  })
+
+  it('requires a reason for correction and quarantine, then hides quarantined records', async () => {
+    const api = mockBForTests()
+    const record = (await api.records.listTimeline({}, 1)).items[0]!
+
+    await expect(api.records.submitCorrectionRequest(record.id, { reason: '  ' }))
+      .rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+    await expect(api.records.quarantineRecord(record.id, '  '))
+      .rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+    await expect(api.records.quarantineRecord(record.id, 'x'))
+      .rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+    const firstRequest = await api.records.submitCorrectionRequest(record.id, { reason: 'Incorrect date' })
+    await expect(api.records.submitCorrectionRequest(record.id, { reason: 'Another explanation' }))
+      .resolves.toEqual(firstRequest)
+
+    await api.records.quarantineRecord(record.id, 'Wrong patient record')
+    expect((await api.records.listTimeline({}, 1)).items.some(item => item.id === record.id)).toBe(false)
+    await expect(api.records.getRecord(record.id)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
   })
 
   it('registers a fictional patient and returns a CareLink ID', async () => {

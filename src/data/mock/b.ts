@@ -36,6 +36,12 @@ export interface PatientConsentItem {
   grantedAt: string
 }
 
+export interface PatientRecordAttachment {
+  id: UUID
+  mimeType: string
+  fileBytes: number
+}
+
 export interface ModuleBMockExtras {
   patient: {
     registerMinor: (payload: PatientRegistration & { guardian: Contact & { identityNumber: string } }) => Promise<{ id: UUID; carelinkId: string }>
@@ -61,6 +67,9 @@ export interface ModuleBMockExtras {
   patientHealthCard: {
     issueToken: (patientId: UUID) => Promise<{ tokenId: UUID; token: string }>
     revokeToken: (tokenId: UUID) => Promise<void>
+  }
+  records: {
+    listAttachments: (recordId: UUID) => Promise<PatientRecordAttachment[]>
   }
 }
 
@@ -252,6 +261,8 @@ export function mockB(): ModuleB {
   const submissionTimes: number[] = []
   const quarantinedFiles = new Map<UUID, { file: File; purgeAt: number | null }>()
   const medicalFiles = new Map<UUID, File>()
+  const recordAttachments = new Map<UUID, PatientRecordAttachment[]>()
+  const pendingCorrections = new Map<UUID, UUID>()
   const purgedFiles = new Set<UUID>()
 
   function log(action: string, entityId?: UUID) {
@@ -372,14 +383,21 @@ export function mockB(): ModuleB {
         record.visibility = visibility
         log('record.visibility_changed', id)
       },
-      async quarantineRecord(id) {
+      async quarantineRecord(id, reason) {
+        if (reason.trim().length < 3 || reason.trim().length > 500) throw new ApiError('VALIDATION_FAILED')
         const record = currentRecords.find(r => r.id === id)
         if (!record) throw new ApiError('VALIDATION_FAILED')
         record.status = 'quarantined'
         log('record.quarantined', id)
       },
-      async submitCorrectionRequest() {
-        const id = crypto.randomUUID(); log('record.correction_requested', id); return { id, status: 'pending' }
+      async submitCorrectionRequest(recordId, payload) {
+        const record = currentRecords.find(item => item.id === recordId && item.status === 'active')
+        if (!record) throw new ApiError('VALIDATION_FAILED')
+        const reason = typeof payload.reason === 'string' ? payload.reason.trim() : ''
+        if (reason.length < 3 || reason.length > 500) throw new ApiError('VALIDATION_FAILED')
+        const existingId = pendingCorrections.get(recordId)
+        if (existingId) return { id: existingId, status: 'pending' }
+        const id = crypto.randomUUID(); pendingCorrections.set(recordId, id); log('record.correction_requested', id); return { id, status: 'pending' }
       },
       async listTimeline(filters: TimelineFilters, page: number) {
         const pageSize = 25
@@ -402,18 +420,21 @@ export function mockB(): ModuleB {
       },
       async getSignedFileUrl(attachmentId) {
         const file = medicalFiles.get(attachmentId)
-        const url = URL.createObjectURL(file ?? new Blob(['Fictional CareLink mock report preview.'], { type: 'text/plain' }))
+        if (!file) throw new ApiError('VALIDATION_FAILED')
+        const url = URL.createObjectURL(file)
         log('file.url_issued', attachmentId)
         return { url, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }
       },
       async uploadExternal(payload) {
         await validateReportFile(payload.file)
         const id = crypto.randomUUID()
+        const attachmentId = crypto.randomUUID()
         const record = makeRecord({ id, patientId, recordType: payload.testName.toLowerCase().includes('x-ray') ? 'imaging' : 'lab',
           recordSource: 'patient_uploaded', visibility: 'private_until_shared', eventDate: payload.testDate,
           title: payload.title, provider: payload.labName, payload: { testName: payload.testName, description: payload.description } })
         currentRecords = [record, ...currentRecords]
-        medicalFiles.set(id, payload.file)
+        medicalFiles.set(attachmentId, payload.file)
+        recordAttachments.set(id, [{ id: attachmentId, mimeType: payload.file.type, fileBytes: payload.file.size }])
         log('record.external_upload', id)
         return { id }
       },
@@ -479,7 +500,9 @@ export function mockB(): ModuleB {
         setSubmissionStatus(item, decision === 'accept' ? 'accepted' : 'declined')
         const quarantinedFile = quarantinedFiles.get(item.id)
         if (decision === 'accept' && quarantinedFile) {
-          medicalFiles.set(item.id, quarantinedFile.file)
+          const attachmentId = crypto.randomUUID()
+          medicalFiles.set(attachmentId, quarantinedFile.file)
+          recordAttachments.set(item.id, [{ id: attachmentId, mimeType: quarantinedFile.file.type, fileBytes: quarantinedFile.file.size }])
           quarantinedFiles.delete(item.id)
         } else if (decision === 'decline' && quarantinedFile) {
           quarantinedFile.purgeAt = Date.now() + 24 * 60 * 60_000
@@ -559,7 +582,7 @@ export function mockB(): ModuleB {
         runQuarantineReaper(timestamp)
       },
       getSubmissionFileState(id) {
-        if (medicalFiles.has(id)) return 'stored'
+        if (recordAttachments.has(id)) return 'stored'
         const file = quarantinedFiles.get(id)
         if (file) return file.purgeAt === null ? 'quarantined' : 'scheduled_for_purge'
         return purgedFiles.has(id) ? 'purged' : 'missing'
@@ -578,6 +601,13 @@ export function mockB(): ModuleB {
         log('health_card.mock_token_revoked', id)
       },
     },
+    records: {
+      async listAttachments(recordId) {
+        const record = currentRecords.find(item => item.id === recordId && item.status === 'active')
+        if (!record) throw new ApiError('VALIDATION_FAILED')
+        return structuredClone(recordAttachments.get(recordId) ?? [])
+      },
+    },
     timelineFilterOptions: { async list() { return structuredClone(timelineFilterOptions()) } },
   }
   currentModuleBMock = {
@@ -587,6 +617,7 @@ export function mockB(): ModuleB {
     inbox: extras.inbox,
     timelineFilterOptions: extras.timelineFilterOptions,
     patientHealthCard: extras.patientHealthCard,
+    records: { ...api.records, ...extras.records },
   }
   // Keep the shared createMockApi() surface pending until the team freezes and
   // implements the live B contract. B screens use the private adapter above.

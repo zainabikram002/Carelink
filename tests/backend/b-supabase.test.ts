@@ -52,6 +52,20 @@ describe('Module B Supabase adapter', () => {
     ])
   })
 
+  it('sends a profile update without an unchanged email field', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { id: 'patient-1', carelinkId: 'CL-42', fullName: 'Amina Y.', email: 'amina@example.test' },
+      error: null,
+    })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await adapter.patient.updateProfile({ fullName: 'Amina Y.', phone: '03000000000', address: 'Lahore' })
+
+    expect(rpc).toHaveBeenCalledWith('b_update_my_profile', {
+      p_fields: { fullName: 'Amina Y.', phone: '03000000000', address: 'Lahore' },
+    })
+  })
+
   it('passes timeline filters and pagination to the patient-scoped query', async () => {
     const rpc = vi.fn().mockResolvedValue({ data: { items: [], total: 0 }, error: null })
     const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
@@ -59,6 +73,15 @@ describe('Module B Supabase adapter', () => {
 
     await expect(adapter.records.listTimeline(filters, 3)).resolves.toEqual({ items: [], total: 0 })
     expect(rpc).toHaveBeenCalledWith('b_list_my_timeline', { p_filters: filters, p_page: 3 })
+  })
+
+  it('looks up B-owned attachment IDs through the patient-scoped RPC', async () => {
+    const attachments = [{ id: 'attachment-1', mimeType: 'application/pdf', fileBytes: 12 }]
+    const rpc = vi.fn().mockResolvedValue({ data: attachments, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.records.listAttachments('record-1')).resolves.toEqual(attachments)
+    expect(rpc).toHaveBeenCalledWith('b_list_my_record_attachments', { p_record_id: 'record-1' })
   })
 
   it('does not hide mutation failures and maps correction requests to the B endpoint', async () => {

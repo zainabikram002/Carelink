@@ -1,7 +1,8 @@
 import type { ModuleB } from '../../contract/api'
 import type {
-  Entity, Fields, HealthProfile, LabSubmission, MedicalRecord, PatientProfile, TimelineFilters, TimelineItem, UtcTimestamp,
+  Entity, Fields, HealthProfile, LabSubmission, MedicalRecord, PatientProfile, TimelineFilters, TimelineItem, UtcTimestamp, UUID,
 } from '../../contract/types'
+import type { PatientRecordAttachment } from '../b-mock'
 import type { SupabaseAdapter } from './client'
 import { pendingB } from '../pending'
 
@@ -13,10 +14,16 @@ export const supabaseB: SupabaseAdapter<ModuleB> = () => {
   }
 }
 
+export type SupabaseBWithRecordAttachments = ModuleB & {
+  records: ModuleB['records'] & {
+    listAttachments: (recordId: UUID) => Promise<PatientRecordAttachment[]>
+  }
+}
+
 /** Build the B adapter with a caller-owned Supabase client. Only B RPCs that
  * exist in the B migration are enabled here; all other contract methods remain
  * explicitly pending until their secure B endpoints are implemented. */
-export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[0]): ModuleB {
+export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[0]): SupabaseBWithRecordAttachments {
   const base = supabaseB(getClient)
   async function call<T>(name: string, args?: Record<string, unknown>): Promise<T> {
     const { data, error } = await getClient().rpc(name, args)
@@ -49,6 +56,7 @@ export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[
         'b_list_my_timeline', { p_filters: filters, p_page: page },
       ),
       getRecord: id => call<MedicalRecord>('b_get_my_record', { p_id: id }),
+      listAttachments: async recordId => call<PatientRecordAttachment[]>('b_list_my_record_attachments', { p_record_id: recordId }),
       getSignedFileUrl: attachmentId => edge<{ url: string; expiresAt: UtcTimestamp }>(
         'b-report-download', JSON.stringify({ attachmentId }), { 'Content-Type': 'application/json' },
       ),

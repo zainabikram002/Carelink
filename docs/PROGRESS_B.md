@@ -4,9 +4,50 @@
 **Phase:** Patient/Laboratory mock UI complete; B-owned patient RPCs and private report Edge Functions prepared; lab workflow integration and database execution still blocked on shared services/tooling
 **Branch:** `feature/patient-lab` in the isolated `.module-b` worktree
 
+## P0 continuation — 2026-12-19
+
+**Base:** pushed commit `6facf2be685ad72e9571c594ca714ac0b9d158ec`; no commit or push made in this session.
+
+- Attachment linking: B adapter now retrieves attachment metadata via the patient-scoped `b_list_my_record_attachments` RPC. The patient record detail requests temporary URLs with each attachment UUID, renders multiple files, reports an empty list clearly, and keeps lookup errors closed. Mock, adapter, and SQL coverage includes distinct attachment IDs, two attachments, and no attachment.
+- Correction/quarantine: record details expose confirmation and required reason dialogs with 3–500 character validation, pending/success/error states. The follow-up B migration enforces the same bounds server-side and serializes correction submissions so an existing pending request is reused rather than duplicated. Mock behavior mirrors this.
+- Registration preview: the B-only preview nav exposes patient registration; mock completion clearly states that it does not create an account and links back to the patient preview. No shared routes or authentication were changed.
+- P0 verification at completion: targeted B tests passed (25); full Vitest suite passed (65); TypeScript, ESLint, both builds and `git diff --check` passed. SQL tests were updated but not run because no disposable local Supabase/Postgres runtime is available in this worktree.
+- Current worktree contains only B-owned modifications and new B files; see `git status`. Shared live RPC deployment/runtime validation remains outstanding. No teammate files, shared contracts, routes, auth, or configs were changed.
+
+### Disposable SQL environment check
+
+The environment was inspected without starting services, installing packages, or connecting to a database. `supabase`, `docker`, `docker-compose`, `psql`, `pg_isready`, `pg_prove`, and `podman` are unavailable on PATH; there is no `supabase/config.toml` in this worktree. No disposable database could be identified, so the B migrations and SQL test remain **unexecuted**. No production database was contacted.
+
+Required to complete this verification:
+
+1. Use a team-approved local Supabase configuration and a disposable local project/database. It must provide Supabase Auth and Storage schemas/roles as well as PostgreSQL; a hosted/production project is not a valid test target.
+2. Make the Supabase CLI and Docker Desktop available, or provide an equivalent isolated Supabase-compatible local stack and `psql`. Do not install or configure these as part of this task.
+3. Start/reset only that disposable local stack. Apply `supabase/migrations/000_core.sql`, then the B migrations in order: `20261219090000_b_patient_lab.sql`, `20261219100000_b_record_attachment_lookup.sql`, `20261219101000_b_correction_reason_validation.sql`, `20261219102000_b_health_profile_validation.sql`, and `20261219103000_b_lab_decision_active_role.sql`.
+4. Using the local database URL from the local stack status output, apply the migrations in order with `psql "<local-disposable-db-url>" -v ON_ERROR_STOP=1 -f <migration-file>` (one invocation per file). Then run `psql "<local-disposable-db-url>" -v ON_ERROR_STOP=1 -f supabase/tests/20261219090000_b_patient_lab.sql`. Confirm a zero exit status and that the test transaction rolls back. Its test-only collaborators stand in for missing A RPCs when needed; this does not verify integration with A's live audit, notification, or role services.
+5. Record the local stack/tool versions and actual SQL result here. Keep all setup and execution local; do not link a production project.
+
+## P1 independent improvements — 2026-12-19
+
+- Registration now blocks future DOBs and provides a date-specific validation message. Identity numbers retain the existing minimum-length check without adding a country-specific mask: PRD F2 names CNIC, B-Form and passport but does not define number formats.
+- PRD F2 lists email and address in registration but does not state email optionality. The form continues to require email as before. The PRD field list does not require patient photo or a separate city/area field; neither was added. The HTML prototype includes city/area and renders email optional, so that source difference remains recorded rather than silently changing the PRD-led form.
+- Health-profile saves reject blank allergy names/reactions, patient-reported medication names, chronic-condition/device entries, and emergency-contact fields. Empty allergy/medication/condition/device lists remain valid. Doctor-recorded medication entries remain read-only.
+- Lab and patient external-report submissions validate a required, real calendar test date. No future-date prohibition was added because the PRD requires a test date but does not prohibit future dates. Selected PDF/image files preview locally before submission; object URLs are released when replaced or unmounted.
+- Laboratory identity-confirmation and duplicate dialogs now use modal semantics, labelled descriptions, initial and trapped keyboard focus, Escape close, trigger focus restoration, and an inert app root while open. The browser test covers these behaviors and the PDF preview.
+- The health card now follows the prototype's identity-first composition, portrait placeholder, prominent CareLink ID, QR placement and adjacent health-information panel. Its status only reflects whether this mock token exists; no card expiry or validity period is shown because the PRD does not specify one. QR/token wording says it is mock and does not provide medical access.
+- File previews use local `blob:` URLs. The shared production CSP is `default-src 'self'`; embedded preview behavior under that header was not browser-verified. If the production browser blocks these previews, the team must approve a shared CSP adjustment; this branch leaves shared config untouched.
+- Verification at the P1 milestone: 29 targeted Module B Vitest tests passed; 69 full-suite Vitest tests passed; TypeScript, ESLint, portal/admin builds and `git diff --check` passed. SQL tests remain unexecuted. The Playwright browser test could not launch because the Chromium executable is absent. No browser was installed.
+
+## Independent P2 work and registration-field review — 2026-12-19
+
+- The B preview now presents a clear not-found screen for unknown preview URLs and unknown patient/lab workspace paths, while preserving the explicit `/incoming` patient report route. Its navigation includes **Exit preview**, which returns to the portal home without claiming to sign out or changing shared authentication.
+- Patient medical-record export supports PDF and CSV from the existing patient-scoped timeline and detail APIs, with all-record or current-filter scope. Private records are included only in that patient's export. Attachments are not embedded; the UI says so. CSV cells are quoted, escaped and protected from spreadsheet formula execution. The activity page also provides the prototype's patient-owned activity CSV download.
+- The registration discrepancy is unchanged and explicit: PRD F2 lists email but does not mark it optional, while the HTML prototype renders email optional and includes city/area. The form retains required email and the PRD-listed address field. The PRD does not list city/area or patient photo as registration requirements. No unapproved fields were added.
+- Other P2 items are not implemented as B-only guesses: the PRD names a body map without a separate B-owned interaction/data contract beyond the current body-region filter; advanced dose/pregnancy/paediatric checks require C-owned prescription and clinically reviewed data; AI summaries require an approved service and safety review; Urdu/English requires the shared localization system; clinical handover requires C-owned workflow data. These need team ownership/contract decisions before implementation.
+- Latest verification after P2 work: 35 targeted Module B tests passed; 75 full-suite tests passed; TypeScript, ESLint, portal/admin builds and `git diff --check` passed. The Playwright browser test remains blocked by the missing Chromium runtime, and SQL tests remain unexecuted.
+
 ## Final comprehensive review — 2026-12-19
 
-This review distinguishes B-owned code from mock behavior and unintegrated backend preparation. “Complete in B-owned code” does not mean live or production-ready. The original reference is `C:\Users\DELL\Downloads\CareLink-Project v6.html` (title: “CareLink — Project Workspace v6”); the actual portal currently still routes signed-in roles to A's temporary `SignedIn` destination. The standalone B preview mounts the patient workspace and laboratory portal, but is a B-owned development harness only. Patient registration is not mounted in that harness. Therefore none of these B screens are yet reachable in the actual portal application.
+This review distinguishes B-owned code from mock behavior and unintegrated backend preparation. “Complete in B-owned code” does not mean live or production-ready. The original reference is `C:\Users\DELL\Downloads\CareLink-Project v6.html` (title: “CareLink — Project Workspace v6”); the actual portal currently still routes signed-in roles to A's temporary `SignedIn` destination. The standalone B preview mounts the patient workspace, laboratory portal, and patient registration, but remains a B-owned development harness only. The patient screens are not yet reachable in the actual portal application.
 
 | Requirement area | Classification | Evidence / limitation |
 | --- | --- | --- |
@@ -19,19 +60,19 @@ This review distinguishes B-owned code from mock behavior and unintegrated backe
 | External report upload and download | Partially complete | B Edge Function source validates session, MIME/signature and size, uses private storage and server-only metadata finalization; download verifies patient ownership and issues a short-lived URL. Not deployed or runtime-tested; malware scanning is absent. |
 | Notifications, activity and consent history | Partially complete | Activity/inbox/deep links/read states/consent history are mock-backed. Live notifications are an A service; B-specific history/inbox APIs are not in the shared contract/factory. |
 | Backend schema, RPCs, Edge Functions and security | Partially complete | Additive B migration, self-scoped RPCs, private bucket, upload/download and purge source plus SQL tests are present. Migration/tests/functions have not run against Supabase/Deno; audit/notify/active-role helpers and scheduler are missing. |
-| Tests and documentation | Complete in B-owned code for available local checks; backend runtime pending | 62 Vitest tests, typecheck, ESLint and builds pass. SQL behavioral test exists but is unexecuted; no Deno compile/runtime or live deployment test. This progress file records limitations. |
+| Tests and documentation | Complete in B-owned code for available local checks; backend runtime pending | 75 Vitest tests, typecheck, ESLint and both builds pass. SQL behavioral test exists but is unexecuted; the new Playwright dialog test is blocked by the missing Chromium executable; no Deno compile/runtime or live deployment test. This progress file records limitations. |
 | UI consistency with original v6 | Partially complete | B CSS/components retain the original navy/ice/teal palette, DM Sans/Manrope and shell/card patterns; overview hierarchy and sidebar/breadcrumb cues were adjusted. Only static comparison is recorded in this final pass; a fresh browser visual check was unavailable, and actual portal routing still shows the shared placeholder. |
 
-### Remaining independently implementable B work
+### Remaining integration-dependent or undecided work
 
 - Once shared contracts/services are finalized, wire the existing B Supabase adapter and approved operations into the app without changing the shared API factory from this branch.
 - Add B live operations for registration/profile lifecycle, report lab queue/history and cancellation only after the agreed auth, lab identity/context, audit and notification interfaces are provided.
 - Add end-to-end tests for the integrated routes and live Supabase flows after the shared environment exists. Current mock tests cover locally testable behavior; SQL and Edge Function runtime checks need their respective runtimes.
-- Consider adding malware scanning only after the team chooses an approved scanning service/interface; do not imply the current signature checks detect malware.
+- Malware scanning requires the team's approved service/interface; current signature checks do not detect malware.
 
 ### Final review outcome
 
-The B implementation is internally structured and local checks pass, but the branch is **not feature-complete as an integrated application**: actual portal routes still render the shared placeholder, registration is not present in the B preview harness, and live security/backend behavior has not been runtime-verified. The current uncommitted B-only changes are reviewable for a local commit if the team accepts these explicitly documented integration limitations; they are not ready for a production demonstration. No commit or push was made.
+The B implementation is internally structured and local checks pass, but the branch is **not feature-complete as an integrated application**: actual portal routes still render the shared placeholder, and live security/backend behavior has not been runtime-verified. Registration is available in the isolated B preview but does not create a live account. The current uncommitted B-only changes are reviewable for a local commit with these integration limitations documented; they are not ready for a production demonstration. No commit or push was made.
 
 ## Scope and ownership
 
@@ -110,15 +151,15 @@ The patient seed is Amina Yusuf (`CL-DEMO-0042`) and uses the shared fixture IDs
 
 ## Verification
 
-- `npm.cmd test` — passed, 8 files / 62 tests, including B patient/lab, adapter, file-validation, purge-auth, and CORS policy tests.
+- `npm.cmd test` — latest verified full suite passed, 11 files / 75 tests, including B patient/lab, preview routing, record export, validation, adapter, file-validation, purge-auth, and CORS policy tests.
 - `npm.cmd run typecheck` — passed.
 - `npm.cmd run lint` — passed, including B Edge Function source files.
 - `npm.cmd run build` — passed for portal/admin and both isolated build tests.
 - `git diff --check` — passed after all edits.
-- `supabase/tests/20261219090000_b_patient_lab.sql` contains behavioral assertions for patient isolation, report decisions, duplicate acceptance, decline grace, expiry and purge eligibility, plus grants/bucket checks. Authenticated assertions use authorized RPCs; direct table inspection is restricted to the service-role section. The SQL test has not run because this environment has no Supabase CLI or `psql`.
+- `supabase/tests/20261219090000_b_patient_lab.sql` contains behavioral assertions for patient isolation, report decisions, duplicate acceptance, decline grace, expiry and purge eligibility, plus grants/bucket and attachment/correction checks. Authenticated assertions use authorized RPCs; direct table inspection is restricted to the service-role section. The SQL test has not run because this environment has no Supabase CLI, Docker, `psql`, or disposable local database; see the environment requirements above.
 - Edge Function source is not included in repository `tsconfig`; it passed ESLint but was not compiled or executed by a Deno/Supabase runtime.
 - No migration, RLS, actual Storage upload/download/delete, scheduler, deployment, or cross-module integration has been verified.
-- Browser preview testing has not been repeated in this backend-focused pass; earlier mock UI checks are documented above.
+- `npm.cmd exec playwright test -- --config=tests/patient/playwright.config.ts` — not run to completion: Playwright could not launch because `C:\Users\DELL\AppData\Local\ms-playwright\chromium_headless_shell-1260\chrome-headless-shell-win64\chrome-headless-shell.exe` is unavailable. No browser was installed. Re-run after the approved Playwright browser runtime is made available.
 
 ## Git and changed files
 
@@ -133,6 +174,16 @@ The patient seed is Amina Yusuf (`CL-DEMO-0042`) and uses the shared fixture IDs
 2. A to implement/finalize the audited-write helper and notification delivery/read services, plus the active-access/doctor privilege checks B record operations depend on.
 3. Team to approve/freeze missing B API operations for incoming patient reports, lab submission history/inbox, and consent/filter data; do not patch shared contracts from this branch.
 4. Provide local Supabase configuration and CLI/Postgres tooling so B migrations, RLS, storage rules, and SQL tests can be implemented and verified.
+
+## Focused B-owned fixes — 2026-12-19
+
+- Profile settings now omit email from the B update payload when unchanged. Changing email still returns the existing fail-closed `EMAIL_CHANGE_REQUIRES_AUTH_SERVICE` response until the shared auth flow is available.
+- Added `20261219102000_b_health_profile_validation.sql`: validates object/array shapes and every allergy, condition, medication, device, blood-group and emergency-contact field at the B RPC boundary. It preserves empty optional lists and writes only patient-reported medication entries; doctor-recorded entries remain read-only.
+- Added `20261219103000_b_lab_decision_active_role.sql`: patient report decisions now call B's existing `b_my_patient_id()`, which uses the approved `resolve_active_role(patient)` contract, and scope the submission to that active patient. SQL test coverage rejects a decision in the wrong active role.
+- Correction/quarantine reason dialogs now place focus in the reason field, trap Tab navigation, handle Escape, restore focus to the opener, and inert the application root while open.
+- Added profile-payload tests, backend health-profile validation SQL assertions, correction-dialog browser coverage, and PDF validity/multi-page export tests.
+- Latest available local verification: 80 Vitest tests passed; TypeScript passed; ESLint passed; portal and admin builds plus build-isolation tests passed; `git diff --check` passed. Playwright could not run because the required Chromium executable is missing. SQL migrations/tests remain unexecuted because Supabase CLI, Docker, and Postgres tooling are unavailable. No database was contacted.
+- Remaining: do not run the new SQL validation or active-role assertions until the documented disposable local Supabase/Postgres environment is available. Live email changes still require Module A's trusted email/auth flow; this B change only fixes updates where email is unchanged.
 5. Obtain Supabase CLI/local database and approved A audit/notification functions, then execute the B migration/behavioral SQL test and deploy/verify B Edge Functions.
 6. Agree a lab-context and patient-identity verification API plus signup/hash-secret flow before implementing lab submit/cancel and production patient registration.
 7. Configure the approved scheduler and secret for `b-report-purge`; add malware scanning if required by the deployment threat model.

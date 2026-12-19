@@ -1,10 +1,11 @@
 import { ApiError } from '../../contract/errors'
+import type { ModuleB } from '../../contract/api'
 import type { Notification, TimelineFilters, UUID } from '../../contract/types'
 import type { PatientRegistration, Contact } from '../../contract/types'
 import { api, data } from '../../data'
-import { getModuleBMock, type LabSubmissionDetail, type ModuleBMock, type PatientConsentItem, type TimelineFilterOptions } from '../../data/b-mock'
+import { getModuleBMock, type LabSubmissionDetail, type ModuleBMock, type PatientConsentItem, type PatientRecordAttachment, type TimelineFilterOptions } from '../../data/b-mock'
 
-export type { LabSubmissionDetail, PatientConsentItem, TimelineFilterOptions } from '../../data/b-mock'
+export type { LabSubmissionDetail, PatientConsentItem, PatientRecordAttachment, TimelineFilterOptions } from '../../data/b-mock'
 
 function mockModuleB(): ModuleBMock | undefined {
   if (data.mode !== 'mock') return undefined
@@ -44,8 +45,17 @@ export const patientService = {
     return mockModuleB()?.patient.listConsentHistory() ?? null
   },
   record: (id: UUID) => moduleB().records.getRecord(id),
+  async recordAttachments(recordId: UUID): Promise<PatientRecordAttachment[]> {
+    const records = moduleB().records as ModuleB['records'] & {
+      listAttachments?: (id: UUID) => Promise<PatientRecordAttachment[]>
+    }
+    if (records.listAttachments) return records.listAttachments(recordId)
+    throw new Error('B_RECORD_ATTACHMENT_LOOKUP_NOT_WIRED')
+  },
   signedFileUrl: (attachmentId: UUID) => moduleB().records.getSignedFileUrl(attachmentId),
   setVisibility: (id: UUID, visibility: 'shared' | 'private') => moduleB().records.setRecordVisibility(id, visibility),
+  quarantineRecord: (id: UUID, reason: string) => moduleB().records.quarantineRecord(id, reason),
+  requestCorrection: (id: UUID, payload: { reason: string }) => moduleB().records.submitCorrectionRequest(id, payload),
   upload: (payload: Parameters<typeof api.records.uploadExternal>[0]) => moduleB().records.uploadExternal(payload),
   updateProfile: (fields: Parameters<typeof api.patient.updateProfile>[0]) => moduleB().patient.updateProfile(fields),
   reverifySensitiveChange: (phone: string, code: string) => api.auth.verifyOtp(phone, code),

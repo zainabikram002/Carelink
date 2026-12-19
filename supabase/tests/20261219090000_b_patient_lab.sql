@@ -1,4 +1,4 @@
--- Run after 000_core.sql and 20261219090000_b_patient_lab.sql on a disposable local DB.
+-- Run after 000_core.sql and all B-owned migrations on a disposable local DB.
 -- Structural checks run without fixtures; lifecycle execution requires A's audit/notify RPCs.
 begin;
 do $$
@@ -34,7 +34,8 @@ begin
     'public.b_get_my_health_profile()', 'public.b_upsert_my_health_profile(jsonb)',
     'public.b_list_my_timeline(jsonb,integer)', 'public.b_get_my_record(uuid)',
     'public.b_set_my_record_visibility(uuid,text)', 'public.b_quarantine_my_record(uuid,text)',
-    'public.b_submit_my_correction_request(uuid,jsonb)', 'public.b_get_my_attachment_path(uuid)'
+    'public.b_submit_my_correction_request(uuid,jsonb)', 'public.b_get_my_attachment_path(uuid)',
+    'public.b_list_my_record_attachments(uuid)'
   ] loop
     if not has_function_privilege('authenticated', t, 'EXECUTE') then
       raise exception 'Authenticated patient RPC unavailable: %', t;
@@ -61,7 +62,8 @@ end $$;
 -- The test rolls back, and production B functions still fail closed when these are absent.
 create temporary table b_patient_lab_test_ids(
   patient_user uuid, patient_id uuid, other_submission uuid, own_submission uuid,
-  declined_submission uuid, expired_submission uuid
+  declined_submission uuid, expired_submission uuid, own_attachment uuid, second_attachment uuid,
+  no_attachment_record uuid
 ) on commit drop;
 grant select on b_patient_lab_test_ids to authenticated;
 
@@ -112,6 +114,9 @@ declare
   other_submission uuid := gen_random_uuid();
   declined_submission uuid := gen_random_uuid();
   expired_submission uuid := gen_random_uuid();
+  own_attachment uuid := gen_random_uuid();
+  second_attachment uuid := gen_random_uuid();
+  no_attachment_record uuid := gen_random_uuid();
   record_id uuid;
   response jsonb;
 begin
@@ -143,10 +148,16 @@ begin
       'application/pdf',5,repeat('c',64)),
     (expired_submission,patient,lab_id,lab_user,'lab','Old panel','2026-12-11',patient::text||'/expired.pdf',
       'application/pdf',5,repeat('d',64));
+  insert into public.b_record_attachments(id,submission_id,object_path,file_mime,file_bytes,file_sha256)
+    values(own_attachment,own_submission,patient::text||'/own-attachment.pdf','application/pdf',5,repeat('e',64));
+  insert into public.b_record_attachments(id,submission_id,object_path,file_mime,file_bytes,file_sha256)
+    values(second_attachment,own_submission,patient::text||'/second-attachment.pdf','application/pdf',6,repeat('f',64));
+  insert into public.b_medical_records(id,patient_id,record_type,record_source,event_date,title,author_user_id)
+    values(no_attachment_record,patient,'lab','patient_uploaded',now(),'Record without an attachment',p_user);
   update public.b_report_submissions set submitted_at=now()-interval '8 days',
     expires_at=now()-interval '1 day' where id=expired_submission;
   insert into b_patient_lab_test_ids values(p_user,patient,other_submission,own_submission,
-    declined_submission,expired_submission);
+    declined_submission,expired_submission,own_attachment,second_attachment,no_attachment_record);
 end $$;
 
 set local role authenticated;
@@ -154,7 +165,7 @@ select set_config('request.jwt.claim.sub', patient_user::text, true),
   set_config('request.jwt.claim.role','authenticated',true),
   set_config('request.jwt.claim.active_role','patient',true) from b_patient_lab_test_ids;
 do $$
-declare ids b_patient_lab_test_ids%rowtype; response jsonb; timeline jsonb;
+declare ids b_patient_lab_test_ids%rowtype; response jsonb; timeline jsonb; profile jsonb;
 begin
   select * into ids from b_patient_lab_test_ids;
   if public.b_my_patient_id() <> ids.patient_id then raise exception 'Patient identity isolation failed'; end if;
@@ -167,6 +178,71 @@ begin
   perform set_config('request.jwt.claim.active_role','patient',true);
   if public.b_get_my_profile()->>'carelinkId' <> 'CL-B-TEST-1' then raise exception 'Profile self-read failed'; end if;
   if public.b_get_my_record(gen_random_uuid()) is not null then raise exception 'Unknown record must not resolve'; end if;
+
+  profile := jsonb_build_object(
+    'bloodGroup','O-negative', 'allergies','[]'::jsonb, 'chronicConditions','[]'::jsonb,
+    'medications',jsonb_build_array(
+      jsonb_build_object('name','Patient reported','source','patient','details','daily'),
+      jsonb_build_object('name','Doctor recorded','source','doctor','details','read-only')),
+    'devices','[]'::jsonb, 'organDonor',false,
+    'emergencyContact',jsonb_build_object('name','Amina','relation','Sister','phone','03000000000'));
+  response := public.b_upsert_my_health_profile(profile);
+  if jsonb_array_length(response->'medications') <> 1
+     or response->'medications'->0->>'source' <> 'patient' then
+    raise exception 'Only patient-reported medication should be written by this RPC';
+  end if;
+  profile := jsonb_set(profile,'{allergies}',jsonb_build_array(jsonb_build_object(
+    'name',' ', 'severity','severe', 'reaction','rash')));
+  begin
+    perform public.b_upsert_my_health_profile(profile);
+    raise exception 'Blank allergy name was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  profile := jsonb_set(profile,'{allergies}',jsonb_build_array(jsonb_build_object(
+    'name','Penicillin', 'severity','unknown', 'reaction','rash')));
+  begin
+    perform public.b_upsert_my_health_profile(profile);
+    raise exception 'Unknown allergy severity was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  profile := jsonb_set(profile,'{allergies}','[]'::jsonb);
+  profile := jsonb_set(profile,'{chronicConditions}',jsonb_build_array('  '));
+  begin
+    perform public.b_upsert_my_health_profile(profile);
+    raise exception 'Blank chronic condition was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  profile := jsonb_set(profile,'{chronicConditions}','[]'::jsonb);
+  profile := jsonb_set(profile,'{devices}',jsonb_build_array(''));
+  begin
+    perform public.b_upsert_my_health_profile(profile);
+    raise exception 'Blank device entry was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  profile := jsonb_set(profile,'{devices}','[]'::jsonb);
+  profile := jsonb_set(profile,'{medications}',jsonb_build_array(jsonb_build_object(
+    'name',' ', 'source','patient','details','')));
+  begin
+    perform public.b_upsert_my_health_profile(profile);
+    raise exception 'Blank medication name was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  profile := jsonb_set(profile,'{medications}','[]'::jsonb);
+  profile := jsonb_set(profile,'{emergencyContact}',jsonb_build_object(
+    'name',' ', 'relation','Sister','phone','03000000000'));
+  begin
+    perform public.b_upsert_my_health_profile(profile);
+    raise exception 'Blank emergency-contact name was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+
+  perform set_config('request.jwt.claim.active_role','lab_staff',true);
+  begin
+    perform public.b_decide_lab_submission(ids.own_submission,'accept',null);
+    raise exception 'Patient report decision succeeded under the wrong active role';
+  exception when insufficient_privilege then null;
+  end;
+  perform set_config('request.jwt.claim.active_role','patient',true);
   begin
     perform public.b_decide_lab_submission(ids.other_submission,'accept',null);
     raise exception 'Cross-patient report decision was allowed';
@@ -179,6 +255,36 @@ begin
       where records.value->>'title'='CBC') <> 1 then
     raise exception 'Acceptance did not expose exactly one timeline record';
   end if;
+  select (records.value->>'id')::uuid into record_id
+    from jsonb_array_elements(timeline->'items') as records(value)
+    where records.value->>'title'='CBC';
+  response := public.b_list_my_record_attachments(record_id);
+  if jsonb_array_length(response) <> 2 or
+     not (response @> jsonb_build_array(jsonb_build_object('id',ids.own_attachment::text))) or
+     not (response @> jsonb_build_array(jsonb_build_object('id',ids.second_attachment::text))) then
+    raise exception 'Record attachment lookup did not return every attachment ID';
+  end if;
+  if jsonb_array_length(public.b_list_my_record_attachments(ids.no_attachment_record)) <> 0 then
+    raise exception 'Record without an attachment must return an empty attachment list';
+  end if;
+  begin
+    perform public.b_submit_my_correction_request(ids.no_attachment_record,'{"reason":"   "}'::jsonb);
+    raise exception 'Blank correction reason was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  response := public.b_submit_my_correction_request(ids.no_attachment_record,'{"reason":"Incorrect patient date"}'::jsonb);
+  if response->>'status' <> 'pending' then raise exception 'Correction request was not recorded'; end if;
+  declare first_request uuid := (response->>'id')::uuid; begin
+    response := public.b_submit_my_correction_request(ids.no_attachment_record,'{"reason":"A second explanation"}'::jsonb);
+    if (response->>'id')::uuid <> first_request or response->>'existing' <> 'true' then
+      raise exception 'A pending correction request was duplicated';
+    end if;
+  end;
+  begin
+    perform public.b_quarantine_my_record(ids.no_attachment_record,' x ');
+    raise exception 'Short quarantine reason was accepted';
+  exception when sqlstate '22023' then null;
+  end;
   begin
     perform public.b_decide_lab_submission(ids.own_submission,'accept',null);
     raise exception 'Repeated acceptance was allowed';

@@ -4,13 +4,14 @@ import { z } from 'zod'
 import type { Contact, PatientRegistration } from '../../contract/types'
 import { ApiError } from '../../contract/errors'
 import { patientService } from './service'
+import { localDateInputValue, validateDateOfBirth } from './validation'
 import './patient.css'
 
 const formSchema = z.object({
-  fullName: z.string().trim().min(2), dateOfBirth: z.iso.date(), gender: z.string().min(1),
-  identityType: z.enum(['cnic','b_form','passport']), identityNumber: z.string().trim().min(4),
-  phone: z.string().trim().min(7), email: z.email(), password: z.string().min(10), address: z.string().trim().min(4),
-  emergencyName: z.string().trim().min(2), emergencyRelation: z.string().trim().min(2), emergencyPhone: z.string().trim().min(7),
+  fullName: z.string().trim().min(2, 'Enter your full name.'), dateOfBirth: z.iso.date('Enter a valid date of birth.').refine(date => !validateDateOfBirth(date), 'Date of birth cannot be in the future.'), gender: z.string().min(1, 'Choose a gender option.'),
+  identityType: z.enum(['cnic','b_form','passport']), identityNumber: z.string().trim().min(4, 'Enter your identity number (at least 4 characters).'),
+  phone: z.string().trim().min(7, 'Enter a valid phone number.'), email: z.email('Enter a valid email address.'), password: z.string().min(10, 'Password must contain at least 10 characters.'), address: z.string().trim().min(4, 'Enter your address.'),
+  emergencyName: z.string().trim().min(2, 'Enter an emergency contact name.'), emergencyRelation: z.string().trim().min(2, 'Enter the relationship.'), emergencyPhone: z.string().trim().min(7, 'Enter a valid emergency contact phone number.'),
   guardianName: z.string().trim(), guardianRelation: z.string().trim(), guardianPhone: z.string().trim(), guardianIdentityNumber: z.string().trim(),
   terms: z.literal(true), privacy: z.literal(true), emergencyConsent: z.literal(true),
 })
@@ -44,7 +45,7 @@ export function PatientRegistration() {
     setFailure('')
     const result = formSchema.safeParse(values)
     if (!result.success) {
-      setErrors(result.error.issues.map(issue => `${String(issue.path[0])}: ${issue.message}`))
+      setErrors(result.error.issues.map(issue => issue.message))
       return
     }
     if (minor && (!values.guardianName.trim() || !values.guardianRelation.trim() || !values.guardianPhone.trim() || values.identityType !== 'b_form' || !values.guardianIdentityNumber.trim())) {
@@ -76,10 +77,10 @@ export function PatientRegistration() {
   }
 
   function input<K extends keyof Values>(key: K, label: string, type = 'text', required = true) {
-    return <label className="b-field"><span>{label}{required ? ' *' : ''}</span><input className="b-input" type={type} required={required} value={String(values[key] ?? '')} autoComplete={key === 'password' ? 'new-password' : undefined} onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>
+    return <label className="b-field"><span>{label}{required ? ' *' : ''}</span><input className="b-input" type={type} max={key === 'dateOfBirth' ? localDateInputValue() : undefined} required={required} value={String(values[key] ?? '')} autoComplete={key === 'password' ? 'new-password' : undefined} onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>
   }
 
-  if (carelinkId) return <main className="b-registration"><section className="b-card mx-auto max-w-xl"><p className="b-demo-tag">Mock mode · fictional data</p><h1 className="mt-4 font-display text-2xl font-bold text-navy">Registration complete</h1><p className="mt-3 text-sm text-muted">Your mock patient profile was created for this preview. Use this fictional CareLink ID in the patient and lab demo:</p><p className="mt-4 rounded-control bg-ice p-4 font-display text-xl font-bold text-navy">{carelinkId}</p><p className="mt-3 text-xs text-muted">No live account was created, and the password or identity number was not saved by this mock.</p><Link className="b-button b-button-primary mt-5 inline-flex" to="/signin?role=patient">Continue to patient sign in</Link></section></main>
+  if (carelinkId) return <main className="b-registration"><section className="b-card mx-auto max-w-xl"><p className="b-demo-tag">Mock mode · fictional data</p><h1 className="mt-4 font-display text-2xl font-bold text-navy">Registration complete</h1><p className="mt-3 text-sm text-muted">Your mock patient profile was created for this preview. Use this fictional CareLink ID in the patient and lab demo:</p><p className="mt-4 rounded-control bg-ice p-4 font-display text-xl font-bold text-navy">{carelinkId}</p><p className="mt-3 text-xs text-muted">No live account was created, and the password or identity number was not saved by this mock. Authentication is not part of this preview.</p><Link className="b-button b-button-primary mt-5 inline-flex" to="/app/patient">Return to patient preview</Link></section></main>
 
   return <main className="b-registration"><section className="b-card mx-auto max-w-3xl"><div className="mb-5"><p className="b-demo-tag">Mock registration · fictional data only</p><h1 className="mt-3 font-display text-2xl font-bold text-navy">Create your patient account</h1><p className="mt-1 text-sm text-muted">Your identity number is used only for this local mock and is never stored.</p></div><form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
     {input('fullName','Full name')}{input('dateOfBirth','Date of birth','date')}
@@ -92,6 +93,6 @@ export function PatientRegistration() {
     <fieldset className="space-y-3 border-t border-line pt-4 sm:col-span-2"><legend className="mb-2 font-display font-bold text-navy">Consents</legend>{([['terms','I agree to the demo terms.'],['privacy','I have read the privacy notice.'],['emergencyConsent','I understand emergency disclosures are logged.']] as const).map(([key,label])=><label className="flex items-start gap-3 text-sm" key={key}><input type="checkbox" checked={values[key]} onChange={e => setValues(v => ({...v,[key]:e.target.checked as true}))}/><span>{label}</span></label>)}</fieldset>
     {errors.length > 0 && <ul className="list-inside list-disc text-sm text-danger sm:col-span-2" role="alert">{errors.map(e=><li key={e}>{e}</li>)}</ul>}{failure && <p role="alert" className="text-sm text-danger sm:col-span-2">{failure}</p>}
     <button className="b-button b-button-primary sm:col-span-2">Create mock patient profile</button>
-    <p className="text-center text-sm text-muted sm:col-span-2">Already registered? <Link className="b-link" to="/signin?role=patient">Sign in</Link></p>
+    <p className="text-center text-sm text-muted sm:col-span-2">Already registered? <Link className="b-link" to="/app/patient">Open the patient preview</Link></p>
   </form></section></main>
 }
