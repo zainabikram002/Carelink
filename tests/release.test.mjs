@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { test } from 'node:test'
+import { URL } from 'node:url'
 import { chromium, expect } from '@playwright/test'
 import { build } from 'vite'
 
