@@ -342,3 +342,51 @@ clearly labeled simulated notification.
   in-app notification and metadata-only scoped audit; no live admin delivery.
 - See ACCESS_WORKFLOW_INTEGRATION.md for backend handoff and production gates.
 - 107 standalone Node tests and 30 PostgreSQL test groups passed locally.
+
+## Phase 2 — shared foundation synchronization (Fatima, 20 Dec 2026)
+
+- A1 agreement: approved baseline 1e1314d0d537f126305fc4802bdd247843ae03fb;
+  local merged archive HEAD 8ffdef45746b935d580f2b189a77ed719cd96906.
+  Reviewed docs/review/module-c-strict.patch and applied its nine C-only
+  file changes. Fixed remaining C lint diagnostics without weakening
+  strict compiler settings, skipping assertions or changing shared config.
+- Replaced P0 shared booking/clinical Supabase placeholders with
+  typed signed-in RPC adapters and explicit response/error checks. Added
+  optional A-auth-injected C mock booking factory, sharing one store within
+  the workspace, denying unauthenticated requests without a fallback.
+  Pending mock clinical service needs B's authorized shared records.
+- Added typed route exports/props, D profile mutation bridge, A emergency
+  action bridge, A appointment-open helper and scoped B clinical writes.
+  No modifications to team routes, auth, B or D adapters, shared contract,
+  dependency versions, migration files or .env.local. Registration
+  remains blocked on A's secure enrollment contract/receipt.
+- C drafts remain outside migrations under the six A1 reserved versions.
+  Rescheduling, medical summary, demo safety additions and other optional
+  features stay gated. Live dependencies and real event/permission
+  mismatches are listed in src/areas/doctor/backend/PHASE2_HANDOFF.md.
+- Validation against the exact uploaded source archive:
+  strict typecheck PASS (55 supplied errors resolved), lint PASS,
+  doctor/booking Node 107/107 PASS; six C draft SQL migrations in disposable
+  Postgres with test bridge fixtures: 30/30 integration groups PASS
+  (race/slot contention, transactional event rollback, private/expired/
+  wrong context denials, sample allergy override, two-patient scope).
+  This is not a run against the shared Supabase project.
+- Shared Vitest + new adapter tests: 54 passed / 1 failed, 8 files.
+  All eleven new adapter tests passed. One foundation assertion at
+  tests/foundation.test.ts:77 expects booking search to still throw
+  AdapterPendingError; A1 requires UNAUTHENTICATED for unauthenticated
+  mock requests and the Supabase C adapter now makes real signed-in
+  RPC calls instead of being a stub. Request A review/update that assertion
+  to match the approved contract. No change to A's test or config.
+  Run Vitest with the two C Node-only directories excluded from Vitest
+  discovery, then execute all of their tests in Node separately. No tests
+  hidden. Unfiltered Vitest otherwise fails on those Node-only test files.
+- Both Vite builds and the two independent artifact checks passed.
+  npm ci offline in the review environment could not retrieve a cached
+  dependency; tests used an existing local node_modules tree with matching
+  lockfile dependency versions, without changing package files. Repeat
+  npm ci/test/build in Fatima's actual Windows clone.
+- Phase 2 status **BLOCKED** for full integration: dependency approvals,
+  A shared mock composition, current B/D real bridges, shared foundation
+  assertion and final live verification remain outstanding. C-only patch
+  is ready for local review/commit; no push/merge/deployment/Phase 3.

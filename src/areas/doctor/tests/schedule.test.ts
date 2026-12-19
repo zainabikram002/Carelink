@@ -1,3 +1,4 @@
+import { fixtureAt } from "../../booking/tests/fixture-at.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { splitSchedule, cancelDoctorVisit } from "../schedule.ts";
@@ -14,7 +15,7 @@ test("today and upcoming split at midnight in Karachi",()=>{
   const result=splitSchedule(data);
   assert.deepEqual(result.today.map(v=>v.id),["7","18"]);
   assert.deepEqual(result.upcoming.map(v=>v.id),["19","20"]);
-  assert.equal(data.visits[0].id,"20");
+  assert.equal(fixtureAt(data.visits,0).id,"20");
 });
 test("cancelled visits are hidden and finished visits do not count as waiting",()=>{
   const result=splitSchedule(day([visit(9,"completed"),visit(10,"no_show"),visit(11,"cancelled"),visit(12),visit(23,"cancelled")]));
@@ -33,7 +34,7 @@ test("doctor cancellation uses the existing booking port and notifies the scoped
   const {createMockBookingBackend}=await import("../../booking/backend/mock-adapter.ts");
   const {actors,bookingSeed,ids}=await import("../../booking/tests/fixtures.ts");
   const now=new Date("2026-12-19T04:00:00Z"),seed=bookingSeed(now),mock=createBookingMock(seed,()=>now);
-  const row=mock.api.bookAppointment(actors.patient,seed.slots[0].id,ids.amina,"Consultation","Demo");
+  const row=mock.api.bookAppointment(actors.patient,fixtureAt(seed.slots,0).id,ids.amina,"Consultation","Demo");
   const own=createMockBookingBackend(mock,actors.doctor);
   const other=createMockBookingBackend(mock,actors.clinicDoctor);
   await assert.rejects(()=>cancelDoctorVisit(other,row.id,"Wrong workplace"),/Appointment unavailable/);
@@ -53,7 +54,7 @@ test("doctor cancellation uses the existing booking port and notifies the scoped
 });
 test("doctor cancellation fails closed on invalid reason or unconfirmed result",async()=>{
   let called=0;
-  const api={cancelAppointment:async(id:string,reason:string)=>{called++;return {id,slotId:"s",patientId:"p",doctorId:"d",locationId:"l",visitType:"Demo",purpose:"Demo",status:"booked" as const};}};
+  const api={cancelAppointment:async(id:string)=>{called++;return {id,slotId:"s",patientId:"p",doctorId:"d",locationId:"l",visitType:"Demo",purpose:"Demo",status:"booked" as const};}};
   await assert.rejects(()=>cancelDoctorVisit(api,"id","x".repeat(1001)),/reason/);
   assert.equal(called,0);
   await assert.rejects(()=>cancelDoctorVisit(api,"id","Demo"),/not confirmed/);

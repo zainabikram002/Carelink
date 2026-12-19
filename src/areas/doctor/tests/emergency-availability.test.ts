@@ -1,3 +1,4 @@
+import { fixtureAt } from "../../booking/tests/fixture-at.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validDeclaration,validPrivateStep,emergencySeconds,permittedEmergencyRecords,normalizeEmergencyView,validOutcomeNote } from "../emergency.ts";
@@ -80,7 +81,7 @@ test("clinic local times convert to UTC and reject invalid dates or reversed int
   assert.equal(slotTimes({date:"2026-12-19",start:"08:00",end:"08:30"},now),null);
 });
 test("slot overlap and scope cannot be confused across workplaces",()=>{
-  const seed=bookingSeed(now),s=seed.slots[0];
+  const seed=bookingSeed(now),s=fixtureAt(seed.slots,0);
   assert.equal(overlapsSlot({...s,id:"other"},seed.slots),true);
   assert.equal(overlapsSlot(s,seed.slots),false);
   assert.deepEqual(scopedSlots([s,{...s,id:"wrong",locationId:ids.central}],ids.samira,ids.cityGeneral,now),[s]);
@@ -88,7 +89,7 @@ test("slot overlap and scope cannot be confused across workplaces",()=>{
 test("doctor clinic slot becomes bookable by patient and retains cancelled history",async()=>{
   const seed=bookingSeed(now),mock=createBookingMock(seed,()=>now);
   const doctor=createMockBookingBackend(mock,actors.clinicDoctor),patient=createMockBookingBackend(mock,actors.patient);
-  const s={...seed.slots[0],id:"clinic-slot",doctorId:ids.otherDoctor,locationId:ids.westEnd};
+  const s={...fixtureAt(seed.slots,0),id:"clinic-slot",doctorId:ids.otherDoctor,locationId:ids.westEnd};
   await doctor.upsertAvailability(s);
   assert.deepEqual(await patient.listSlots(ids.otherDoctor,ids.westEnd),[s]);
   assert.equal(slotStatus(s.id,await doctor.listAppointments()),"available");

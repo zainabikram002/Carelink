@@ -1,3 +1,4 @@
+import { fixtureAt } from "../../booking/tests/fixture-at.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {goodDate,validConsultation,validDiagnosis,validPrescription,canSubmitPrescription,validStopReason} from "../clinical-actions.ts";
@@ -62,5 +63,5 @@ test("server override requirement remains authoritative",async()=>{
 test("stop reason and active-medication projections are validated",async()=>{
   assert.equal(validStopReason(" "),false);
   const api=createClinicalPort(async()=>({data:[{id:"rx",drug:"Sample",strength:"demo",dose:"demo",route:"demo",frequency:"demo",status:"active",canStop:false}],error:null}));
-  assert.equal((await api.listActive("p"))[0].canStop,false);
+  assert.equal(fixtureAt((await api.listActive("p")),0).canStop,false);
 });

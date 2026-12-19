@@ -19,7 +19,7 @@ type Source<S=Scope>={
 };
 const invalid=():never=>{throw Error("Original report unavailable or access expired.");};
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:invalid();
-const text=(v:unknown):string=>typeof v==="string"&&v.trim()&&v.length<=255&&!/[\x00-\x1f\x7f]/.test(v)?v:invalid();
+const text=(v:unknown):string=>typeof v==="string"&&v.trim()&&v.length<=255&&!Array.from(v).some(ch=>ch.charCodeAt(0)<32||ch.charCodeAt(0)===127)?v:invalid();
 const mime=(v:unknown):ReportMime=>v==="application/pdf"||v==="image/jpeg"||v==="image/png"?v:invalid();
 function file(v:unknown):ReportFile{
   const o=obj(v),size=o.size;

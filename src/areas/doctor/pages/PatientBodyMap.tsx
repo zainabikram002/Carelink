@@ -33,7 +33,8 @@ function MapWorkspace({route,workplaceId,loadChart,loadRecordDetail,reportFiles,
   const generation=React.useRef(0), mounted=React.useRef(true);
   const latest=React.useRef({loadChart,loadRecordDetail,route,workplaceId});
   latest.current={loadChart,loadRecordDetail,route,workplaceId};
-  React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;};},[]);
+  const invalidate=React.useCallback(()=>{generation.current++;},[]);
+  React.useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;invalidate();};},[invalidate]);
   React.useEffect(()=>{const t=window.setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(t);},[]);
   React.useEffect(()=>{
     let live=true,seq=0;

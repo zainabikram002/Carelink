@@ -44,7 +44,7 @@ export function createClinicalPort(rpc:RpcTransport):ClinicalPort{
     try{response=await rpc(name,args);}catch{throw new ClinicalRequestError("UNKNOWN","Request could not be confirmed. Refresh your chart before retrying.");}
     if(response.error){
       const code=response.error.message??"";
-      throw new ClinicalRequestError(Object.hasOwn(errors,code)?code:"UNKNOWN",Object.hasOwn(errors,code)?errors[code]:"Request could not be confirmed. Refresh your chart before retrying.");
+      throw new ClinicalRequestError(Object.hasOwn(errors,code)?code:"UNKNOWN",(Object.hasOwn(errors,code) ? errors[code] : undefined) ?? "Request could not be confirmed. Refresh your chart before retrying.");
     }
     return response.data;
   }

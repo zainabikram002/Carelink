@@ -1,4 +1,3 @@
-import * as React from "react";
 import { CalendarDays, ClipboardList, House, LayoutDashboard, Settings, ShieldAlert, UsersRound, Clock3, ScanLine } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 

@@ -1,3 +1,6 @@
+import console from "node:console";
+import process from "node:process";
+import { URL } from "node:url";
 // Integration suite: NEW disposable loopback PostgreSQL cluster, no Supabase credentials.
 import EmbeddedPostgres from 'embedded-postgres';
 import assert from 'node:assert/strict';

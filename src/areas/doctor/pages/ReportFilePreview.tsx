@@ -20,15 +20,15 @@ export function AttachmentViewer<R>({record,port,mode,expiresAt,authorized}:Atta
   latest.current={record,expiresAt,authorized,port};
   const generation=React.useRef(0),controller=React.useRef<AbortController>(),url=React.useRef<string>();
   const currentPreview=React.useRef<Preview>();
-  const active=()=>latest.current.authorized&&Date.parse(latest.current.expiresAt)>Date.now();
-  function clearPreview(){
+  const active=React.useCallback(()=>latest.current.authorized&&Date.parse(latest.current.expiresAt)>Date.now(),[]);
+  const clearPreview=React.useCallback(()=>{
     if(url.current){URL.revokeObjectURL(url.current);url.current=undefined;}
     currentPreview.current=undefined;setPreview(undefined);
-  }
-  function reset(){
+  },[]);
+  const reset=React.useCallback(()=>{
     generation.current++;controller.current?.abort();controller.current=undefined;
     clearPreview();setFiles([]);setBusy(false);setShow(false);
-  }
+  },[clearPreview]);
   React.useEffect(()=>()=>{generation.current++;controller.current?.abort();if(url.current)URL.revokeObjectURL(url.current);},[]);
   React.useEffect(()=>{
     if(!show)return;
@@ -56,7 +56,7 @@ export function AttachmentViewer<R>({record,port,mode,expiresAt,authorized}:Atta
     const focus=()=>void check();
     window.addEventListener("focus",focus);
     return()=>{clearInterval(t);clearInterval(poll);window.removeEventListener("focus",focus);};
-  },[show]);
+  },[show,reset,active,clearPreview]);
   async function list(){
     if(!active()||busy)return;
     setError(false);setShow(true);setBusy(true);setNow(Date.now());

@@ -1,3 +1,4 @@
+import { fixtureAt } from "./fixture-at.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBookingBackend } from "../backend/rpc.ts";
@@ -32,7 +33,7 @@ test("list and outcome use exact RPCs and timestamps normalize to UTC", async ()
     assert.deepEqual(args,{id:"a",outcome:"completed"});
     return {data:{...response,status:"completed"},error:null};
   });
-  assert.equal((await api.listAppointments())[0].startsAt,"2026-12-19T07:00:00.000Z");
+  assert.equal(fixtureAt((await api.listAppointments()),0).startsAt,"2026-12-19T07:00:00.000Z");
   assert.equal((await api.setAppointmentOutcome("a","completed")).status,"completed");
   assert.deepEqual(calls,["list_appointments","set_appointment_outcome"]);
 });
