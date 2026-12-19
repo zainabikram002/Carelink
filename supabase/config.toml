@@ -1,5 +1,17 @@
 project_id = "carelink"
 
-# The password exchange precedes sign-in. All other functions require an authenticated request.
+# Local recovery and sign-in precede authentication. Invitations validate the
+# caller's bearer token and main admin login in a_reserve_invite.
 [functions.a-login-guard]
 verify_jwt = false
+
+[functions.a-account-setup]
+verify_jwt = false
+
+[auth.email.template.recovery]
+subject = "CareLink local password recovery"
+content_path = "./supabase/templates/recovery.html"
+
+[auth.email.template.invite]
+subject = "CareLink local staff setup"
+content_path = "./supabase/templates/invite.html"
