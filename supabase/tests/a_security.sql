@@ -208,6 +208,9 @@ begin
       values(pg_temp.uid(300+n),pg_temp.uid(33),pg_temp.uid(30),
         now()+make_interval(hours=>n+3),now()+make_interval(hours=>n+3,mins=>30));
     perform pg_temp.claims(1);
+    assert exists(select from jsonb_array_elements(public.c_bookable_providers()) entry
+      where entry->>'doctorId'=pg_temp.uid(33)::text and entry#>>'{location,id}'=pg_temp.uid(30)::text
+        and not entry ?| array['email','phone','registrationNumber']);
     booking := (public.book_appointment(pg_temp.uid(300+n),pg_temp.uid(41),'Test','Synthetic purpose')->>'id')::uuid;
     assert not exists(select from public.access_sessions where appointment_id=booking);
     perform pg_temp.claims(3);
@@ -241,6 +244,18 @@ begin
     reset role;
     assert grant_data->>'patientId'=pg_temp.uid(41)::text and grant_data->>'scope'='shared';
     assert public.c_clinical_context(pg_temp.uid(41),'clinical_write')->>'sessionId'=grant_data->>'id';
+    assert public.c_clinical_context(pg_temp.uid(41),'chart_read')->>'sessionId'=grant_data->>'id';
+    perform pg_temp.no_clinical_access(pg_temp.uid(42),'report_read');
+    begin
+      perform public.c_clinical_event('patient.chart_read',jsonb_build_object(
+        'patientId',pg_temp.uid(41),'sessionId',pg_temp.uid(99)));
+      raise exception 'Accepted wrong session';
+    exception when raise_exception then assert sqlerrm='NO_ACTIVE_SESSION',sqlerrm; end;
+    if to_regprocedure('public.c_get_patient_chart(uuid,uuid)') is not null then
+      perform public.c_get_patient_chart(pg_temp.uid(41),(grant_data->>'id')::uuid);
+      assert exists(select from public.audit_logs where action='patient.chart_read'
+        and metadata->>'sessionId'=grant_data->>'id' and entity_id=pg_temp.uid(41));
+    end if;
     perform pg_temp.no_clinical_access(pg_temp.uid(42),'clinical_write');
     if n=1 and to_regprocedure('public.check_prescription_safety(uuid,text,text)') is not null then
       set local role authenticated;
@@ -269,6 +284,7 @@ begin
     perform pg_temp.claims(3);
     assert not public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'shared');
     perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
+    perform pg_temp.no_clinical_access(pg_temp.uid(41),'chart_read');
     assert exists(select from public.access_sessions where appointment_id=booking and ended_at is not null);
     assert (select count(*) from public.notifications where entity_id=booking and type='appointment.'||outcome)=2;
     begin
@@ -381,6 +397,7 @@ begin
   assert not has_function_privilege('authenticated','public.a_confirm_private(uuid,uuid,uuid,text)','EXECUTE');
   perform pg_temp.claims(3);
   assert public.c_clinical_context(pg_temp.uid(41),'medications_read')->>'role'='doctor';
+  perform pg_temp.no_clinical_access(pg_temp.uid(41),'chart_read');
   perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
   assert not has_function_privilege('authenticated','public.has_private_emergency_access(uuid,uuid,text)','EXECUTE');
   assert pg_temp.bind(8,'portal','doctor')->>'ok'='true';
