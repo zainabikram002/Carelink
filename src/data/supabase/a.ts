@@ -74,7 +74,10 @@ export function supabaseA(client: GetClient, site: Site) {
 
   const api: ModuleA = {
     auth,
-    verification: { ...pendingA.verification },
+    verification: {
+      ...pendingA.verification,
+      reviewVerification: (kind, id, decision, note) => rpc('review_verification', { kind, id, decision, note }),
+    },
     access: {
       ...pendingA.access,
       touchSession: session_id => rpc('touch_session', { session_id }),

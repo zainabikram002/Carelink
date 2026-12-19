@@ -129,7 +129,33 @@ begin
   exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
 end $$;
 reset role;
-update public.doctor_verifications set status = 'approved' where doctor_id = pg_temp.uid(33);
+update public.doctor_verifications set id=pg_temp.uid(70) where doctor_id=pg_temp.uid(33);
+insert into public.hospitals(id,name) values(pg_temp.uid(71),'Pending hospital');
+insert into public.laboratories(id,name,account_status) values(pg_temp.uid(72),'Blocked lab','suspended');
+insert into public.org_verifications(id,hospital_id,laboratory_id,document_path) values
+  (pg_temp.uid(73),pg_temp.uid(71),null,'test'),(pg_temp.uid(74),null,pg_temp.uid(72),'test');
+set local role authenticated;
+do $$ begin
+  perform pg_temp.claims(4);
+  begin
+    perform public.review_verification('doctor',pg_temp.uid(70),'approve','');
+    raise exception 'Hospital admin approved a licence';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN', sqlerrm; end;
+  perform pg_temp.claims(5);
+  assert public.review_verification('doctor',pg_temp.uid(70),'approve','')->>'status'='approved';
+  begin
+    perform public.review_verification('doctor',pg_temp.uid(70),'reject','Repeated decision');
+    raise exception 'Overwritten decision';
+  exception when raise_exception then assert sqlerrm='INVALID_TRANSITION', sqlerrm; end;
+  perform public.review_verification('hospital',pg_temp.uid(73),'approve','');
+  perform public.review_verification('laboratory',pg_temp.uid(74),'approve','');
+end $$;
+reset role;
+do $$ begin
+  assert exists(select from public.hospitals where id=pg_temp.uid(71) and account_status='active');
+  assert exists(select from public.laboratories where id=pg_temp.uid(72) and account_status='suspended');
+  assert exists(select from public.notifications where user_id=pg_temp.uid(3) and type='verification.doctor_approved');
+end $$;
 set local role authenticated;
 select pg_temp.claims(3);
 select public.switch_role_context('doctor','hospital',pg_temp.uid(30));
