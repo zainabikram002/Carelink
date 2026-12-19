@@ -1,6 +1,7 @@
 import type { ModuleA } from '../../contract/api'
 import { siteRoles, type Site } from '../../contract/enums'
 import { ApiError, errorMessages, type ErrorCode } from '../../contract/errors'
+import { emergencyDeclaration } from '../../contract/schemas'
 import type { Notification, RoleContext, Session } from '../../contract/types'
 import type { GetClient } from './client'
 import { pendingA } from '../pending'
@@ -74,8 +75,26 @@ export function supabaseA(client: GetClient, site: Site) {
   const api: ModuleA = {
     auth,
     verification: { ...pendingA.verification },
-    access: { ...pendingA.access },
-    healthCard: { ...pendingA.healthCard },
+    access: {
+      ...pendingA.access,
+      touchSession: session_id => rpc('touch_session', { session_id }),
+      endAccessSession: session_id => rpc('end_access_session', { session_id }),
+      async openEmergency(payload) {
+        const declaration = emergencyDeclaration.safeParse(payload)
+        if (!declaration.success) throw new ApiError('VALIDATION_FAILED')
+        const { error, data } = await client().functions.invoke('a-emergency-open', { body: declaration.data })
+        if (error || !data || data.code) throw failure(data?.code)
+        return data
+      },
+      expandEmergencyAccess: (session_id, level, reason) =>
+        rpc('expand_emergency_access', { session_id, level, reason }),
+      reviewEmergencyEvent: (id, outcome, note) => rpc('review_emergency_event', { id, outcome, note }),
+    },
+    healthCard: {
+      issueHealthCardToken: patient_id => rpc('issue_health_card_token', { patient_id }),
+      revokeHealthCardToken: id => rpc('revoke_health_card_token', { id }),
+      resolveHealthCardToken: token => rpc('resolve_health_card_token', { token }),
+    },
     audit: {
       verifyAuditChain: (from, to) => rpc('verify_audit_chain', { from, to }),
     },
