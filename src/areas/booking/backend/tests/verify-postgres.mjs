@@ -297,6 +297,27 @@ try {
   assert.equal(await count("select count(*) from c_test.events where action like 'patient.%' and payload::text like '%Recorded fictional%'"),0);
  });
 
+ await check('patient booking, reschedule and cancellation notify the assigned doctor atomically; no duplicate or clinical text',async()=>{
+  const pt=uid(25),slot=await add(120),target=await add(121);
+  await denies(()=>book(pt,slot.id,true),'TEST_EVENT_FAILURE');
+  const r=await book(pt,slot.id);
+  const n=async(id,kind)=>count('select count(*) from c_test.doctor_notifications where appointment_id=$1 and doctor_id=$2 and location_id=$3 and kind=$4',[id,doc,hospital,kind]);
+  assert.equal(await n(r.id,'appointment.booked'),1);
+  await denies(()=>rpc(patient(pt),'reschedule_appointment',[r.id,target.id],'authenticated','booked'),'TEST_EVENT_FAILURE');
+  assert.equal(await n(r.id,'appointment.cancelled'),0);
+  const moved=await rpc(patient(pt),'reschedule_appointment',[r.id,target.id]);
+  assert.equal(await n(moved.id,'appointment.rescheduled'),1);
+  assert.equal(await n(moved.id,'appointment.booked'),0);
+  assert.equal(await n(r.id,'appointment.cancelled'),0);
+  await denies(()=>rpc(patient(pt),'cancel_appointment',[moved.id,'PRIVATE_REASON_SENTINEL'],'authenticated',true),'TEST_EVENT_FAILURE');
+  assert.equal(await n(moved.id,'appointment.cancelled'),0);
+  await rpc(patient(pt),'cancel_appointment',[moved.id,'PRIVATE_REASON_SENTINEL']);
+  assert.equal(await n(moved.id,'appointment.cancelled'),1);
+  await denies(()=>rpc(patient(pt),'cancel_appointment',[moved.id,'Duplicate']),'INVALID_TRANSITION');
+  assert.equal(await n(moved.id,'appointment.cancelled'),1);
+  assert.equal(await count('select count(*) from c_test.doctor_notifications where appointment_id=$1 and doctor_id<>$2',[moved.id,doc]),0);
+  assert.equal(await count("select count(*) from c_test.events where payload::text like '%PRIVATE_REASON_SENTINEL%'"),0);
+ });
  console.log('PASS '+passed+' PostgreSQL integration groups; temporary database will be deleted.');
 }catch(e){console.error('FAIL',e);process.exitCode=1;}
 finally{

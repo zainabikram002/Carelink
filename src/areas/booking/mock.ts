@@ -40,8 +40,8 @@ export function createBookingMock(seed: Seed, clock = () => new Date(), makeId: 
     const { id, slotId, doctorId, locationId, status } = row;
     return { id, slotId, doctorId, locationId, status, patientId: "Masked", purpose: "", visitType: "" };
   }
-  function record(action: BookingEvent["action"], actor: Actor, appointment: Appointment) {
-    events.push({ action, actor: copy(actor), appointment: copy(appointment) });
+  function record(action: BookingEvent["action"], actor: Actor, appointment: Appointment, links: Pick<BookingEvent,"rescheduledFrom"|"rescheduledTo"> = {}) {
+    events.push({ action, actor: copy(actor), appointment: copy(appointment), occurredAt: clock().toISOString(), ...links });
     if (action !== "appointment.booked") pendingSessionClosures.add(appointment.id);
   }
   function validateSlot(slot: Slot) {
@@ -110,8 +110,8 @@ export function createBookingMock(seed: Seed, clock = () => new Date(), makeId: 
       delete replacement.cancellationReason;
       old.status="cancelled"; old.cancellationReason="Rescheduled";
       rows.set(replacement.id,replacement);
-      record("appointment.cancelled",actor,old);
-      record("appointment.booked",actor,replacement);
+      record("appointment.cancelled",actor,old,{rescheduledTo:replacement.id});
+      record("appointment.booked",actor,replacement,{rescheduledFrom:old.id});
       return project(actor,replacement);
     },
     cancelAppointment(actor, id, reason) {

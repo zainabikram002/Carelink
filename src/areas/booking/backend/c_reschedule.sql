@@ -37,8 +37,8 @@ begin
     values($2,old.patient_id,old.doctor_id,old.location_id,old.visit_type,old.purpose,old.id) returning * into replacement;
   exception when unique_violation then raise exception 'SLOT_TAKEN'; end;
   -- Both existing bridge events and both mutations commit or roll back together.
-  perform public.c_booking_event('appointment.cancelled',jsonb_build_object('appointmentId',old.id,'patientId',old.patient_id,'doctorId',old.doctor_id,'locationId',old.location_id,'rescheduledTo',replacement.id));
-  perform public.c_booking_event('appointment.booked',jsonb_build_object('appointmentId',replacement.id,'patientId',old.patient_id,'doctorId',old.doctor_id,'locationId',old.location_id,'rescheduledFrom',old.id));
+  perform public.c_booking_event('appointment.cancelled',jsonb_build_object('appointmentId',old.id,'patientId',old.patient_id,'doctorId',old.doctor_id,'locationId',old.location_id,'actorRole',a->>'role','rescheduledTo',replacement.id));
+  perform public.c_booking_event('appointment.booked',jsonb_build_object('appointmentId',replacement.id,'patientId',old.patient_id,'doctorId',old.doctor_id,'locationId',old.location_id,'actorRole',a->>'role','rescheduledFrom',old.id));
   return public.c_appointment_json(replacement,a);
 end $$;
 revoke all on function public.reschedule_appointment(uuid,uuid) from public,anon,authenticated;

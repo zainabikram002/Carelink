@@ -160,7 +160,7 @@ begin
     insert into public.appointments(slot_id,patient_id,doctor_id,location_id,visit_type,purpose)
     values(s.id,$2,s.doctor_id,s.location_id,btrim($3),btrim($4)) returning * into r;
   exception when unique_violation then raise exception 'SLOT_TAKEN'; end;
-  perform public.c_booking_event('appointment.booked',jsonb_build_object('appointmentId',r.id,'patientId',r.patient_id,'doctorId',r.doctor_id,'locationId',r.location_id));
+  perform public.c_booking_event('appointment.booked',jsonb_build_object('appointmentId',r.id,'patientId',r.patient_id,'doctorId',r.doctor_id,'locationId',r.location_id,'actorRole',a->>'role'));
   return public.c_appointment_json(r,a);
 end $$;
 
@@ -179,7 +179,7 @@ begin
   update public.appointments t set status='cancelled',cancellation_reason=btrim($2),updated_at=clock_timestamp() where t.id=$1 returning * into r;
   -- A's bridge MUST close the linked session and notify within this transaction;
   -- failure rolls back the cancellation, including release of the slot.
-  perform public.c_booking_event('appointment.cancelled',jsonb_build_object('appointmentId',r.id,'patientId',r.patient_id,'doctorId',r.doctor_id,'locationId',r.location_id));
+  perform public.c_booking_event('appointment.cancelled',jsonb_build_object('appointmentId',r.id,'patientId',r.patient_id,'doctorId',r.doctor_id,'locationId',r.location_id,'actorRole',a->>'role'));
   return public.c_appointment_json(r,a);
 end $$;
 
@@ -193,7 +193,7 @@ begin
   if r.status<>'booked' then raise exception 'INVALID_TRANSITION'; end if;
   if $2 is null or $2 not in ('completed','no_show') then raise exception 'VALIDATION_FAILED'; end if;
   update public.appointments t set status=$2,updated_at=clock_timestamp() where t.id=$1 returning * into r;
-  perform public.c_booking_event('appointment.'||$2,jsonb_build_object('appointmentId',r.id,'patientId',r.patient_id,'doctorId',r.doctor_id,'locationId',r.location_id));
+  perform public.c_booking_event('appointment.'||$2,jsonb_build_object('appointmentId',r.id,'patientId',r.patient_id,'doctorId',r.doctor_id,'locationId',r.location_id,'actorRole',a->>'role'));
   return public.c_appointment_json(r,a);
 end $$;
 

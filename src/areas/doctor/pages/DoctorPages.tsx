@@ -1,11 +1,11 @@
 import * as React from "react";
-import { ArrowRight, CalendarDays, CalendarCheck, Clock3, UserCheck, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Bell, CalendarDays, CalendarCheck, Clock3, UserCheck, CheckCircle2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { splitSchedule, visitTime, validDoctorCancelReason } from "../schedule";
 import type { DoctorDay, VisitSummary } from "../schedule";
 
 type Outcome = "completed" | "no_show";
-type Screen = "schedule" | "patients" | "lookup" | "availability" | "switch";
+type Screen = "schedule" | "patients" | "lookup" | "availability" | "switch" | "notifications";
 type Props = {
   state: { kind: "loading" | "denied" | "error" } | { kind: "ready"; day: DoctorDay };
   navigate: (screen: Screen) => void;
@@ -16,6 +16,8 @@ type Props = {
   cancelAppointment?: (id: string, reason: string) => Promise<void>;
   canEditClinic: boolean;
   lookupEnabled?: boolean;
+  notificationCount?: number;
+  focusAppointmentId?: string;
 };
 const panel = "rounded-xl border border-[#DDE3EA] bg-white p-5";
 const button = "rounded-[7px] border border-[#D5E1EB] px-3 py-2 text-sm font-semibold text-[#0F2744] hover:bg-[#DBEAFE] focus-visible:outline-2 focus-visible:outline-[#719AC3] disabled:opacity-50";
@@ -42,7 +44,8 @@ function Page({ props, schedule }: { props: Props; schedule: boolean }) {
   const shortcuts: [Screen, string, string][] = [
     ["schedule", "Today’s schedule", "Visits at your active workplace"],
     ["patients", "My patients", "Patients with a current care route"],
-    ["lookup", "Lookup requests", "Request and track patient access"]
+    ...(props.lookupEnabled?[["lookup", "Lookup requests", "Request and track patient access"] as [Screen,string,string]]:[]),
+    ...(props.notificationCount!==undefined?[["notifications", "Notifications", "Appointment and workspace updates"] as [Screen,string,string]]:[])
   ];
   return <section className="space-y-5 text-[#142C40]">
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -51,9 +54,9 @@ function Page({ props, schedule }: { props: Props; schedule: boolean }) {
     </header>
     {schedule ? <>
       <Stats items={[["Booked",groups.booked,"Today at this location",CalendarCheck],["Checked in",groups.checkedIn,"Waiting for care",UserCheck],["Completed",groups.today.filter(v=>v.status==="completed").length,"Today at this location",CheckCircle2]]} />
-      <VisitList key={day.contextId} today={groups.today} upcoming={groups.upcoming} save={props.recordOutcome} cancel={props.cancelAppointment} retry={retry}/>
+      <VisitList key={day.contextId+":"+(props.focusAppointmentId??"")} focusAppointmentId={props.focusAppointmentId} today={groups.today} upcoming={groups.upcoming} save={props.recordOutcome} cancel={props.cancelAppointment} retry={retry}/>
     </> : <>
-      <Stats items={[["Today’s visits",groups.today.length,"At active workplace",CalendarDays],["Pending lookups",props.lookupEnabled ? day.pendingLookups ?? "—" : "—",props.lookupEnabled ? "Awaiting review" : "Unavailable",Clock3]]} />
+      <Stats items={[["Today’s visits",groups.today.length,"At active workplace",CalendarDays],...(props.lookupEnabled?[["Pending lookups",day.pendingLookups??"—","Awaiting review",Clock3] as [string,number|string,string,LucideIcon]]:[]),...(props.notificationCount!==undefined?[["Unread notifications",props.notificationCount,"At active workplace",Bell] as [string,number|string,string,LucideIcon]]:[])]} />
       <section className="overflow-hidden rounded-xl border border-[#DDE3EA] bg-white"><h2 className="px-5 py-4 text-lg font-extrabold text-[#0F2744]">Workspace</h2>
         {shortcuts.map(([screen,title,description]) => <div key={screen} className="flex flex-wrap items-center justify-between gap-3 border-t border-[#DDE3EA] px-5 py-4">
           <div><strong className="text-[15px] font-bold text-[#0F2744]">{title}</strong><p className="mt-1 text-sm text-[#526679]">{description}</p></div>
@@ -68,11 +71,11 @@ function Page({ props, schedule }: { props: Props; schedule: boolean }) {
 export function DoctorDashboard(props: Props) { return <Page props={props} schedule={false}/>; }
 export function DoctorSchedule(props: Props) { return <Page props={props} schedule/>; }
 
-function VisitList({ today, upcoming, save, cancel, retry }: {
-  today: VisitSummary[]; upcoming: VisitSummary[]; save: Props["recordOutcome"]; cancel?: Props["cancelAppointment"]; retry: () => void;
+function VisitList({ today, upcoming, save, cancel, retry, focusAppointmentId }: {
+  today: VisitSummary[]; upcoming: VisitSummary[]; focusAppointmentId?: string; save: Props["recordOutcome"]; cancel?: Props["cancelAppointment"]; retry: () => void;
 }) {
-  const [future, setFuture] = React.useState(false);
-  const [selected, select] = React.useState<string>();
+  const [future, setFuture] = React.useState(()=>upcoming.some(v=>v.id===focusAppointmentId));
+  const [selected, select] = React.useState<string|undefined>(()=>[...today,...upcoming].find(v=>v.id===focusAppointmentId)?.id);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState("");
   const [needsRefresh,setNeedsRefresh] = React.useState(false);

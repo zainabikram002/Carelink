@@ -3,7 +3,7 @@ import { CalendarDays, ClipboardList, House, LayoutDashboard, Settings, ShieldAl
 import type { LucideIcon } from "lucide-react";
 
 // C-owned navigation content only. The shared portal shell and router remain D-owned.
-export type DoctorNavKey="overview"|"schedule"|"patients"|"clinical"|"availability"|"clinic"|"emergency"|"profile"|"lookup";
+export type DoctorNavKey="overview"|"schedule"|"patients"|"clinical"|"availability"|"clinic"|"emergency"|"profile"|"lookup"|"notifications";
 const doctorItems:ReadonlyArray<{key:DoctorNavKey;label:string;icon:LucideIcon}>=[
   {key:"overview",label:"Overview",icon:LayoutDashboard},
   {key:"schedule",label:"Today's schedule",icon:CalendarDays},

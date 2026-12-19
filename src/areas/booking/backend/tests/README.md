@@ -54,3 +54,5 @@ after the replacement event fails, replacement-history FK, same-workplace
 and cutoff rules, and sample-only medication warning isolation/concurrency.
 
 Step 21 adds c_patient_read.sql to this disposable integration suite, with test-only A/B bridges for scoped reports, summary, revocation, audit rollback and concurrency. Never install fixture.sql on Supabase.
+
+Step 22 verifies doctor notification recipient/event metadata, reschedule deduplication and atomic rollback through TEST-ONLY bridges. Actual A delivery is not implemented by these fixtures.

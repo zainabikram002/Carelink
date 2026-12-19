@@ -20,7 +20,7 @@ export class BookingError extends Error {
     super(message); this.name = "BookingError"; this.code = code;
   }
 }
-export type BookingEvent = { action: "appointment.booked" | "appointment.cancelled" | "appointment.completed" | "appointment.no_show"; appointment: Appointment; actor: Actor };
+export type BookingEvent = { action: "appointment.booked" | "appointment.cancelled" | "appointment.completed" | "appointment.no_show"; appointment: Appointment; actor: Actor; occurredAt: string; rescheduledFrom?: Id; rescheduledTo?: Id };
 export type BookingPort = {
   searchProviders(actor: Actor, filters?: SearchFilters): Provider[];
   listSlots(actor: Actor, doctorId: Id, locationId: Id): Slot[];

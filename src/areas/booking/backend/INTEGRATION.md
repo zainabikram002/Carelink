@@ -98,3 +98,10 @@ establish the new timed route atomically through the existing cancelled/booked
 events. Optional event metadata rescheduledTo/rescheduledFrom identifies a move.
 Patient guard is 2h, staff guard is future-only. Never auto-retry a mutation.
 Keep deployment behind the P0 integration gate; D owns hospital UI.
+
+### Doctor notification events (F14)
+The existing booking event payload now has server-derived actorRole with
+appointment, patient, doctor, workplace and reschedule link metadata. A
+owns delivery to the actual doctor or patient account; see
+../../doctor/backend/NOTIFICATIONS_INTEGRATION.md. No clinical content, no
+duplicate reschedule alerts, no observer-side notification on failed mutation.

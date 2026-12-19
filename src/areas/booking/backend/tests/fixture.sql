@@ -10,6 +10,8 @@ revoke all on schema c_test from public;
 create table c_test.providers (data jsonb not null);
 create table c_test.events (action text, payload jsonb);
 create table c_test.notifications (appointment_id uuid, patient_id uuid, kind text, primary key(appointment_id,kind));
+create table c_test.doctor_notifications(appointment_id uuid,doctor_id uuid,location_id uuid,kind text,
+ primary key(doctor_id,location_id,appointment_id,kind));
 create table c_test.sessions (appointment_id uuid primary key, active boolean not null default true);
 create table c_test.records (id uuid primary key default gen_random_uuid(),patient_id uuid,kind text,content jsonb,shared boolean default true, reviewed uuid, stopped boolean default false);
 create function public.c_booking_context() returns jsonb language sql stable as $$
@@ -26,6 +28,15 @@ begin
  end if;
  if action='appointment.cancelled' then
    insert into c_test.notifications values((payload->>'appointmentId')::uuid,(payload->>'patientId')::uuid,action);
+ end if;
+ -- TEST-ONLY notification writer: A's real service must implement this contract.
+ if action in ('appointment.booked','appointment.cancelled') then
+   if payload->>'actorRole' is distinct from public.c_booking_context()->>'role' then raise exception 'TEST_ACTOR_MISMATCH'; end if;
+   if payload->>'actorRole' in ('patient','hospital_admin') and not (payload ? 'rescheduledTo') then
+     insert into c_test.doctor_notifications values((payload->>'appointmentId')::uuid,(payload->>'doctorId')::uuid,
+       (payload->>'locationId')::uuid,case when payload ? 'rescheduledFrom' then 'appointment.rescheduled' else action end)
+       on conflict do nothing;
+   end if;
  end if;
  if (current_setting('c_test.fail_event',true)='yes' or (current_setting('c_test.fail_event',true)='booked' and action='appointment.booked')) then raise exception 'TEST_EVENT_FAILURE'; end if;
 end $$;

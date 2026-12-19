@@ -282,3 +282,18 @@ clearly labeled simulated notification.
   bridges. Production integrations remain gated: A/B approved and complete
   read/session/audit bridges and D affiliation approval. Attachment viewing
   requires B's protected file service. See PATIENT_READ_INTEGRATION.md.
+
+## Step 22 — doctor notifications
+- HTML-matched top-bar bell/unread badge and inbox, read/mark-all, scoped
+  appointment detail and active-appointment navigation. Existing mock booking
+  events power the separate rehearsal (new booking, patient/hospital
+  cancellation and reschedule). No clinical content or wrong-workplace alerts.
+- Existing SQL event payload adds server-derived actorRole; real A delivery
+  remains required. No parallel notification store or new production RPC.
+  Test-only bridges exercise doctor recipient, deduplication and rollback.
+- Independent Node 90 passed; combined C 109 passed; PostgreSQL 28 standalone
+  groups and 30 groups with core schema passed. Real Supabase and Realtime
+  depend on A's reviewed notification service.
+- Do not add unsupported sidebar screens; prioritize A lookup and B/D
+  correction/versioning only when those contracts are ready. Body map and
+  handover are P2 stretch goals. No assistant access.
