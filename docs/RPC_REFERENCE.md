@@ -21,6 +21,14 @@ The frontend calls camelCase methods, for example `api.booking.bookAppointment(s
 | D | `api.affiliations` | `submit_affiliation_request`, `respond_affiliation_info`, `accept_hospital_invite`, `withdraw_request`, `invite_doctor`, `review_affiliation`, `submit_clinic_application`, `review_clinic_application` | — |
 | D | `api.admin` | `assisted_register_patient`, `resolve_dispute`, `add_investigation_note`, `update_platform_setting` | `getHospitalStats`, `getPlatformStats`, `listActivity`, `getEmergencyFeed`, `exportAuditCsv` |
 
+## Booking integration
+
+Proposal for Fatima and Zayan, tested against C draft `f645665`. For an appointment, call `api.access.requestAccess(appointment.id, 'appointment', reason, ctx)`. This interprets the existing `patient_ref` parameter as the booking UUID. The database derives the actual patient from that row and validates the signed-in doctor, active workplace, slot, status and time limits. No booking tables means no grant. P1 lookup remains disabled. B must use checked server reads for shared content. This does not authorize private records.
+
+- `c_booking_context()` returns the actor’s patient ID, doctor ID and location, or hospital ID according to the current login. `doctorId` maps to `doctors.id`, while access sessions store `doctors.user_id`.
+- `c_booking_event(action,payload)` runs inside C’s transaction. Booking records audit and inbox events for the patient and doctor. Cancellation, completion and no-show also close linked sessions. Only trusted owner routines may call either helper. Any future rescheduling flow must close the old session before moving a slot.
+- C owns its draft schema and provider data. A and C must agree on the real `c_bookable_providers()` implementation using verified affiliations and specialty data. The disposable fixture is never a deployment dependency.
+
 ## Account integration
 
 - D can use `api.verification.provisionOrgUser(orgType, orgId, email)` as a main admin. Use `hospital` for a hospital admin or `laboratory` for lab staff. The return ID is the user UUID. The organization must be active and approved. The email must identify a confirmed Supabase Auth user. Missing profiles use the confirmed address as a temporary display name. This does not send email or create passwords. Invitations for new addresses still need an onboarding flow.

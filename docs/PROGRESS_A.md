@@ -2,7 +2,11 @@
 
 ## Local backend handoff
 
-The previous GitHub tip is `2e77ab5`. Local work continues on `feature/core-security`. No push, merge, migration on the shared database or contract freeze in this stage.
+GitHub `feature/core-security` was verified at `876cf59` after pushing the ten Day 2 commits. Main remained at `3051ad1`. The following appointment work is local only. No shared database changes or contract freeze.
+
+### Appointment access integration
+
+The proposed Module A migration and Supabase adapter now implement F7 appointment access and C’s internal context and event functions. The clinical window begins 24 hours before the appointment and ends at the earliest of closure, 15 minutes idle, loss of privilege or 24 hours after the scheduled start. See [booking integration](RPC_REFERENCE.md#booking-integration) and [local tests](SECURITY_TESTS.md). Booking and lookup screens are outside this change.
 
 - `06cb8b8`, `0c9f934`, `53d504f` implement `a-login-guard`, guarded sessions, site and workplace checks, consent, inbox reads, notifications, audit append and verification. A raw Auth session cannot read protected data. The proposed internal login heartbeat uses `a_session_state` with refresh enabled. Lab idle timeout remains provisionally 15 minutes.
 - `e3131dd`, `cf6fbfb` implement card issuance, rotation, revocation, resolution, emergency declaration, summary and shared scope, touch, exit, review, the fourth-use flag and session reaping. The five-minute QR reference lifetime is provisional. A reference is single-use and bound to the login and workplace.
@@ -16,7 +20,7 @@ Apply the migrations in filename order on a disposable Supabase instance. Keep t
 
 1. The account changes in `49048a4` and the login guard implement suspension, reactivation and staff assignment for confirmed Supabase identities. D should review the proposed [account integration](RPC_REFERENCE.md#account-integration) and wire its admin form. Live invitation and recovery for new identities, seed, remaining pattern flags and scheduled jobs are outstanding. OTP remains demo-only.
 2. B supplies confirmed identity and emergency contact mapping. Current emergency entry accepts a resolved QR reference only. Notifications reach the patient and eligible main admins through the inbox. Contact delivery and hosted Realtime are unverified. B and C should call `has_active_access` inside checked server routines. No clinical tables are exposed here.
-3. C supplies the appointment schema and lifecycle. Keep appointment access disabled until booking, workplace, patient and time checks can run in one transaction. C and D need to agree with A on the doctor outcome note API and overdue review workflow.
+3. C must confirm the appointment reference, supply a real provider directory, add the agreed foreign keys and promote the booking draft into the migration sequence. C and D need to agree with A on the doctor outcome note API and overdue review workflow.
 4. A, B and C need to extend the private expansion flow with a named category and proof of reauthentication. The proposed three-argument RPC returns `REAUTH_REQUIRED` for private scope. Team approval is pending. No private grant or broad lookup fallback exists.
 
 ### Branch coordination

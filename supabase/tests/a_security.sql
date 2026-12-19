@@ -161,6 +161,82 @@ select pg_temp.claims(3);
 select public.switch_role_context('doctor','hospital',pg_temp.uid(30));
 reset role;
 
+-- Exercise C's real draft RPCs when installed. A alone must fail closed.
+do $$
+declare
+  ctx jsonb := jsonb_build_object('type','hospital','id',pg_temp.uid(30));
+  booking uuid;
+  grant_data jsonb;
+  outcome text;
+  n integer := 0;
+begin
+  assert not has_function_privilege('authenticated','public.c_booking_event(text,jsonb)','EXECUTE');
+  assert not has_function_privilege('authenticated','public.c_booking_context()','EXECUTE');
+  assert public.c_booking_context()->>'doctorId'=pg_temp.uid(33)::text;
+  begin
+    perform public.request_access(pg_temp.uid(41)::text,'appointment','Test',ctx);
+    raise exception 'Patient ID accepted as booking';
+  exception when raise_exception then assert sqlerrm='NO_ACTIVE_SESSION',sqlerrm; end;
+  if to_regclass('public.appointments') is null then return; end if;
+  foreach outcome in array array['cancelled','completed','no_show'] loop
+    n := n+1;
+    insert into public.appointment_slots(id,doctor_id,location_id,starts_at,ends_at)
+      values(pg_temp.uid(300+n),pg_temp.uid(33),pg_temp.uid(30),
+        now()+make_interval(hours=>n+3),now()+make_interval(hours=>n+3,mins=>30));
+    perform pg_temp.claims(1);
+    booking := (public.book_appointment(pg_temp.uid(300+n),pg_temp.uid(41),'Test','Synthetic purpose')->>'id')::uuid;
+    assert not exists(select from public.access_sessions where appointment_id=booking);
+    perform pg_temp.claims(3);
+    begin
+      perform public.request_access(booking::text,'appointment','Test',ctx||jsonb_build_object('id',pg_temp.uid(31)));
+      raise exception 'Foreign workplace';
+    exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+    if n>1 then
+      -- Move the synthetic slot through both sides of the permitted window.
+      update public.appointment_slots set starts_at=now()+interval '25 hours',
+        ends_at=now()+interval '26 hours' where id=pg_temp.uid(300+n);
+      begin
+        perform public.request_access(booking::text,'appointment','Test',ctx);
+        raise exception 'Too early';
+      exception when raise_exception then assert sqlerrm='ACCESS_EXPIRED',sqlerrm; end;
+      update public.appointment_slots set starts_at=now()-interval '25 hours',
+        ends_at=now()-interval '24 hours' where id=pg_temp.uid(300+n);
+      begin
+        perform public.request_access(booking::text,'appointment','Test',ctx);
+        raise exception 'Too late';
+      exception when raise_exception then assert sqlerrm='ACCESS_EXPIRED',sqlerrm; end;
+      update public.appointment_slots set starts_at=now()-make_interval(hours=>n),
+        ends_at=now()-make_interval(hours=>n)+interval '30 minutes' where id=pg_temp.uid(300+n);
+    end if;
+    set local role authenticated;
+    grant_data := public.request_access(booking::text,'appointment','Test',ctx);
+    begin
+      perform public.request_access(booking::text,'appointment','Test',ctx);
+      raise exception 'Duplicate appointment session';
+    exception when raise_exception then assert sqlerrm='DUPLICATE_ACTIVE_REQUEST',sqlerrm; end;
+    reset role;
+    assert grant_data->>'patientId'=pg_temp.uid(41)::text and grant_data->>'scope'='shared';
+    assert public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'shared');
+    assert not public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'private');
+    set local role authenticated;
+    if outcome='cancelled' then
+      perform pg_temp.claims(1);
+      perform public.cancel_appointment(booking,'Synthetic reason');
+    else
+      perform public.set_appointment_outcome(booking,outcome);
+    end if;
+    reset role;
+    perform pg_temp.claims(3);
+    assert not public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'shared');
+    assert exists(select from public.access_sessions where appointment_id=booking and ended_at is not null);
+    assert (select count(*) from public.notifications where entity_id=booking and type='appointment.'||outcome)=2;
+    begin
+      perform public.request_access(booking::text,'appointment','Test',ctx);
+      raise exception 'Reopened closed appointment';
+    exception when raise_exception then assert sqlerrm='NO_ACTIVE_SESSION',sqlerrm; end;
+  end loop;
+end $$;
+
 -- B/C's internal read helper runs as the migration owner with the caller's JWT.
 create function pg_temp.can_read(scope text) returns boolean language sql security definer
 set search_path=public,pg_temp as $$

@@ -9,10 +9,14 @@ PostgreSQL 15.20 passed the migration sequence below. The local bootstrap simula
 Use a **fresh disposable plain PostgreSQL cluster only** as its owner. Do not run the bootstrap against any Supabase project. The foundation assertions must run before the later migrations grant limited reads.
 
 ```sh
-psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/tests/a_security.sql
+psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/tests/a_security.sql
 ```
 
 Account checks passed on a fresh cluster after qualifying an ambiguous email column. Cases include cross-role denial, unconfirmed identity, suspended lab, duplicate assignment, hospital and lab scope, proof requirement, wrong target, replay denial and old session rejection after reactivation. Deno checked the updated login guard. Supabase Auth identity fields are simulated in this suite.
+
+### Optional C draft integration test
+
+In a second fresh disposable cluster with `btree_gist` available, repeat the sequence above. Immediately before `a_security.sql`, load `supabase/tests/a_booking_fixture.sql` and then the unmodified SQL from `git show f645665:src/areas/booking/backend/c_appointments.sql`. The fixture provides a synthetic provider directory only. Both runs passed on PostgreSQL 15.20 with RLS on 22 and 24 public tables respectively. The A-only run checks denial without booking tables. The combined run checks context, booking without automatic access, workplace mismatch, shared scope, session closure, notifications and rejected reopening after cancellation, completion and no-show. Concurrent booking, rescheduling and hosted authorization remain separate integration checks.
 
 ## Module A Day 1
 
