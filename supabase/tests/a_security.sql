@@ -161,12 +161,36 @@ select pg_temp.claims(3);
 select public.switch_role_context('doctor','hospital',pg_temp.uid(30));
 reset role;
 
+-- The clinical context bridge is internal to checked B/C routines.
+create function pg_temp.no_clinical_access(p uuid, op text) returns void language plpgsql as $$
+begin
+  perform public.c_clinical_context(p,op);
+  raise exception 'Unexpected clinical grant';
+exception when raise_exception then assert sqlerrm in ('FORBIDDEN','NO_ACTIVE_SESSION'),sqlerrm;
+end $$;
+do $$ begin
+  assert not has_function_privilege('authenticated','public.c_clinical_context(uuid,text)','EXECUTE');
+  assert not has_function_privilege('authenticated','public.c_clinical_event(text,jsonb)','EXECUTE');
+  perform pg_temp.claims(1);
+  assert public.c_clinical_context(pg_temp.uid(41),'medications_read')->>'role'='patient';
+  perform pg_temp.no_clinical_access(pg_temp.uid(42),'medications_read');
+  perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
+  for i in 4..6 loop
+    perform pg_temp.claims(i);
+    perform pg_temp.no_clinical_access(pg_temp.uid(41),'medications_read');
+  end loop;
+  perform pg_temp.claims(3);
+  perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
+end $$;
+
 -- Exercise C's real draft RPCs when installed. A alone must fail closed.
 do $$
 declare
   ctx jsonb := jsonb_build_object('type','hospital','id',pg_temp.uid(30));
   booking uuid;
   grant_data jsonb;
+  sample jsonb := '{"drug":"amoxicillin","strength":"demo","dose":"demo","route":"demo",
+    "frequency":"demo","duration":"demo","startDate":"2026-12-18"}';
   outcome text;
   n integer := 0;
 begin
@@ -216,6 +240,22 @@ begin
     exception when raise_exception then assert sqlerrm='DUPLICATE_ACTIVE_REQUEST',sqlerrm; end;
     reset role;
     assert grant_data->>'patientId'=pg_temp.uid(41)::text and grant_data->>'scope'='shared';
+    assert public.c_clinical_context(pg_temp.uid(41),'clinical_write')->>'sessionId'=grant_data->>'id';
+    perform pg_temp.no_clinical_access(pg_temp.uid(42),'clinical_write');
+    if n=1 and to_regprocedure('public.check_prescription_safety(uuid,text,text)') is not null then
+      set local role authenticated;
+      assert public.check_prescription_safety(pg_temp.uid(41),'amoxicillin','demo')->0->>'severity'='severe';
+      begin
+        perform public.create_prescription(pg_temp.uid(41),sample,null);
+        raise exception 'Missing override';
+      exception when raise_exception then assert sqlerrm='OVERRIDE_REQUIRED',sqlerrm; end;
+      perform public.create_prescription(pg_temp.uid(41),sample,'Synthetic override explanation');
+      assert public.get_active_medications(pg_temp.uid(41))='[]'::jsonb;
+      reset role;
+      assert exists(select from public.audit_logs where action='prescription.override'
+        and actor_user_id=pg_temp.uid(3) and metadata->>'sessionId'=grant_data->>'id');
+      assert not exists(select from public.audit_logs where metadata::text like '%Synthetic override%');
+    end if;
     assert public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'shared');
     assert not public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'private');
     set local role authenticated;
@@ -228,6 +268,7 @@ begin
     reset role;
     perform pg_temp.claims(3);
     assert not public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'shared');
+    perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
     assert exists(select from public.access_sessions where appointment_id=booking and ended_at is not null);
     assert (select count(*) from public.notifications where entity_id=booking and type='appointment.'||outcome)=2;
     begin
@@ -338,6 +379,9 @@ declare
   event uuid;
 begin
   assert not has_function_privilege('authenticated','public.a_confirm_private(uuid,uuid,uuid,text)','EXECUTE');
+  perform pg_temp.claims(3);
+  assert public.c_clinical_context(pg_temp.uid(41),'medications_read')->>'role'='doctor';
+  perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
   assert not has_function_privilege('authenticated','public.has_private_emergency_access(uuid,uuid,text)','EXECUTE');
   assert pg_temp.bind(8,'portal','doctor')->>'ok'='true';
   select id into strict sid from public.access_sessions where type='emergency' and ended_at is null;

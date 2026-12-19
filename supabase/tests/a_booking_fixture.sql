@@ -1,8 +1,12 @@
--- Disposable PostgreSQL only. This stand-in supplies the single synthetic provider
--- from a_security.sql while C's profile and provider directory are under review.
+-- Disposable PostgreSQL only. Test providers must satisfy real A privileges.
 create function public.c_bookable_providers() returns jsonb language sql stable as $$
-  select '[{"doctorId":"10000000-0000-4000-8000-000000000033","approved":true,"active":true,
-    "name":"Test doctor","specialty":"Test","location":{"kind":"hospital","name":"Test City",
-    "id":"10000000-0000-4000-8000-000000000030"}}]'::jsonb
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'doctorId',d.id,'approved',true,'active',true,'name',p.full_name,'specialty','Test',
+    'location',jsonb_build_object('kind','hospital','name',h.name,'id',h.id)
+  )), '[]'::jsonb)
+  from public.doctors d join public.profiles p on p.id=d.user_id
+  join public.doctor_hospital_affiliations a on a.doctor_id=d.id
+  join public.hospitals h on h.id=a.hospital_id
+  where a.status='approved' and public.has_doctor_privilege(d.id,'hospital',h.id)
 $$;
 revoke all on function public.c_bookable_providers() from public,anon,authenticated,service_role;
