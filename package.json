@@ -20,6 +20,7 @@
     "test:e2e": "playwright test",
     "test:setup": "playwright test --config playwright.setup.config.ts",
     "test:team": "node scripts/check-team.mjs",
+    "test:release": "node --test tests/release.test.mjs",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {
