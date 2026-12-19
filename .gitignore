@@ -1,0 +1,20 @@
+node_modules/
+.npm-cache/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+.netlify/
+.vscode/
+.idea/
+.DS_Store
+# Local v6 references supplied separately to all four contributors
+/CareLink Master PRD v6 (Team Build-Ready).pdf
+/CareLink-Project v6.html

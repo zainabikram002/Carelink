@@ -1,0 +1,2 @@
+-- Phase 0 intentionally performs no writes. See SEED.md.
+-- Add the coordinated fictional seed only after the schema and Auth provisioning are approved.
