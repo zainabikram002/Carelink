@@ -1,5 +1,17 @@
 # Local checks · 19 December 2026 (Asia/Karachi)
 
+## Module A Day 2 · local
+
+The dependency tree resolved and npm audit reported zero vulnerabilities. Deno checked all three function entry points. Strict TypeScript, ESLint, 27 Vitest tests, both production builds and both artifact checks passed during integration. The 13 Chrome tests passed against local mock servers with `CARELINK_REUSE_SERVERS=1` and `PLAYWRIGHT_CHANNEL=chrome`. Edge tests use simulated HTTP responses. No hosted Auth, gateway, scheduler, Realtime or end-to-end clinical data flow was exercised.
+
+PostgreSQL 15.20 passed the migration sequence below. The local bootstrap simulates Auth users, sessions, JWT claims and default grants. Tests exercise real PostgreSQL roles and RLS, lockout, unbound sessions, administrative isolation, licence and organization review, QR rotation, replay, emergency expansion and expiry, fourth-use flags, inbox isolation, consent and audit tampering. All 22 core tables have RLS enabled.
+
+Use a **fresh disposable plain PostgreSQL cluster only** as its owner. Do not run the bootstrap against any Supabase project. The foundation assertions must run before the later migrations grant limited reads.
+
+```sh
+psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/tests/a_security.sql
+```
+
 ## Module A Day 1
 
 | Check | Result | Scope |
@@ -23,7 +35,7 @@ No database migrations or live endpoints changed. The SQL suite and network-depe
 | `npm run test:e2e` | 4 passed | Local headless Chrome, 360 px Portal and 768 px Administration, role menus, keyboard selection, unknown and foreign URLs. No real credentials or server sessions. |
 | PostgreSQL 15.20 | Pass | Core migration and SQL assertions in an isolated local cluster. All 22 core tables have RLS enabled. Supabase roles, broad default grants and auth.users were simulated. No hosted project was used. |
 
-## Repeat the database check
+## Archived foundation-only database check
 
 Use a **disposable local** PostgreSQL 15 database. In a fresh plain Postgres database only, bootstrap the minimal Supabase objects as the local test owner. Skip this bootstrap on a local Supabase stack.
 

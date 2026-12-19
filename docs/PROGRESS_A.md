@@ -1,4 +1,25 @@
-# Zayan · Module A · Day 1
+# Zayan · Module A · Day 2 in progress
+
+## Local backend handoff
+
+The previous GitHub tip is `2e77ab5`. Local work continues on `feature/core-security`. No push, merge, migration on the shared database or contract freeze in this stage.
+
+- `06cb8b8`, `0c9f934`, `53d504f` implement `a-login-guard`, guarded sessions, site and workplace checks, consent, inbox reads, notifications, audit append and verification. A raw Auth session cannot read protected data. The proposed internal login heartbeat uses `a_session_state` with refresh enabled. Lab idle timeout remains provisionally 15 minutes.
+- `e3131dd`, `cf6fbfb` implement card issuance, rotation, revocation, resolution, emergency declaration, summary and shared scope, touch, exit, review, the fourth-use flag and session reaping. The five-minute QR reference lifetime is provisional. A reference is single-use and bound to the login and workplace.
+- `be184f7` adds `review_verification` for main admins. Use the verification queue row ID. Hospital and lab approval activates initially inactive organizations and preserves suspensions. Licence approval is independent of D's workplace approval.
+
+### Setup for integration after team review
+
+Apply the migrations in filename order on a disposable Supabase instance. Keep the plain PostgreSQL test bootstrap away from Supabase. Serve the three A functions. Set server-only `CARELINK_PORTAL_ORIGIN` and `CARELINK_ADMIN_ORIGIN` to distinct exact browser origins without trailing slashes. The functions use Supabase-provided URL and API keys. Never copy the service role key into Vite. Only the pre-login guard disables JWT verification. Schedule `a-session-reaper` every five minutes with a trusted service-role bearer. No scheduler has been configured. See [test results](SECURITY_TESTS.md).
+
+### Remaining P0 dependencies and next work
+
+1. A and D need a fresh password confirmation flow for account suspension. Next implement that flow and organization provisioning. Live password recovery, seed, remaining pattern flags and scheduled jobs are outstanding. OTP remains demo-only.
+2. B supplies confirmed identity and emergency contact mapping. Current emergency entry accepts a resolved QR reference only. Notifications reach the patient and eligible main admins through the inbox. Contact delivery and hosted Realtime are unverified. B and C should call `has_active_access` inside checked server routines. No clinical tables are exposed here.
+3. C supplies the appointment schema and lifecycle. Keep appointment access disabled until booking, workplace, patient and time checks can run in one transaction. C and D need to agree with A on the doctor outcome note API and overdue review workflow.
+4. A, B and C need to extend the private expansion flow with a named category and proof of reauthentication. The proposed three-argument RPC returns `REAUTH_REQUIRED` for private scope. Team approval is pending. No private grant or broad lookup fallback exists.
+
+## Day 1 archive
 
 **19 December 2026, Asia/Karachi** — Work on `feature/core-security` based on `chore/foundation` at `16261fe`. Zayan requested local development ahead of GitHub integration. Contracts remain proposals. Day 1 preserves the proposed contract, migration history and other owners' adapters.
 

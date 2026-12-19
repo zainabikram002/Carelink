@@ -2,7 +2,7 @@
 
 Health and well-being
 
-Team VORP's **local Module A Day 1 build** adds mock sign-in, role guards and idle sessions to the proposed Phase 0 foundation. The two React 18 frontends share one migration history. No live authentication or clinical content is enabled.
+Team VORP's **Module A Day 2 work in progress** adds server-side authentication, verification and emergency access checks to the proposed foundation. The two React 18 frontends share one migration history. Development still defaults to fictional mock sign-in. Hosted integration and clinical screens are pending.
 
 Read [AGENTS.md](AGENTS.md) and both v6 references before development. Keep the supplied PDF and HTML together locally. They are ignored by Git and neither is shipped with the apps. The PDF governs behavior and ownership. Use the HTML for layout and interactions.
 
@@ -23,7 +23,7 @@ Stop the servers before Playwright starts its own instances. Each build emits SP
 
 Development defaults to `mock`. To exercise client configuration, copy `.env.example` to an ignored root `.env.local` and restart Vite. Set `VITE_DATA_MODE=supabase`, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` using the team's single project and **public** anon or publishable key. Never put privileged keys, passwords, tokens or real patient data in client variables, Git, screenshots or fixtures.
 
-Production builds force Supabase mode and omit the mock adapter and demo credentials. Sign-in stays unavailable even with a configured client until the login guard and role RPCs are implemented. The two sites use distinct storage keys. Browser configuration and URL filtering cannot enforce server permissions.
+Production builds force Supabase mode and omit the mock adapter and demo credentials. Configured sign-in requires the [Module A backend](docs/PROGRESS_A.md), including a provisioned fictional Auth user, matching profile and active assignment. The two sites use distinct storage keys. Browser configuration and URL filtering cannot enforce server permissions.
 
 ## Verify locally
 
