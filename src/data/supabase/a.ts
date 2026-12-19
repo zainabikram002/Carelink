@@ -81,6 +81,7 @@ export function supabaseA(client: GetClient, site: Site) {
     },
     access: {
       ...pendingA.access,
+      requestAccess: (patient_ref, type, reason, ctx) => rpc('request_access', { patient_ref, type, reason, ctx }),
       touchSession: session_id => rpc('touch_session', { session_id }),
       endAccessSession: session_id => rpc('end_access_session', { session_id }),
       async openEmergency(payload) {
