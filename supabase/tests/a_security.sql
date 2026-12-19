@@ -457,6 +457,68 @@ begin
   assert (select count(*) from public.security_flags where entity_id=missed and kind='emergency_outcome_overdue')=1;
 end $$;
 
+-- Isolate simulated activity from the clinical session and audit fixtures.
+savepoint activity_test;
+do $$
+declare
+  person uuid;
+  patient uuid;
+  first_patient uuid;
+  logged uuid;
+  attempt jsonb;
+begin
+  assert not has_function_privilege('authenticated','carelink_private.record_lab_mismatch()','EXECUTE');
+  assert not has_table_privilege('authenticated','public.security_flags','SELECT');
+  assert not has_table_privilege('authenticated','carelink_private.ip_secret','SELECT');
+  perform pg_temp.claims(1);
+  begin
+    perform carelink_private.record_lab_mismatch();
+    raise exception 'Non-lab match failure';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(6);
+  perform carelink_private.record_lab_mismatch();
+  update public.auth_attempts set created_at=now()-interval '61 minutes' where kind='lab_identity';
+  for i in 1..6 loop
+    perform carelink_private.record_lab_mismatch();
+    assert (select count(*) from public.security_flags where user_id=pg_temp.uid(6)
+      and kind='lab_match_failures')=(case when i>=5 then 1 else 0 end);
+  end loop;
+
+  -- Duplicate and stale addresses do not count toward four distinct recent IPs.
+  for i in 0..6 loop
+    logged := gen_random_uuid();
+    insert into auth.sessions(id,user_id,ip)
+      values(logged,pg_temp.uid(1),('192.0.2.'||case when i=0 then 99 else greatest(1,i-1) end)::inet);
+    attempt := public.a_begin_login('demo1@carelink.invalid','portal','patient');
+    assert public.a_finish_login((attempt->>'attempt')::uuid,pg_temp.uid(1),logged)->>'ok'='true';
+    if i=0 then
+      update carelink_private.logins set created_at=now()-interval '61 minutes' where id=logged;
+    end if;
+    assert (select count(*) from public.security_flags where user_id=pg_temp.uid(1)
+      and kind='login_ip_count')=(case when i>=5 then 1 else 0 end);
+  end loop;
+
+  -- The existing emergency sessions all belong to one patient.
+  for i in 1..11 loop
+    person := gen_random_uuid();
+    patient := gen_random_uuid();
+    insert into auth.users(id) values(person);
+    insert into public.profiles(id,full_name,email) values(person,'Test','test'||person||'@example.invalid');
+    insert into public.patients(id,user_id,carelink_id,identity_hash)
+      values(patient,person,'TEST-'||i,sha256(uuid_send(person)));
+    if i=1 then first_patient := patient; end if;
+    insert into public.access_sessions(doctor_user_id,patient_id,type,context_type,context_id,
+      scope,started_at,expires_at,ended_at)
+      values(pg_temp.uid(3),case when i=2 then first_patient else patient end,'emergency','hospital',
+        pg_temp.uid(30),'summary',case when i=3 then now()-interval '61 minutes' else now() end,now()+interval '10 minutes',now());
+    assert (select count(*) from public.security_flags where user_id=pg_temp.uid(3)
+      and kind='patient_volume')=(case when i>=11 then 1 else 0 end);
+  end loop;
+  assert (select count(*) from public.audit_logs where action='security.flagged')=3;
+  assert not exists(select from public.audit_logs where metadata::text like '%192.0.2.%');
+end $$;
+rollback to activity_test;
+
 -- A confirmed main admin may provision only a verified account at an approved workplace.
 insert into auth.users(id,email,email_confirmed_at) values
   (pg_temp.uid(80),'staff@example.invalid',now()),(pg_temp.uid(81),'pending@example.invalid',null);
