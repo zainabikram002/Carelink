@@ -326,6 +326,58 @@ begin
 end $$;
 reset role;
 
+
+-- Use a fresh password session for the same doctor, plus a distinct doctor login.
+insert into auth.sessions(id,user_id) values(pg_temp.uid(203),pg_temp.uid(3));
+insert into public.role_assignments(user_id,role,status) values(pg_temp.uid(8),'doctor','active');
+insert into public.doctors(user_id,registration_number) values(pg_temp.uid(8),'TEST-OTHER');
+do $$
+declare
+  sid uuid;
+  a jsonb;
+  event uuid;
+begin
+  assert not has_function_privilege('authenticated','public.a_confirm_private(uuid,uuid,uuid,text)','EXECUTE');
+  assert not has_function_privilege('authenticated','public.has_private_emergency_access(uuid,uuid,text)','EXECUTE');
+  assert pg_temp.bind(8,'portal','doctor')->>'ok'='true';
+  select id into strict sid from public.access_sessions where type='emergency' and ended_at is null;
+  perform pg_temp.claims(3);
+  event := (public.a_emergency_state(sid)->>'eventId')::uuid;
+  begin
+    perform public.a_submit_emergency_outcome(event,'Premature note');
+    raise exception 'Submitted before closure';
+  exception when raise_exception then assert sqlerrm='INVALID_TRANSITION',sqlerrm; end;
+  a := public.a_begin_login('demo3@carelink.invalid','portal','doctor');
+  assert public.a_finish_login((a->>'attempt')::uuid,pg_temp.uid(3),pg_temp.uid(203))->>'ok'='true';
+  begin
+    perform public.a_confirm_private(pg_temp.uid(108),pg_temp.uid(203),sid,'lab');
+    raise exception 'Confirmation for wrong login';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform public.a_confirm_private(pg_temp.uid(103),pg_temp.uid(203),sid,'lab');
+  begin
+    update carelink_private.private_confirmations set expires_at=now()-interval '1 minute' where session_id=sid;
+    perform public.expand_emergency_access(sid,'private','Independent third justification');
+    raise exception 'Expired password confirmation';
+  exception when raise_exception then assert sqlerrm='REAUTH_REQUIRED',sqlerrm; end;
+  set local role authenticated;
+  begin
+    perform public.expand_emergency_access(sid,'private','Short');
+    raise exception 'Short private justification';
+  exception when raise_exception then assert sqlerrm='VALIDATION_FAILED',sqlerrm; end;
+  assert public.expand_emergency_access(sid,'private','Independent third justification')->>'scope'='private';
+  assert public.a_emergency_state(sid)->>'privateCategory'='lab';
+  reset role;
+  assert public.has_private_emergency_access(sid,pg_temp.uid(41),'lab');
+  assert not public.has_private_emergency_access(sid,pg_temp.uid(41),'imaging');
+  assert not public.has_private_emergency_access(sid,pg_temp.uid(42),'lab');
+  assert not pg_temp.can_read('private');
+  assert not exists(select from carelink_private.private_confirmations where session_id=sid);
+  assert exists(select from public.audit_logs where action='emergency.expand_private' and entity_id=event);
+  perform pg_temp.claims(8);
+  assert not public.has_private_emergency_access(sid,pg_temp.uid(41),'lab');
+  perform pg_temp.claims(3);
+end $$;
+
 do $$
 declare sid uuid; event_id uuid;
 begin
@@ -350,6 +402,25 @@ begin
   assert not pg_temp.can_read('summary');
   assert public.a_reap_sessions()=1;
   assert public.a_reap_sessions()=0;
+  assert not public.has_private_emergency_access(sid,pg_temp.uid(41),'lab');
+  perform pg_temp.claims(8);
+  begin
+    perform public.a_submit_emergency_outcome(event_id,'Another doctor');
+    raise exception 'Wrong doctor supplied outcome';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(3);
+  set local role authenticated;
+  assert public.a_emergency_state(sid)->>'status'='closed';
+  assert not (public.a_emergency_state(sid) ? 'privateCategory');
+  perform public.a_submit_emergency_outcome(event_id,'Synthetic closed outcome');
+  assert public.a_emergency_state(sid)->>'noteStatus'='submitted';
+  begin
+    perform public.a_submit_emergency_outcome(event_id,'Changed note');
+    raise exception 'Outcome overwritten';
+  exception when raise_exception then assert sqlerrm='INVALID_TRANSITION',sqlerrm; end;
+  reset role;
+  assert exists(select from public.emergency_access_logs e where e.session_id=sid and e.outcome_note='Synthetic closed outcome');
+  assert not exists(select from public.audit_logs where metadata::text like '%Synthetic closed outcome%');
   perform pg_temp.claims(4);
   begin
     perform public.review_emergency_event(event_id,'reviewed_ok','Test review');
@@ -362,6 +433,28 @@ begin
     raise exception 'Overwrote review';
   exception when raise_exception then assert sqlerrm='INVALID_TRANSITION',sqlerrm; end;
   assert exists(select from public.security_flags where kind='emergency_review' and entity_id=event_id);
+end $$;
+
+do $$
+declare missed uuid; sid uuid;
+begin
+  select e.id,e.session_id into strict missed,sid from public.emergency_access_logs e
+    where e.outcome_at is null limit 1;
+  update public.access_sessions set started_at=now()-interval '75 hours',ended_at=now()-interval '74 hours',
+    expires_at=now()-interval '73 hours' where id=sid;
+  update public.emergency_access_logs set created_at=now()-interval '75 hours' where id=missed;
+  perform pg_temp.claims(3);
+  assert public.a_emergency_state(sid)->>'noteStatus'='overdue';
+  begin
+    perform public.a_submit_emergency_outcome(missed,'Late submission');
+    raise exception 'Accepted overdue outcome';
+  exception when raise_exception then assert sqlerrm='ACCESS_EXPIRED',sqlerrm; end;
+  set local role service_role;
+  perform public.a_reap_sessions();
+  perform public.a_reap_sessions();
+  reset role;
+  assert (select count(*) from public.security_flags where entity_id=missed and kind='emergency_review_overdue')=1;
+  assert (select count(*) from public.security_flags where entity_id=missed and kind='emergency_outcome_overdue')=1;
 end $$;
 
 -- A confirmed main admin may provision only a verified account at an approved workplace.
