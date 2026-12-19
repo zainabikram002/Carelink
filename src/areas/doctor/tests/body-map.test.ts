@@ -25,8 +25,8 @@ test("regional counts exclude private, pending, quarantined, another patient and
   assert.deepEqual(recordsForBodyRegion(rows,route,route.workplaceId,Date.parse(route.expiresAt),"Chest"),[]);
 });
 test("front and back marker controls refer only to defined region filters",()=>{
-  assert.equal(bodyMarkers.Front.length,6);
-  assert.equal(bodyMarkers.Back.length,4);
+  assert.equal(bodyMarkers.Front.length,8);
+  assert.equal(bodyMarkers.Back.length,6);
   for(const m of [...bodyMarkers.Front,...bodyMarkers.Back])assert(bodyRegions.includes(m.region)&&m.x>0&&m.x<100&&m.y>0&&m.y<100);
 });
 test("wrong route or invalid current scope cannot render regional chart; stale detail region is excluded",()=>{

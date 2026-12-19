@@ -64,3 +64,14 @@ export function normalizeEmergencyView(raw:unknown):EmergencyView{
       emergencyContact:nullable(summary.emergencyContact),recentSharedDiagnoses:strings(summary.recentSharedDiagnoses).slice(0,3)},records};
   return {...view,records:permittedEmergencyRecords(view)};
 }
+
+// Separate scoped response for an emergency record detail. Never a raw patient read.
+export type EmergencyRecordDetail={sessionId:string;patientRef:string;workplaceId:string;record:EmergencyRecord;facts:string[]};
+export function checkedEmergencyDetail(raw:unknown,view:EmergencyOpenView,recordId:string,now:number):EmergencyRecordDetail{
+  const d=record(raw),scope={sessionId:view.sessionId,patientRef:view.patientRef,workplaceId:view.workplaceId};
+  if(!emergencySeconds(view,scope,now)||d.sessionId!==scope.sessionId||d.patientRef!==scope.patientRef||d.workplaceId!==scope.workplaceId)throw Error("Access unavailable.");
+  const expected=permittedEmergencyRecords(view).find(r=>r.id===recordId),r=record(d.record);
+  if(!expected||r.id!==expected.id||r.title!==expected.title||r.date!==expected.date||r.visibility!==expected.visibility||r.category!==expected.category)throw Error("Access unavailable.");
+  if(!Array.isArray(d.facts)||d.facts.length>200||d.facts.some(x=>typeof x!=="string"||x.length>10000))throw Error("Invalid record detail.");
+  return {...scope,record:expected,facts:d.facts as string[]};
+}

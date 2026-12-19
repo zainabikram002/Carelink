@@ -77,6 +77,18 @@ language sql stable security definer set search_path = pg_catalog, pg_temp as $$
     else false end,false)
 $$;
 
+-- Trusted appointment-window read for A's session engine. Returns no records
+-- and grants no access. A supplies its server-derived patient/doctor/workplace
+-- and time, checks privileges, and coordinates locks with terminal transitions.
+create function public.c_appointment_access_window(appointment_id uuid, patient_id uuid, doctor_id uuid, location_id uuid, as_of timestamptz)
+returns jsonb language sql stable security definer set search_path = pg_catalog, pg_temp as $$
+  select jsonb_build_object('opensAt',s.starts_at-interval '24 hours','closesAt',s.starts_at+interval '24 hours')
+  from public.appointments a join public.appointment_slots s on s.id=a.slot_id
+  where a.id=$1 and a.patient_id=$2 and a.doctor_id=$3 and a.location_id=$4 and a.status='booked'
+    and $5>=s.starts_at-interval '24 hours' and $5<s.starts_at+interval '24 hours'
+$$;
+revoke all on function public.c_appointment_access_window(uuid,uuid,uuid,uuid,timestamptz) from public,anon,authenticated;
+
 create function public.c_slot_json(s public.appointment_slots) returns jsonb
 language sql immutable set search_path = pg_catalog, pg_temp as $$
  select jsonb_build_object('id',s.id,'doctorId',s.doctor_id,'locationId',s.location_id,

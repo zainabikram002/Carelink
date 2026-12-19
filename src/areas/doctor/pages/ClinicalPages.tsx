@@ -95,9 +95,10 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
     {allergy && <p role="alert" className="rounded-xl bg-red-50 p-3 font-bold text-red-800">Severe allergy · {allergy}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#DBEAFE] p-4">
       <div>{route.label} · {route.maskedRef} · {actions.workplace}<br/>
-        {actions.accessLabel??"Appointment access"} · <span role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</span></div>
+        {route.accessType==="lookup"?"Approved lookup access":actions.accessLabel??"Appointment access"} · <span role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</span></div>
       <button className={button} onClick={()=>void close()}>End access</button>
     </div>
+    {seconds<=120&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Access will lock in less than two minutes. Continue only if you still need the chart.</p>}
     {actions.bodyMap?.active?<PatientBodyMap route={route} workplaceId={actions.workplaceId} loadChart={actions.bodyMap.loadChart} loadRecordDetail={actions.loadRecordDetail} reportFiles={actions.reportFiles} mode={actions.mode} back={actions.bodyMap.back}/>:<>
     {actions.summaryPort&&<MedicalSummary key={JSON.stringify(records.map(r=>[r.id,r.title,r.date,r.source,r.reviewed]))} route={route} workplaceId={actions.workplaceId} port={actions.summaryPort} mode={actions.mode??"supabase"}/>}
     <div className="flex flex-wrap gap-2">{actions.bodyMap&&<button className={button+" bg-white"} onClick={actions.bodyMap.open}>Patient body map</button>}<button className={button+(tab==="records"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="records"} onClick={()=>setTab("records")}>Shared records and reports ({records.length})</button>{actions.clinicalActions&&<button className={button+(tab==="actions"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="actions"} onClick={()=>setTab("actions")}>Clinical actions</button>}</div>

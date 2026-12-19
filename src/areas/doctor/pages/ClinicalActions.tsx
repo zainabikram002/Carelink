@@ -57,7 +57,7 @@ function Workspace({api,route,workplaceId,records,formulary,icdCodes,fictionalDe
   if(!active())return <p role="alert">Patient session has expired.</p>;
   return <section className={panel+" space-y-4"}>
     <h2 className="text-lg font-bold">Clinical actions</h2>
-    <div className="flex flex-wrap gap-2">{(["consultation","diagnosis","prescription","medications"] as const).map(t=><button key={t} className={button} disabled={busy||recovery} aria-pressed={t===tab} onClick={()=>{setTab(t);setNotice("");setError("");setStopId("");clearSafety();if(t==="medications")refreshMeds();}}>{t==="consultation"?"Add consultation":t==="diagnosis"?"Add diagnosis":t==="prescription"?"Add prescription":"Active medications"}</button>)}</div>
+    <div className="flex flex-wrap gap-2">{(["consultation","diagnosis","prescription","medications"] as const).filter(t=>route.accessType!=="lookup"||t==="consultation").map(t=><button key={t} className={button} disabled={busy||recovery} aria-pressed={t===tab} onClick={()=>{setTab(t);setNotice("");setError("");setStopId("");clearSafety();if(t==="medications")refreshMeds();}}>{t==="consultation"?"Add consultation":t==="diagnosis"?"Add diagnosis":t==="prescription"?"Add prescription":"Active medications"}</button>)}</div>
     {notice&&<p role="status">{notice}</p>}{error&&<p role="alert" className="text-red-800">{error}</p>}
     {recovery&&<button className={button} onClick={()=>{setRecovery(false);setError("");setMeds(undefined);onRefresh();}}>Refresh chart before retrying</button>}
     <fieldset disabled={busy||recovery} className="space-y-3">

@@ -89,6 +89,19 @@ try {
   assert.equal(r.patientId,'Masked');assert.equal(r.purpose,'');assert.equal(r.visitType,'');assert(!('cancellationReason' in r));
   await denies(()=>rpc(admin(),'manage_hospital_slots',['delete',{id:booked.slotId,doctorId:doc,locationId:hospital}]),'INVALID_TRANSITION');
  });
+ await check('trusted appointment access window is exact and not callable by client roles',async()=>{
+  const times=(await owner.query('select starts_at from public.appointment_slots where id=$1',[booked.slotId])).rows[0];
+  const start=+new Date(times.starts_at),day=24*3600000;
+  const lookup=async(at,p=booked.patientId,d=doc,l=hospital)=>(await owner.query('select public.c_appointment_access_window($1,$2,$3,$4,$5) as value',[booked.id,p,d,l,new Date(at).toISOString()])).rows[0].value;
+  assert.equal(await lookup(start-day-1),null);
+  assert.equal(+new Date((await lookup(start-day)).opensAt),start-day);
+  assert.equal(+new Date((await lookup(start+day-1)).closesAt),start+day);
+  assert.equal(await lookup(start+day),null);
+  assert.equal(await lookup(start,uid(50)),null);
+  assert.equal(await lookup(start,booked.patientId,otherDoc),null);
+  assert.equal(await lookup(start,booked.patientId,doc,clinic),null);
+  await denies(()=>rpc(doctor(),'c_appointment_access_window',[booked.id,booked.patientId,doc,hospital,new Date(start).toISOString()]),/permission denied/);
+ });
  await check('event failure rolls back cancellation and linked closure; successful cancel releases slot',async()=>{
   await owner.query('insert into c_test.sessions values($1,true)',[booked.id]);
   const a=patient(booked.patientId);
@@ -97,6 +110,7 @@ try {
   assert.equal(await count('select count(*) from c_test.sessions where appointment_id=$1 and active',[booked.id]),1);
   const response=await rpc(a,'cancel_appointment',[booked.id,'Demo cancellation']);assert.equal(response.status,'cancelled');
   assert.equal(await count('select count(*) from c_test.sessions where appointment_id=$1 and active',[booked.id]),0);
+  assert.equal((await owner.query('select public.c_appointment_access_window(a.id,a.patient_id,a.doctor_id,a.location_id,s.starts_at) as value from public.appointments a join public.appointment_slots s on s.id=a.slot_id where a.id=$1',[booked.id])).rows[0].value,null);
   assert((await rpc(a,'list_appointment_slots',[doc,hospital])).some(x=>x.id===booked.slotId));
  });
  await check('doctor cancellation notifies only the booked patient; transaction rolls back notification on failure',async()=>{

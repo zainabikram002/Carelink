@@ -1,26 +1,26 @@
 import * as React from "react";
 import type { CareRoute, SharedRecord } from "../clinical";
-import { remainingSeconds } from "../clinical";
-import type { ReportFile, ReportFilePort } from "../backend/report-file-port";
+import type { ReportFile, ReportFilePort, AttachmentPort } from "../backend/report-file-port";
 
 const button="rounded-[7px] border border-[#D5E1EB] bg-white px-3 py-2 text-sm font-semibold text-[#0F2744] hover:bg-[#DBEAFE] disabled:opacity-50";
 type Preview={file:ReportFile;url:string;expiresAt:string};
 type Props={record:SharedRecord;route:CareRoute;workplaceId:string;port:ReportFilePort;mode:"mock"|"supabase"};
 export function ReportFileViewer(props:Props){
-  return <Files key={JSON.stringify([props.route.id,props.route.patientId,props.workplaceId,props.record.id])} {...props}/>;
+  return <AttachmentViewer key={JSON.stringify([props.route.id,props.route.patientId,props.workplaceId,props.record.id])} record={props.record} port={props.port} mode={props.mode} expiresAt={props.route.expiresAt} authorized={props.route.active&&props.route.workplaceId===props.workplaceId}/>;
 }
-function Files({record,route,workplaceId,port,mode}:Props){
+type AttachmentProps<R>={record:R;port:AttachmentPort<R>;mode:"mock"|"supabase";expiresAt:string;authorized:boolean};
+export function AttachmentViewer<R>({record,port,mode,expiresAt,authorized}:AttachmentProps<R>){
   const [show,setShow]=React.useState(false);
   const [files,setFiles]=React.useState<ReportFile[]>([]);
   const [preview,setPreview]=React.useState<Preview>();
   const [busy,setBusy]=React.useState(false);
   const [error,setError]=React.useState(false);
   const [now,setNow]=React.useState(Date.now());
-  const latest=React.useRef({record,route,workplaceId,port});
-  latest.current={record,route,workplaceId,port};
+  const latest=React.useRef({record,expiresAt,authorized,port});
+  latest.current={record,expiresAt,authorized,port};
   const generation=React.useRef(0),controller=React.useRef<AbortController>(),url=React.useRef<string>();
   const currentPreview=React.useRef<Preview>();
-  const active=()=>remainingSeconds(latest.current.route,latest.current.workplaceId,Date.now())>0;
+  const active=()=>latest.current.authorized&&Date.parse(latest.current.expiresAt)>Date.now();
   function clearPreview(){
     if(url.current){URL.revokeObjectURL(url.current);url.current=undefined;}
     currentPreview.current=undefined;setPreview(undefined);
@@ -81,7 +81,7 @@ function Files({record,route,workplaceId,port,mode}:Props){
     }catch{if(token===generation.current){reset();setError(true);}}
     finally{if(token===generation.current){controller.current=undefined;setBusy(false);}}
   }
-  if(!remainingSeconds(route,workplaceId,now))return null;
+  if(!authorized||!(Date.parse(expiresAt)>now))return null;
   const safe=preview&&Date.parse(preview.expiresAt)>now;
   return <section className="space-y-3 rounded-lg border border-[#D5E1EB] bg-white p-3" aria-label="Original report files">
     <div className="flex flex-wrap items-center justify-between gap-2"><strong>Original report files</strong><button type="button" className={button} onClick={show?reset:()=>void list()} aria-expanded={show}>{show?"Close files":"Check available files"}</button></div>

@@ -326,3 +326,19 @@ clearly labeled simulated notification.
 - 101 standalone and 144 combined targeted tests passed; typecheck and
   original PDF/PNG browser rehearsal passed. Native PDF rendering is
   browser-provided. Existing SQL suite unchanged; production gates remain.
+
+## Step 27 — appointment window, lookup, emergency and regional navigation
+- Server-only C SQL appointment-window helper checks the exact ±24h
+  boundary, actor/patient/workplace and terminal outcomes; A's real
+  session bridge, reaper and heartbeat remain merge requirements.
+- Scoped lookup request form, approved one-use entry adapter, and
+  lookup-restricted chart action. Actual approvals remain A/D-owned.
+- Emergency record detail and original attachment reader preserve exact
+  three-stage authorization and deny stale/wrong-category responses.
+- Body map now includes limb regions, record-presence colors, record-type
+  and text filters, counts and chronological chart navigation.
+- Separate combined fictional rehearsal exercises appointment re-entry
+  after idle, one-use lookup, patient-derived emergency records, Amina's
+  in-app notification and metadata-only scoped audit; no live admin delivery.
+- See ACCESS_WORKFLOW_INTEGRATION.md for backend handoff and production gates.
+- 107 standalone Node tests and 30 PostgreSQL test groups passed locally.

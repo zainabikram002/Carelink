@@ -1,14 +1,16 @@
 import * as React from "react";
-import type { Candidate, EmergencyCategory, EmergencyView, EmergencyOpenView } from "../emergency";
-import { validDeclaration, validJustification, emergencySeconds, permittedEmergencyRecords, validPrivateStep, validOutcomeNote, normalizeEmergencyView } from "../emergency";
+import type { Candidate, EmergencyCategory, EmergencyView, EmergencyOpenView, EmergencyRecordDetail, EmergencyRecord } from "../emergency";
+import { validDeclaration, validJustification, emergencySeconds, permittedEmergencyRecords, validPrivateStep, validOutcomeNote, normalizeEmergencyView, checkedEmergencyDetail } from "../emergency";
 import type { EmergencyPort } from "../backend/emergency-port";
+import type { AttachmentPort } from "../backend/report-file-port";
+import { AttachmentViewer } from "./ReportFilePreview";
 import { EmergencyRequestError } from "../backend/emergency-port";
 const panel="rounded-xl border border-[#D5E1EB] bg-white p-5";
 const field="w-full rounded-[7px] border border-[#D5E1EB] p-2.5 text-sm focus-visible:outline-2 focus-visible:outline-[#719AC3]";
 const button="rounded-[7px] border border-[#D5E1EB] px-3 py-2 text-sm font-semibold text-[#0F2744] hover:bg-[#DBEAFE] disabled:opacity-50";
 const primary=button+" bg-[#0F2744] !text-white hover:!bg-[#142C40]";
 type Props={api:EmergencyPort;contextKey:string;workplaceId:string;workplace:string;eligible:boolean;
-  privateCategories:string[];mode:"mock"|"supabase";scanQr?:()=>Promise<string>;recoverSession:()=>void;openRecord:(sessionId:string,recordId:string)=>void;
+  privateCategories:string[];mode:"mock"|"supabase";scanQr?:()=>Promise<string>;recoverSession:()=>void;openRecord?:(sessionId:string,recordId:string)=>void;loadRecord?:(sessionId:string,recordId:string)=>Promise<unknown>;reportFiles?:(view:EmergencyOpenView)=>AttachmentPort<EmergencyRecord>;
   // A supplies current active/closed event for recovery or post-session outcome.
   existing?:{sessionId:string;patientRef:string}};
 const categoryOptions:[EmergencyCategory,string][]=[["unconscious","Unconscious"],["critical_trauma","Critical trauma"],["cannot_communicate","Cannot communicate"],["other","Other"]];
@@ -16,7 +18,7 @@ export function EmergencyAccess(props:Props){
   if(!props.eligible)return <p role="alert">Emergency access requires an active, verified doctor workplace.</p>;
   return <Workspace key={JSON.stringify([props.contextKey,props.workplaceId,props.existing?.sessionId])} {...props}/>;
 }
-function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,recoverSession,openRecord,existing}:Props){
+function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,recoverSession,openRecord,loadRecord,reportFiles,existing}:Props){
   const [method,setMethod]=React.useState<"id"|"qr">("id");
   const [entry,setEntry]=React.useState("");
   const [candidate,setCandidate]=React.useState<Candidate>();
@@ -32,39 +34,64 @@ function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,reco
   const [advance,setAdvance]=React.useState<"shared"|"private">();
   const [justification,setJustification]=React.useState("");
   const [privateCategory,setPrivateCategory]=React.useState("");
+  const [detail,setDetail]=React.useState<EmergencyRecordDetail>();
   const [note,setNote]=React.useState("");
   const [now,setNow]=React.useState(Date.now());
   const lock=React.useRef(false),live=React.useRef(true);
   React.useEffect(()=>{live.current=true;const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>{live.current=false;window.clearInterval(timer);};},[]);
-  function validateView(raw:EmergencyView,s:{sessionId:string;patientRef:string}){
+  const validateView=React.useCallback((raw:EmergencyView,s:{sessionId:string;patientRef:string})=>{
     const v=normalizeEmergencyView(raw);
     if(v.sessionId!==s.sessionId||v.workplaceId!==workplaceId||v.status==="active"&&(v.patientRef!==s.patientRef||!emergencySeconds(v,{...s,workplaceId},Date.now())))throw new EmergencyRequestError("Session unavailable or expired. Check current access.");
     if(v.status==="closed"&&(!v.eventId||!v.noteDueAt))throw new EmergencyRequestError("Closure status could not be confirmed.");
     return v;
-  }
+  },[workplaceId]);
   async function load(s:{sessionId:string;patientRef:string}){
-    setView(undefined);
+    setView(undefined);setDetail(undefined);
     const v=validateView(await api.load(s.sessionId),s);
     if(live.current){setNow(Date.now());setView(v);}
   }
+  const existingSessionId=existing?.sessionId,existingPatientRef=existing?.patientRef;
   React.useEffect(()=>{
-    if(!existing)return;
+    if(!existingSessionId||!existingPatientRef)return;
+    const scoped={sessionId:existingSessionId,patientRef:existingPatientRef};
     let current=true;
     setBusy(true);
-    void api.load(existing.sessionId).then(v=>validateView(v,existing)).then(v=>{if(current){setNow(Date.now());setView(v);}}).catch(()=>{if(current){setError("Unable to recover current emergency access.");setRecover(true);}}).finally(()=>{if(current)setBusy(false);});
+    void api.load(scoped.sessionId).then(v=>validateView(v,scoped)).then(v=>{if(current){setNow(Date.now());setView(v);}}).catch(()=>{if(current){setError("Unable to recover current emergency access.");setRecover(true);}}).finally(()=>{if(current)setBusy(false);});
     return()=>{current=false;};
-  },[api,existing?.sessionId,existing?.patientRef,workplaceId]);
+  },[api,existingSessionId,existingPatientRef,validateView]);
   const seconds=view?.status==="active"&&session?emergencySeconds(view,{...session,workplaceId},now):0;
   React.useEffect(()=>{
-    if(view?.status==="active"&&!seconds){setView(undefined);setAdvance(undefined);setError("Access expired. Refresh the session for its closure status.");setRecover(true);}
+    if(view?.status==="active"&&!seconds){setView(undefined);setDetail(undefined);setAdvance(undefined);setError("Access expired. Refresh the session for its closure status.");setRecover(true);}
   },[view?.status,seconds]);
+  React.useEffect(()=>{
+    if(!session||view?.status!=="active")return;
+    let current=true;let pending=false;
+    const check=async()=>{if(!current||lock.current||pending)return;pending=true;
+      try{const fresh=validateView(await api.load(session.sessionId),session);if(current&&!lock.current){setView(fresh);setDetail(old=>old&&fresh.status==="active"?(()=>{try{return checkedEmergencyDetail(old,fresh,old.record.id,Date.now());}catch{return undefined;}})():undefined);}}
+      catch{if(current&&!lock.current){setView(undefined);setDetail(undefined);setError("Access could not be confirmed. Refresh the session.");setRecover(true);}}
+      finally{pending=false;}
+    };
+    const t=window.setInterval(()=>void check(),15000);
+    window.addEventListener("focus",check);
+    return()=>{current=false;clearInterval(t);window.removeEventListener("focus",check);};
+  },[api,session,view?.status,validateView]);
+  async function viewRecord(v:EmergencyOpenView,id:string){
+    setDetail(undefined);
+    if(!loadRecord){openRecord?.(v.sessionId,id);return;}
+    await run(async()=>{
+      const actual=validateView(await api.load(v.sessionId),{sessionId:v.sessionId,patientRef:v.patientRef});
+      if(actual.status!=="active")throw Error("Access unavailable.");
+      const data=checkedEmergencyDetail(await loadRecord(v.sessionId,id),actual,id,Date.now());
+      if(live.current)setDetail(data);
+    });
+  }
   function resetIdentity(){setCandidate(undefined);setConfirmed(false);setEntry("");setCategory("");setReason("");setAck(false);}
   async function run(work:()=>Promise<void>,mutation=false){
     if(lock.current||busy)return;
     lock.current=true;setBusy(true);setError("");
     try{await work();}catch(e){if(live.current){
       setError(e instanceof EmergencyRequestError?e.message:"Unable to confirm the request. Check current access.");
-      if(mutation){setView(undefined);setAdvance(undefined);setRecover(true);}
+      if(mutation){setView(undefined);setDetail(undefined);setAdvance(undefined);setRecover(true);}
     }}finally{lock.current=false;if(live.current)setBusy(false);}
   }
   async function match(token?:string){
@@ -83,7 +110,7 @@ function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,reco
     if(advance==="shared"&&v.level!=="summary"||advance==="private"&&!validPrivateStep(v,privateCategory,privateCategories,justification))return;
     const step=advance;
     await run(async()=>{
-      setView(undefined);setAdvance(undefined);
+      setView(undefined);setDetail(undefined);setAdvance(undefined);
       if(step==="shared")await api.expandShared(session.sessionId,justification);
       else await api.expandPrivate(session.sessionId,privateCategory,justification);
       if(!live.current)return;
@@ -96,7 +123,7 @@ function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,reco
     {recover&&<section className={panel}><p>Check the actual session status before continuing. Do not submit another declaration.</p><div className="mt-3 flex flex-wrap gap-2">{session&&<button className={button} disabled={busy} onClick={()=>void run(async()=>{await load(session);if(live.current)setRecover(false);},true)}>Refresh session status</button>}<button className={button} disabled={busy} onClick={recoverSession}>Return to active access</button></div></section>}
     {!session&&!recover&&<section className={panel+" space-y-4"}>
       <h2 className="text-lg font-bold">Identify patient</h2>
-      <p className="text-sm">Identity confirmation does not grant access to records.</p>
+      <p className="text-sm">Confirm the patient by CareLink ID or health card. No records open until the emergency declaration is accepted.</p>
       <fieldset disabled={busy} className="space-y-3">
         <div className="flex gap-2"><button className={button} aria-pressed={method==="id"} onClick={()=>{setMethod("id");resetIdentity();}}>CareLink ID</button><button className={button} aria-pressed={method==="qr"} onClick={()=>{setMethod("qr");resetIdentity();}}>Health card QR</button></div>
         <label className="block text-sm font-semibold">{method==="id"?"CareLink ID":"QR token"}<input className={field} value={entry} autoComplete="off" maxLength={method==="id"?80:2048} onChange={e=>{setEntry(e.target.value);setCandidate(undefined);setConfirmed(false);setCategory("");setReason("");setAck(false);}}/></label>
@@ -112,11 +139,11 @@ function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,reco
       </fieldset>
     </section>}
     {!recover&&view?.status==="active"&&seconds>0&&<section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4"><div><strong>Emergency access · {view.maskedRef}</strong><p role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</p><p className="text-sm">{view.level==="summary"?"Emergency summary only":view.level==="shared"?"Shared records unlocked":"Authorized private category unlocked"}</p></div><button className={button} disabled={busy} onClick={()=>void run(async()=>{setView(undefined);setAdvance(undefined);await api.end(view.sessionId);if(live.current&&session)await load(session);},true)}>End access</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-4"><div><strong>Emergency access · {view.maskedRef}</strong><p role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</p><p className="text-sm">{view.level==="summary"?"Emergency summary only":view.level==="shared"?"Shared records unlocked":"Authorized private category unlocked"}</p></div><button className={button} disabled={busy} onClick={()=>void run(async()=>{setView(undefined);setDetail(undefined);setAdvance(undefined);await api.end(view.sessionId);if(live.current&&session)await load(session);},true)}>End access</button></div>
       <section className={panel}><h2 className="mb-3 text-lg font-bold">Emergency summary</h2><dl className="grid gap-3 sm:grid-cols-2">{[
         ["Blood group",view.summary.bloodGroup],["Allergies",view.summary.allergies.join(", ")],["Chronic conditions",view.summary.chronicConditions.join(", ")],["Current medications",view.summary.currentMedications.join(", ")],["Implants or devices",view.summary.implants.join(", ")],["Organ donor",view.summary.organDonor],["Emergency contact",view.summary.emergencyContact],["Recent shared diagnoses",view.summary.recentSharedDiagnoses.slice(0,3).join(", ")]
       ].map(([label,value])=><div className="rounded-lg bg-[#F8FAFC] p-3" key={label}><dt className="text-xs font-semibold text-[#64748B]">{label}</dt><dd>{value||"Not provided"}</dd></div>)}</dl></section>
-      {view.level!=="summary"&&<section className={panel}><h2 className="mb-3 font-bold">Authorized records</h2>{permittedEmergencyRecords(view).length?permittedEmergencyRecords(view).map(r=><div key={r.id} className="flex flex-wrap justify-between gap-2 border-t border-[#D5E1EB] py-3"><div>{r.title}<small className="block">{r.date} · {r.visibility}</small></div><button className={button} disabled={busy} onClick={()=>{if(session&&emergencySeconds(view,{...session,workplaceId},Date.now()))openRecord(view.sessionId,r.id);}}>View</button></div>):<p>No authorized records.</p>}</section>}
+      {view.level!=="summary"&&<section className={panel}><h2 className="mb-3 font-bold">Authorized records</h2>{permittedEmergencyRecords(view).length?permittedEmergencyRecords(view).map(r=><div key={r.id} className="flex flex-wrap justify-between gap-2 border-t border-[#D5E1EB] py-3"><div>{r.title}<small className="block">{r.date} · {r.visibility}</small></div><button className={button} disabled={busy} onClick={()=>{if(session&&emergencySeconds(view,{...session,workplaceId},Date.now()))void viewRecord(view,r.id);}}>View</button></div>):<p>No authorized records.</p>}{detail&&permittedEmergencyRecords(view).some(r=>r.id===detail.record.id)&&<section role="region" aria-label="Emergency record detail" className="mt-4 rounded-lg border border-[#D5E1EB] bg-[#F8FAFC] p-4 space-y-2"><div className="flex items-center justify-between"><h3 className="font-bold">{detail.record.title}</h3><button className={button} onClick={()=>setDetail(undefined)}>Close record</button></div>{detail.facts.length?detail.facts.map((fact,i)=><p key={i} className="break-words whitespace-pre-wrap text-sm">{fact}</p>):<p>No recorded details available.</p>}{reportFiles&&["lab","upload","imaging"].includes(detail.record.category)?<AttachmentViewer key={view.sessionId+":"+detail.record.id} record={detail.record} port={reportFiles(view)} expiresAt={view.expiresAt} authorized={seconds>0} mode={mode}/>:<p className="text-xs text-[#526679]">Read only. Original attachment access requires the protected emergency file service.</p>}</section>}</section>}
       {view.level!=="private"&&<section className={panel+" space-y-3"}><h2 className="font-bold">Need additional access?</h2>
         {!advance?<button className={button} disabled={busy||view.level==="shared"&&!privateCategories.length} onClick={()=>{setAdvance(view.level==="summary"?"shared":"private");setJustification("");setPrivateCategory("");}}>{view.level==="summary"?"Request shared records":"Request a private category"}</button>:<>
           <p className="text-sm">{advance==="shared"?"A second justification is required and audited.":"A separate justification, category and reauthentication are required. Only that category may be opened."}</p>

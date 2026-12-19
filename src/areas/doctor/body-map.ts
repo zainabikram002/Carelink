@@ -11,10 +11,12 @@ export const bodyMarkers:Record<BodyView,readonly BodyMarker[]>={
     {label:"Brain",region:"Head & neck",x:48,y:7},{label:"Lungs",region:"Chest",x:42,y:26},
     {label:"Heart",region:"Chest",x:50,y:29},{label:"Liver",region:"Abdomen",x:42,y:37},
     {label:"Stomach",region:"Abdomen",x:55,y:37},{label:"Kidneys",region:"Abdomen",x:58,y:42},
+    {label:"Shoulder & arm",region:"Upper limbs",x:65,y:31},{label:"Knee & leg",region:"Lower limbs",x:56,y:73},
   ],
   Back:[
     {label:"Brain",region:"Head & neck",x:50,y:6},{label:"Lungs",region:"Chest",x:54,y:24},
     {label:"Spine",region:"Back & spine",x:50,y:28},{label:"Kidneys",region:"Abdomen",x:55,y:33},
+    {label:"Shoulder & arm",region:"Upper limbs",x:66,y:31},{label:"Knee & leg",region:"Lower limbs",x:56,y:73},
   ],
 };
 // Explicit field values only; no parsing diagnosis names, titles, or notes.
@@ -44,4 +46,9 @@ export function currentBodyChart(snapshot:BodyChart,expected:CareRoute,workplace
   const r=snapshot.route;
   if(r.id!==expected.id||r.patientId!==expected.patientId||r.workplaceId!==expected.workplaceId||!remainingSeconds(expected,workplaceId,now)||!remainingSeconds(r,workplaceId,now))throw Error("Access unavailable.");
   return visibleRecords(snapshot.records,r,workplaceId,now);
+}
+
+export function filterRegionalRecords(rows:readonly SharedRecord[],query:string,kind:SharedRecord["kind"]|"all"){
+  const term=query.trim().toLowerCase();
+  return rows.filter(r=>(kind==="all"||r.kind===kind)&&(!term||[r.title,r.bodyRegion??"",r.date].some(x=>x.toLowerCase().includes(term)))).slice().sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title));
 }

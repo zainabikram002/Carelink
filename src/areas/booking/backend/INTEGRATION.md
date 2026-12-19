@@ -105,3 +105,6 @@ appointment, patient, doctor, workplace and reschedule link metadata. A
 owns delivery to the actual doctor or patient account; see
 ../../doctor/backend/NOTIFICATIONS_INTEGRATION.md. No clinical content, no
 duplicate reschedule alerts, no observer-side notification on failed mutation.
+
+## F7 exact appointment window (Step 27)
+Trusted internal C helper `c_appointment_access_window(appointment_id,patient_id,doctor_id,location_id,as_of)` is inaccessible to browser roles. It returns only opening and closing timestamps when the matching booked appointment lies in [start-24h,start+24h). A supplies server-derived identity and server time; the helper alone never authorizes clinical access. Every real chart read must recheck current A privileges, appointment status, session and patient-sharing predicates. A must coordinate locks with C terminal transitions, use a distinct idle deadline (15 minutes), warn at 13 minutes, and allow a fresh appointment session while the hard window is still open. Lookup remains single-use. Do not use the helper as a client RPC or grant execute to authenticated.

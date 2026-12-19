@@ -6,15 +6,16 @@ const MAX_TTL=300_000;
 export type ReportMime="application/pdf"|"image/jpeg"|"image/png";
 export type ReportFile={id:string;name:string;mime:ReportMime;size:number};
 export type ReportFilePreview={file:ReportFile;blob:Blob;expiresAt:string};
-export interface ReportFilePort {
-  list(record:SharedRecord):Promise<ReportFile[]>;
-  open(record:SharedRecord,attachmentId:string,signal?:AbortSignal):Promise<ReportFilePreview>;
+export interface AttachmentPort<R> {
+  list(record:R):Promise<ReportFile[]>;
+  open(record:R,attachmentId:string,signal?:AbortSignal):Promise<ReportFilePreview>;
 }
+export type ReportFilePort=AttachmentPort<SharedRecord>;
 type Scope={patientId:string;sessionId:string;workplaceId:string;recordId:string};
 type FileRead={blob:Blob;expiresAt:string};
-type Source={
-  list(scope:Scope):Promise<unknown>;
-  read(file:ReportFile,scope:Scope,deadline:number,signal?:AbortSignal):Promise<FileRead>;
+type Source<S=Scope>={
+  list(scope:S):Promise<unknown>;
+  read(file:ReportFile,scope:S,deadline:number,signal?:AbortSignal):Promise<FileRead>;
 };
 const invalid=():never=>{throw Error("Original report unavailable or access expired.");};
 const obj=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:invalid();
@@ -48,11 +49,15 @@ export function createScopedReportFilePort(source:Source,route:CareRoute,clock=(
         (record.kind!=="lab"&&record.kind!=="upload"))return invalid();
     return {patientId:route.patientId,sessionId:route.id,workplaceId:route.workplaceId,recordId:record.id};
   }
-  async function snapshot(record:SharedRecord){
+  return createVerifiedAttachmentPort(source,scope,()=>Date.parse(route.expiresAt),clock);
+}
+// Common binary validation, not a shared authorization rule.
+export function createVerifiedAttachmentPort<R,S extends Record<string,string>>(source:Source<S>,scope:(record:R)=>S,hardDeadline:()=>number,clock=()=>Date.now()):AttachmentPort<R>{
+  async function snapshot(record:R){
     const expected=scope(record),v=obj(await source.list(expected));
     scope(record);
     if(Object.entries(expected).some(([k,x])=>v[k]!==x)||!Array.isArray(v.files)||v.files.length>50)return invalid();
-    const deadline=expiry(v.expiresAt,clock(),Date.parse(route.expiresAt));
+    const deadline=expiry(v.expiresAt,clock(),hardDeadline());
     const files=v.files.map(file);
     if(new Set(files.map(f=>f.id)).size!==files.length)return invalid();
     return {expected,files,deadline};

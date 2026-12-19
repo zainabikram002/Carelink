@@ -2,7 +2,7 @@
 // These checks prevent stale display. They cannot authorize access.
 export type CareRoute = {
   id: string; workplaceId: string; patientId: string; label: string;
-  visit: string; maskedRef: string; expiresAt: string; active: boolean;
+  visit: string; accessType?: "appointment" | "lookup"; maskedRef: string; expiresAt: string; active: boolean;
 };
 export type SharedRecord = {
   id: string; patientId: string; sessionId: string; title: string; date: string;
