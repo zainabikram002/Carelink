@@ -21,6 +21,15 @@ The frontend calls camelCase methods, for example `api.booking.bookAppointment(s
 | D | `api.affiliations` | `submit_affiliation_request`, `respond_affiliation_info`, `accept_hospital_invite`, `withdraw_request`, `invite_doctor`, `review_affiliation`, `submit_clinic_application`, `review_clinic_application` | — |
 | D | `api.admin` | `assisted_register_patient`, `resolve_dispute`, `add_investigation_note`, `update_platform_setting` | `getHospitalStats`, `getPlatformStats`, `listActivity`, `getEmergencyFeed`, `exportAuditCsv` |
 
+## Emergency follow-up
+
+Proposed Module A helpers for C are available as `emergencyAccess` from `src/data` in a Supabase portal workspace. Mock and admin callers get `undefined`. No shared contract signatures have changed.
+
+- Call `state(sessionId)` for server metadata. The original login can see the active level, approved category and effective expiry. The original doctor can use a new valid doctor login for closed events. A closed event exposes only session, workplace and event references, a masked event label, `noteStatus` and `noteDueAt`. A closed event never returns note text, clinical data or a new grant. An expired session may report `ACCESS_EXPIRED` until the reaper records its closure.
+- Use `api.access.expandEmergencyAccess(sessionId, 'shared', reason)` before `emergencyAccess.expandPrivate(sessionId, category, reason, password)`. Each justification must be distinct and 20–1,000 characters. The password goes only to the login guard. A one-use confirmation binds the original doctor login and emergency to one category for up to two minutes. Use a shared RecordType value. Do not retain credentials in state after submission. Reload the level from the server after any uncertain result.
+- B must perform each private record read in a trusted routine calling `public.has_private_emergency_access(session_id, patient_id, category)` with the patient and category from the stored row. Also apply B’s record eligibility rules. Generic private access still returns false. C must combine A metadata with B’s authorized reads. There is no record endpoint here.
+- Use `submitOutcome(eventId, note)` within 24 hours after closure. Only the original doctor can submit once. The note is restricted to 1–1,000 characters. The existing service-only reaper checks for missing notes 24 hours after closure and pending reviews 72 hours after event creation. D can use the metadata flags `emergency_outcome_overdue` and `emergency_review_overdue` in its review workflow. Late notes are blocked pending agreement on exceptional cases.
+
 ## Booking integration
 
 Proposal for Fatima and Zayan, tested against C draft `f645665`. For an appointment, call `api.access.requestAccess(appointment.id, 'appointment', reason, ctx)`. This interprets the existing `patient_ref` parameter as the booking UUID. The database derives the actual patient from that row and validates the signed-in doctor, active workplace, slot, status and time limits. No booking tables means no grant. P1 lookup remains disabled. B must use checked server reads for shared content. This does not authorize private records.

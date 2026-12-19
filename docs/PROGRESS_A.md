@@ -2,7 +2,11 @@
 
 ## Local backend handoff
 
-GitHub `feature/core-security` was verified at `876cf59` after pushing the ten Day 2 commits. Main remained at `3051ad1`. The following appointment work is local only. No shared database changes or contract freeze.
+GitHub `feature/core-security` was verified at `876cf59` after pushing the ten Day 2 commits. Main remained at `3051ad1`. Appointment work (`cff38fc`, `3b63f4a`) and emergency follow-up remain local. No shared database changes or contract freeze.
+
+### Emergency follow-up
+
+The new migration, login guard and data adapter implement [category-specific private access and outcome reporting](RPC_REFERENCE.md#emergency-follow-up). The original doctor must reauthenticate to expand a shared emergency. The grant ends with that session. The original doctor can submit a single outcome note through a current doctor login after closure. The reaper flags overdue notes and admin reviews. The hosted scheduler is still unconfigured.
 
 ### Appointment access integration
 
@@ -20,8 +24,8 @@ Apply the migrations in filename order on a disposable Supabase instance. Keep t
 
 1. The account changes in `49048a4` and the login guard implement suspension, reactivation and staff assignment for confirmed Supabase identities. D should review the proposed [account integration](RPC_REFERENCE.md#account-integration) and wire its admin form. Live invitation and recovery for new identities, seed, remaining pattern flags and scheduled jobs are outstanding. OTP remains demo-only.
 2. B supplies confirmed identity and emergency contact mapping. Current emergency entry accepts a resolved QR reference only. Notifications reach the patient and eligible main admins through the inbox. Contact delivery and hosted Realtime are unverified. B and C should call `has_active_access` inside checked server routines. No clinical tables are exposed here.
-3. C must confirm the appointment reference, supply a real provider directory, add the agreed foreign keys and promote the booking draft into the migration sequence. C and D need to agree with A on the doctor outcome note API and overdue review workflow.
-4. A, B and C need to extend the private expansion flow with a named category and proof of reauthentication. The proposed three-argument RPC returns `REAUTH_REQUIRED` for private scope. Team approval is pending. No private grant or broad lookup fallback exists.
+3. C must confirm the appointment reference, supply a real provider directory, add the agreed foreign keys and promote the booking draft into the migration sequence. C and D should review the outcome note and overdue review workflow.
+4. B and C need to agree on the RecordType category mapping, integrate the read helper and doctor UI, and verify private record routing. The shared three-argument RPC still denies unconfirmed expansion. No clinical reads were added.
 
 ### Branch coordination
 
