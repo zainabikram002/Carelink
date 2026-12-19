@@ -19,6 +19,7 @@ export function createMockBookingBackend(mock: ReturnType<typeof createBookingMo
       });
     },
     async bookAppointment(slotId,patientId,visitType,purpose) { return api.bookAppointment(actor,slotId,patientId,visitType,purpose); },
+    async rescheduleAppointment(id,newSlotId) { return api.rescheduleAppointment(actor,id,newSlotId); },
     async cancelAppointment(id,reason) { return api.cancelAppointment(actor,id,reason); },
     async setAppointmentOutcome(id,outcome) { return api.setAppointmentOutcome(actor,id,outcome); },
     async upsertAvailability(slot,op) { return api.upsertAvailability(actor,slot,op); },

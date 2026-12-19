@@ -104,6 +104,9 @@ begin
     parsed_date := (payload->>'startDate')::date;
     if to_char(parsed_date,'YYYY-MM-DD')<>payload->>'startDate' then raise exception 'VALIDATION_FAILED'; end if;
   exception when invalid_datetime_format or datetime_field_overflow then raise exception 'VALIDATION_FAILED'; end;
+  -- Serialize checks and saves for the same patient to prevent concurrent duplicate bypass.
+  perform pg_advisory_xact_lock(hashtextextended('c-rx:'||$1::text,0));
+  a := public.c_clinical_actor($1,'clinical_write');
   -- Re-check at save on the server, not just at the UI check.
   w := public.c_sample_warnings($1,payload->>'drug');
   if exists(select 1 from jsonb_array_elements(w) x where x->>'severity'='severe')

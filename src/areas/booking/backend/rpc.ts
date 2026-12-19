@@ -11,6 +11,7 @@ export interface BookingBackend {
   listSlots(doctorId: Id, locationId: Id): Promise<Slot[]>;
   listAppointments(): Promise<AppointmentWithTime[]>;
   bookAppointment(slotId: Id, patientId: Id, visitType: string, purpose: string): Promise<Appointment>;
+  rescheduleAppointment(id: Id, newSlotId: Id): Promise<Appointment>;
   cancelAppointment(id: Id, reason: string): Promise<Appointment>;
   setAppointmentOutcome(id: Id, outcome: "completed" | "no_show"): Promise<Appointment>;
   upsertAvailability(slot: Slot, op?: "upsert" | "delete"): Promise<Slot>;
@@ -72,6 +73,11 @@ export function createBookingBackend(rpc: RpcTransport): BookingBackend {
     listSlots: (doctorId, locationId) => call("list_appointment_slots", { doctor_id: doctorId, location_id: locationId }, v => list(v, slot)),
     listAppointments: () => call("list_appointments", {}, v => list(v, datedAppointment)),
     bookAppointment: (slotId, patientId, visitType, purpose) => call("book_appointment", { slot_id: slotId, patient_id: patientId, visit_type: visitType, purpose }, appointment),
+    rescheduleAppointment: (id, newSlotId) => call("reschedule_appointment", { id, new_slot_id: newSlotId }, v => {
+      const a=appointment(v);
+      if(a.id===id || a.slotId!==newSlotId || a.status!=="booked") return fail() as never;
+      return a;
+    }),
     cancelAppointment: (id, reason) => call("cancel_appointment", { id, reason }, appointment),
     setAppointmentOutcome: (id, outcome) => call("set_appointment_outcome", { id, outcome }, appointment),
     upsertAvailability: (payload, op = "upsert") => call("upsert_availability", { payload: op === "delete" ? { ...payload, op } : payload }, slot),

@@ -43,6 +43,10 @@ function PatientBookingWorkspace({api,patientId,mode,initialView}:Props){
   const [visitType,setVisitType]=React.useState("Consultation");
   const [purpose,setPurpose]=React.useState("");
   const [step,setStep]=React.useState<"choose"|"confirm">("choose");
+  const [rescheduling,setRescheduling]=React.useState<AppointmentWithTime>();
+  const [replacementSlots,setReplacementSlots]=React.useState<Load<Slot[]>>({kind:"loading"});
+  const [replacementRefresh,setReplacementRefresh]=React.useState(0);
+  const [replacementId,setReplacementId]=React.useState("");
   const [cancelling,setCancelling]=React.useState<string>();
   const [reason,setReason]=React.useState("");
   const [busy,setBusy]=React.useState(false);
@@ -70,6 +74,15 @@ function PatientBookingWorkspace({api,patientId,mode,initialView}:Props){
     void api.listSlots(selected.doctorId,selected.location.id).then(value=>{if(current)setSlots({kind:"ready",value:availableFor(selected,value,new Date())});},e=>{if(current)setSlots(loadError(e));});
     return()=>{current=false;};
   },[api,selected,slotsRefresh]);
+  React.useEffect(()=>{
+    if(!rescheduling)return;
+    let current=true;
+    setReplacementSlots({kind:"loading"});setReplacementId("");
+    void api.listSlots(rescheduling.doctorId,rescheduling.locationId).then(value=>{
+      if(current)setReplacementSlots({kind:"ready",value:value.filter(s=>s.id!==rescheduling.slotId&&s.doctorId===rescheduling.doctorId&&s.locationId===rescheduling.locationId&&Date.parse(s.startsAt)>Date.now()&&Date.parse(s.endsAt)>Date.parse(s.startsAt)).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt))});
+    },e=>{if(current)setReplacementSlots(loadError(e));});
+    return()=>{current=false;};
+  },[api,rescheduling,replacementRefresh]);
   const providerRows=providers.kind==="ready"?providers.value:[];
   const matches=providerRows.filter(p=>[p.name,p.specialty,p.location.name].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const groups=appointmentGroups(patientId,list.kind==="ready"?list.value:[],new Date());
@@ -79,7 +92,7 @@ function PatientBookingWorkspace({api,patientId,mode,initialView}:Props){
     setSelected(p);setSlots({kind:"loading"});setSlotsRefresh(n=>n+1);setSlotId("");setStep("choose");setError("");
   }
   function closeBooking(){setBooking(false);setSelected(undefined);setSlotId("");setPurpose("");setStep("choose");setError("");}
-  function openBooking(){setNotice("");setError("");setCancelling(undefined);setBooking(true);setProviderRefresh(n=>n+1);}
+  function openBooking(){setNotice("");setError("");setCancelling(undefined);setRescheduling(undefined);setBooking(true);setProviderRefresh(n=>n+1);}
   function refreshList(){setListRefresh(n=>n+1);}
   async function confirm(){
     if(lock.current||!selected||!chosen||list.kind!=="ready"||!validBooking(visitType,purpose))return;
@@ -115,6 +128,28 @@ function PatientBookingWorkspace({api,patientId,mode,initialView}:Props){
       setCancelling(undefined);setReason("");setError(e instanceof BookingError?e.message:"Could not confirm cancellation. Review your appointments before retrying.");refreshList();
     }finally{lock.current=false;if(active.current)setBusy(false);}
   }
+  async function reschedule(){
+    const old=rescheduling;
+    const target=replacementSlots.kind==="ready"?replacementSlots.value.find(s=>s.id===replacementId):undefined;
+    if(lock.current||!old||!target||list.kind!=="ready")return;
+    if(!canCancel(old,new Date())||Date.parse(target.startsAt)<=Date.now()){
+      setRescheduling(undefined);setError("This time is no longer eligible. Refresh your appointments.");refreshList();return;
+    }
+    lock.current=true;setBusy(true);setError("");setNotice("");
+    try{
+      const result=await api.rescheduleAppointment(old.id,target.id);
+      if(!active.current)return;
+      if(result.id===old.id||result.slotId!==target.id||result.patientId!==patientId||result.doctorId!==old.doctorId||result.locationId!==old.locationId||result.status!=="booked")throw new Error("Unexpected confirmation");
+      setRescheduling(undefined);setNotice("Appointment rescheduled. Your previous time is released.");refreshList();
+    }catch(e){
+      if(!active.current)return;
+      if(e instanceof BookingError&&e.code==="SLOT_TAKEN"){
+        setError("That time was just booked. Your original appointment is unchanged. Pick another.");setReplacementRefresh(n=>n+1);
+      }else{
+        setRescheduling(undefined);setError(e instanceof BookingError?e.message:"Could not confirm the result. Review your appointments before retrying.");refreshList();
+      }
+    }finally{lock.current=false;if(active.current)setBusy(false);}
+  }
   function providerLabel(a:AppointmentWithTime){
     const p=providerRows.find(p=>p.doctorId===a.doctorId&&p.location.id===a.locationId);
     return p?p.name+" · "+p.location.name:"Provider details unavailable";
@@ -123,13 +158,13 @@ function PatientBookingWorkspace({api,patientId,mode,initialView}:Props){
     return <section className={panel}><h2 className="mb-4 text-lg font-bold">{title}</h2>
       {!rows.length?<p className="text-sm text-[#64748B]">No appointments in this list.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm">
         <thead className="bg-[#F8FAFC] text-xs uppercase"><tr>{["Visit","Date & time","Care provider","Status","Action"].map(t=><th key={t} scope="col" className="p-3">{t}</th>)}</tr></thead>
-        <tbody>{rows.map(a=><tr key={a.id} className="border-t border-[#D5E1EB]"><th className="p-3" scope="row">{a.visitType}</th><td className="p-3">{bookingTime.format(new Date(a.startsAt))}</td><td className="p-3">{providerLabel(a)}</td><td className="p-3">{statuses[a.status]}</td><td className="p-3">{canCancel(a,new Date())?<button className={button} disabled={busy||booking} onClick={()=>{setCancelling(a.id);setReason("");setNotice("");setError("");}}>Cancel</button>:a.status==="booked"?<small>Cancellation unavailable</small>:"—"}</td></tr>)}</tbody>
+        <tbody>{rows.map(a=><tr key={a.id} className="border-t border-[#D5E1EB]"><th className="p-3" scope="row">{a.visitType}</th><td className="p-3">{bookingTime.format(new Date(a.startsAt))}</td><td className="p-3">{providerLabel(a)}</td><td className="p-3">{a.status==="cancelled"&&a.cancellationReason==="Rescheduled"?"Rescheduled":statuses[a.status]}</td><td className="p-3">{canCancel(a,new Date())?<div className="flex flex-wrap gap-2"><button className={button} disabled={busy||booking||!!rescheduling} onClick={()=>{setCancelling(a.id);setReason("");setNotice("");setError("");}}>Cancel</button><button className={button} disabled={busy||booking||!!cancelling||!!rescheduling} onClick={()=>{setRescheduling(a);setReplacementSlots({kind:"loading"});setNotice("");setError("");}}>Reschedule</button></div>:a.status==="booked"?<small>Cancellation unavailable</small>:"—"}</td></tr>)}</tbody>
       </table></div>}
     </section>;
   }
   return <section className="space-y-5 text-[#142C40]">
     <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-[#0F2744]">Appointments</h1><p className="text-sm text-[#64748B]">Manage your visits with participating hospitals and verified clinics.</p>{mode==="mock"&&<p className="mt-1 text-xs font-semibold text-[#64748B]">Demo data · no live bookings</p>}</div>
-      {!booking&&<button className={primary} disabled={busy||list.kind!=="ready"} onClick={openBooking}>+ Book appointment</button>}
+      {!booking&&<button className={primary} disabled={busy||!!rescheduling||list.kind!=="ready"} onClick={openBooking}>+ Book appointment</button>}
     </header>
     {notice&&<p role="status" className="rounded-lg bg-[#F0FDFA] p-3 text-[#13716B]">{notice}</p>}
     {error&&<p role="alert" className="rounded-lg border border-red-200 p-3 text-red-800">{error}</p>}
@@ -152,7 +187,19 @@ function PatientBookingWorkspace({api,patientId,mode,initialView}:Props){
       </div>:selected&&chosen&&<div className="space-y-3"><dl className="space-y-2 rounded-lg bg-[#F8FAFC] p-4 text-sm"><dt className="font-semibold">Care provider</dt><dd>{selected.name} · {selected.location.name}</dd><dt className="font-semibold">Date and time</dt><dd>{bookingTime.format(new Date(chosen.startsAt))} PKT</dd><dt className="font-semibold">Visit type</dt><dd>{visitType}</dd><dt className="font-semibold">Purpose</dt><dd className="break-words">{purpose}</dd></dl><p className="text-sm">Patients can cancel up to two hours before the appointment.</p><div className="flex gap-2"><button className={button} disabled={busy} onClick={()=>setStep("choose")}>Back</button><button className={primary} disabled={busy||list.kind!=="ready"} onClick={()=>void confirm()}>{busy?"Booking…":"Confirm booking"}</button></div></div>}
     </section>}
     <LoadMessage state={list} label="appointments" retry={refreshList}/>
-    {list.kind==="ready"&&<>{table("Upcoming appointments",groups.upcoming)}{table("Past appointments",groups.history)}<button className={button} disabled={busy} onClick={refreshList}>Refresh appointments</button></>}
+    {list.kind==="ready"&&<>{table("Upcoming appointments",groups.upcoming)}{table("Past appointments",groups.history)}<button className={button} disabled={busy||!!rescheduling} onClick={refreshList}>Refresh appointments</button></>}
+    {rescheduling&&<section className={panel} aria-label="Reschedule appointment">
+      <h2 className="text-lg font-bold">Reschedule appointment</h2>
+      <p className="my-2 text-sm">{providerLabel(rescheduling)} · Current time: {bookingTime.format(new Date(rescheduling.startsAt))} PKT</p>
+      <p className="mb-3 text-sm text-[#64748B]">Your original appointment stays confirmed until the new time is successfully booked.</p>
+      <LoadMessage state={replacementSlots} label="replacement times" retry={()=>setReplacementRefresh(n=>n+1)}/>
+      {replacementSlots.kind==="ready"&&<fieldset className="grid gap-2 sm:grid-cols-2"><legend className="font-semibold mb-2">Choose a new time (PKT)</legend>{replacementSlots.value.length?replacementSlots.value.map(s=><label key={s.id} className="flex items-center gap-2 rounded-lg border border-[#D5E1EB] p-3 text-sm"><input type="radio" name="replacement-slot" disabled={busy} checked={replacementId===s.id} onChange={()=>setReplacementId(s.id)}/>{bookingTime.format(new Date(s.startsAt))}</label>):<p>No other available times with this care provider.</p>}</fieldset>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button className={button} disabled={busy} onClick={()=>setRescheduling(undefined)}>Keep original time</button>
+        <button className={button} disabled={busy} onClick={()=>setReplacementRefresh(n=>n+1)}>Refresh times</button>
+        <button className={primary} disabled={busy||!replacementId||replacementSlots.kind!=="ready"||list.kind!=="ready"||!canCancel(rescheduling,new Date())} onClick={()=>void reschedule()}>{busy?"Rescheduling…":"Confirm new time"}</button>
+      </div>
+    </section>}
     {cancelRow&&<section className={panel}><h2 className="font-bold">Cancel appointment</h2><p className="my-2 text-sm">{bookingTime.format(new Date(cancelRow.startsAt))} · {providerLabel(cancelRow)}</p>
       <label className="block text-sm font-semibold">Cancellation reason<textarea className={field} maxLength={1000} rows={3} value={reason} disabled={busy} onChange={e=>setReason(e.target.value)}/></label>
       <div className="mt-3 flex gap-2"><button className={button} disabled={busy} onClick={()=>{setCancelling(undefined);setReason("");}}>Keep appointment</button><button className={primary} disabled={busy||!reason.trim()||!canCancel(cancelRow,new Date())} onClick={()=>void cancel()}>{busy?"Cancelling…":"Confirm cancellation"}</button></div>

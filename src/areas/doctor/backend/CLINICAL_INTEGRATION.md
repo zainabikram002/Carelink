@@ -91,3 +91,12 @@ Do not provide fake implementations for deployment.
 6. Force failures in B write/stop/review/audit bridges: all relational changes
    roll back. Validate concurrent expiry or privacy change. Check timing and
    access, typecheck, browser, accessibility and shared mock integration.
+
+### Optional P1 sample checks
+Apply `c_demo_safety_p1.sql` after `c_clinical.sql` only after P0 gate. It
+adds deliberately invented sample A–J and exactly 15 fictional pairs (not
+real drug interactions), duplicate-drug/class detection over authorized active
+records, and reuses the override flow. The base migration serializes safety
+recheck/save per patient to prevent concurrent duplicate bypass. Do not deploy
+on real patient data. No actual clinical safety assurance is implied by an
+empty warning list. B must provide authoritative current visible-record checks.

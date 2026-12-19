@@ -23,7 +23,7 @@ release. Windows execution has not been confirmed.
 
 ## Verified in isolated PostgreSQL
 * Booking migration aborts without required bridge functions.
-* All 3 SQL migrations execute with their declared prerequisites.
+* All 5 SQL migrations execute with their declared prerequisites.
 * Application roles cannot directly read or write sensitive tables or call internal helpers.
 * Provider eligibility, patient identity binding, workplace scope, admin masking.
 * Two real concurrent connections compete for one slot: only one succeeds.
@@ -48,3 +48,7 @@ the patient-only two-hour cutoff, rejects a doctor at the wrong workplace,
 closes the linked session, writes one patient-scoped synthetic notification,
 and rolls back all three on event failure. This is not a deployed notification
 service; actual shared bridge delivery still needs integration testing.
+
+P1 test coverage also includes competing reschedule transactions, rollback
+after the replacement event fails, replacement-history FK, same-workplace
+and cutoff rules, and sample-only medication warning isolation/concurrency.

@@ -25,7 +25,7 @@ const check=async(name,fn)=>{await fn();console.log('PASS '+name);passed++;};
 async function connect(role,actor,fail=false) {
  const c=server.getPgClient('carelink_c_test','127.0.0.1');await c.connect();clients.add(c);
  if(role)await c.query('SET ROLE '+role);
- await c.query("select set_config('c_test.actor',$1,false),set_config('c_test.fail_event',$2,false)",[JSON.stringify(actor??null),fail?'yes':'no']);
+ await c.query("select set_config('c_test.actor',$1,false),set_config('c_test.fail_event',$2,false)",[JSON.stringify(actor??null),fail==='booked'?'booked':fail?'yes':'no']);
  return c;
 }
 async function close(c){clients.delete(c);await c.end();}
@@ -49,7 +49,7 @@ try {
  const sql=async path=>owner.query(await readFile(new URL(path,import.meta.url),'utf8'));
  await check('booking migration fails closed without bridges',async()=>{await denies(()=>sql('../c_appointments.sql'),/approved identity/);await owner.query('rollback');});
  await sql('./fixture.sql');
- await check('all three real SQL migrations apply',async()=>{await sql('../c_appointments.sql');await sql('../../../doctor/backend/c_doctor_registration.sql');await sql('../../../doctor/backend/c_clinical.sql');});
+ await check('all five real SQL migrations apply',async()=>{await sql('../c_appointments.sql');await sql('../c_reschedule.sql');await sql('../../../doctor/backend/c_doctor_registration.sql');await sql('../../../doctor/backend/c_clinical.sql');await sql('../../../doctor/backend/c_demo_safety_p1.sql');});
  for(const p of [provider(doc,hospital,'hospital'),provider(doc,clinic,'clinic'),provider(otherDoc,otherHospital,'hospital',false)])await owner.query('insert into c_test.providers values($1)',[p]);
  await check('anon and authenticated cannot read/write tables or call helpers',async()=>{
   for(const role of ['anon','authenticated']){const c=await connect(role,patient(p1));try{
@@ -144,6 +144,47 @@ try {
   assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
   assert.equal(results.find(x=>x.status==='rejected').reason.message,'VALIDATION_FAILED');
  });
+ await check('rescheduling contention across separate connections preserves loser and releases winner old slot',async()=>{
+  const a=await add(91),b=await add(92),target=await add(93);
+  const x=await book(uid(21),a.id),y=await book(uid(22),b.id);
+  const results=await Promise.allSettled([rpc(patient(x.patientId),'reschedule_appointment',[x.id,target.id]),rpc(patient(y.patientId),'reschedule_appointment',[y.id,target.id])]);
+  const success=results.find(r=>r.status==='fulfilled').value;
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.message,'SLOT_TAKEN');
+  const winner=success.patientId===x.patientId?x:y,loser=winner.id===x.id?y:x;
+  assert.equal(await count("select count(*) from public.appointments where id=$1 and status='booked'",[loser.id]),1);
+  assert.equal(await count("select count(*) from public.appointments where id=$1 and status='cancelled' and cancellation_reason='Rescheduled'",[winner.id]),1);
+  assert.equal(await count("select count(*) from public.appointments where id=$1 and rescheduled_from_id=$2",[success.id,winner.id]),1);
+  assert((await rpc(patient(winner.patientId),'list_appointment_slots',[doc,hospital])).some(s=>s.id===winner.slotId));
+ });
+ await check('second event failure rolls back old cancellation, new booking, notification and session closure',async()=>{
+  const a=await add(94),b=await add(95),r=await book(uid(23),a.id);
+  await owner.query('insert into c_test.sessions values($1,true)',[r.id]);
+  await denies(()=>rpc(patient(r.patientId),'reschedule_appointment',[r.id,b.id],'authenticated','booked'),'TEST_EVENT_FAILURE');
+  assert.equal(await count("select count(*) from public.appointments where id=$1 and status='booked'",[r.id]),1);
+  assert.equal(await count("select count(*) from public.appointments where rescheduled_from_id=$1",[r.id]),0);
+  assert.equal(await count("select count(*) from c_test.sessions where appointment_id=$1 and active",[r.id]),1);
+  assert.equal(await count("select count(*) from c_test.notifications where appointment_id=$1",[r.id]),0);
+  const next=await rpc(doctor(),'reschedule_appointment',[r.id,b.id]);
+  assert.equal(next.status,'booked');assert.equal(next.slotId,b.id);
+  assert.equal(await count("select count(*) from c_test.sessions where appointment_id=$1 and active",[r.id]),0);
+  assert.equal(await count("select count(*) from c_test.notifications where appointment_id=$1 and patient_id=$2",[r.id,r.patientId]),1);
+ });
+ await check('reschedule guards identity, same location, removed slot, cutoff, history and admin mask',async()=>{
+  const a=await add(0.25),b=await add(96),removed=await add(97),r=await book(uid(24),a.id);
+  const clinicSlot=await rpc(doctor(clinic),'upsert_availability',[payload(98,clinic)]);
+  await rpc(admin(),'manage_hospital_slots',['delete',removed]);
+  await denies(()=>rpc(patient(uid(25)),'reschedule_appointment',[r.id,b.id]),'FORBIDDEN');
+  await denies(()=>rpc(patient(r.patientId),'reschedule_appointment',[r.id,b.id],'anon'),/permission denied/);
+  await denies(()=>rpc(doctor(clinic),'reschedule_appointment',[r.id,b.id]),'FORBIDDEN');
+  await denies(()=>rpc(admin(otherHospital),'reschedule_appointment',[r.id,b.id]),'FORBIDDEN');
+  await denies(()=>rpc(patient(r.patientId),'reschedule_appointment',[r.id,b.id]),'VALIDATION_FAILED');
+  await denies(()=>rpc(admin(),'reschedule_appointment',[r.id,removed.id]),'SLOT_TAKEN');
+  await denies(()=>rpc(admin(),'reschedule_appointment',[r.id,clinicSlot.id]),'VALIDATION_FAILED');
+  const next=await rpc(admin(),'reschedule_appointment',[r.id,b.id]);
+  assert.equal(next.patientId,'Masked');assert.equal(next.purpose,'');
+  await denies(()=>rpc(admin(),'reschedule_appointment',[r.id,a.id]),'INVALID_TRANSITION');
+ });
  await check('registration is server-only, private clinic not required, pending status',async()=>{
   const data={qualification:'Demo qualification',specialty:'General',yearsExperience:4,workplace:'independent',verificationConsent:true,testEnrollmentGrant:'fixture-only',testDoctorId:uid(10)};
   await denies(()=>rpc(null,'register_doctor',[data]),/permission denied/);
@@ -168,6 +209,24 @@ try {
   await denies(()=>rpc(doctor(hospital,otherDoc),'stop_prescription',[prescription.id,'Fictional stop']),'FORBIDDEN');
   assert.equal((await rpc(doctor(),'stop_prescription',[prescription.id,'Fictional stop'])).status,'stopped');
   assert.deepEqual(await rpc(patient(p1),'get_active_medications',[p1]),[]);
+ });
+ await check('sample interaction and duplicate therapy warnings are symmetric, private-safe and rechecked at save',async()=>{
+  const d={...rx,drug:'sample-a'},b={...rx,drug:'sample-b'};
+  const first=await rpc(doctor(),'create_prescription',[p1,d,null]);
+  const codes=async drug=>(await rpc(doctor(),'check_prescription_safety',[p1,drug,'fictional'])).map(w=>w.code);
+  assert.deepEqual(await codes('sample-a'),['DEMO_DUPLICATE_THERAPY']);
+  assert.deepEqual(await codes('sample-b'),['DEMO_DUPLICATE_THERAPY','DEMO_INTERACTION']);
+  await denies(()=>rpc(doctor(),'create_prescription',[p1,b,null]),'OVERRIDE_REQUIRED');
+  const record=(await owner.query('select record_id from public.prescriptions where id=$1',[first.id])).rows[0].record_id;
+  await owner.query('update c_test.records set shared=false where id=$1',[record]);
+  assert.deepEqual(await codes('sample-b'),[]);
+  await owner.query('update c_test.records set shared=true where id=$1',[record]);
+  await rpc(doctor(),'stop_prescription',[first.id,'Fictional test stop']);
+  assert.deepEqual(await codes('sample-b'),[]);
+  const results=await Promise.allSettled([rpc(doctor(),'create_prescription',[p1,b,null]),rpc(doctor(),'create_prescription',[p1,b,null])]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.message,'OVERRIDE_REQUIRED');
+  assert((await codes('sample-a')).includes('DEMO_INTERACTION'));
  });
  await check('report review creates separate record, blocks unshared source and duplicates',async()=>{
   const source=uid(12),privateSource=uid(13),body={fictional:'unchanged'};

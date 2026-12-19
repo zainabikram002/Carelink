@@ -27,7 +27,7 @@ begin
  if action='appointment.cancelled' then
    insert into c_test.notifications values((payload->>'appointmentId')::uuid,(payload->>'patientId')::uuid,action);
  end if;
- if current_setting('c_test.fail_event',true)='yes' then raise exception 'TEST_EVENT_FAILURE'; end if;
+ if (current_setting('c_test.fail_event',true)='yes' or (current_setting('c_test.fail_event',true)='booked' and action='appointment.booked')) then raise exception 'TEST_EVENT_FAILURE'; end if;
 end $$;
 create function public.c_clinical_context(p uuid, permission text) returns jsonb language sql stable as $$
  select a || jsonb_build_object('allowed',coalesce((a->>'active')::boolean,false) and a->>'patientId'=p::text

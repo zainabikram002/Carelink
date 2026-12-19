@@ -25,6 +25,7 @@ export type BookingPort = {
   searchProviders(actor: Actor, filters?: SearchFilters): Provider[];
   listSlots(actor: Actor, doctorId: Id, locationId: Id): Slot[];
   bookAppointment(actor: Actor, slotId: Id, patientId: Id, visitType: string, purpose: string): Appointment;
+  rescheduleAppointment(actor: Actor, id: Id, newSlotId: Id): Appointment;
   cancelAppointment(actor: Actor, id: Id, reason: string): Appointment;
   setAppointmentOutcome(actor: Actor, id: Id, outcome: "completed" | "no_show"): Appointment;
   listAppointments(actor: Actor): Appointment[];
@@ -35,6 +36,7 @@ export const bookingRpcNames = {
   searchProviders: "search_providers",
   bookAppointment: "book_appointment",
   cancelAppointment: "cancel_appointment",
+  rescheduleAppointment: "reschedule_appointment",
   setAppointmentOutcome: "set_appointment_outcome",
   upsertAvailability: "upsert_availability",
   manageHospitalSlots: "manage_hospital_slots",

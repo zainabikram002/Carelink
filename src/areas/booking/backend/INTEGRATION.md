@@ -88,3 +88,13 @@ can remove an unbooked time using the existing upsert_availability(payload)
 with op: "delete"; default payload shape/operation are unchanged. Removal is
 soft; booked/completed slots cannot be removed. Confirm the additive payload
 field with the team before integration.
+
+### Optional P1 rescheduling
+Apply `c_reschedule.sql` after `c_appointments.sql`. The agreed RPC is
+`reschedule_appointment(id uuid,new_slot_id uuid)` with no client actor.
+Replacement preserves provider/workplace, patient/visit/purpose and original
+history; returns the new appointment ID. A must close the old access route and
+establish the new timed route atomically through the existing cancelled/booked
+events. Optional event metadata rescheduledTo/rescheduledFrom identifies a move.
+Patient guard is 2h, staff guard is future-only. Never auto-retry a mutation.
+Keep deployment behind the P0 integration gate; D owns hospital UI.

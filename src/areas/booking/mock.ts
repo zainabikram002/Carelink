@@ -93,6 +93,27 @@ export function createBookingMock(seed: Seed, clock = () => new Date(), makeId: 
       const a: Appointment = { id: makeId(), slotId, patientId, doctorId: s.doctorId, locationId: s.locationId, visitType: visitType.trim(), purpose: purpose.trim(), status: "booked" };
       rows.set(a.id, a); record("appointment.booked", actor, a); return copy(a);
     },
+    rescheduleAppointment(actor, id, newSlotId) {
+      const old = getAppointment(id);
+      requireThat(canAccess(actor, old), "FORBIDDEN", "Appointment unavailable.");
+      requireThat(old.status === "booked", "INVALID_TRANSITION", "Appointment is not active.");
+      const from = slots.get(old.slotId), to = slots.get(newSlotId), now = clock().getTime();
+      requireThat(from && Date.parse(from.startsAt)>now, "VALIDATION_FAILED", "Only future appointments can be rescheduled.");
+      if (actor.role === "patient") requireThat(Date.parse(from.startsAt)-now>=7200000, "VALIDATION_FAILED", "Rescheduling closes two hours before the appointment.");
+      requireThat(newSlotId!==old.slotId, "VALIDATION_FAILED", "Choose a different time.");
+      requireThat(to && !occupied(newSlotId), "SLOT_TAKEN", "That time was just booked. Pick another.");
+      requireThat(to.doctorId===old.doctorId && to.locationId===old.locationId && Date.parse(to.startsAt)>now, "VALIDATION_FAILED", "Choose a future time with the same provider and workplace.");
+      requireThat(visibleProvider(old.doctorId,old.locationId), "NOT_VERIFIED", "Provider is not approved and active.");
+      // Generate the replacement before mutating the original; preserve its history.
+      const replacement: Appointment = {...old,id:makeId(),slotId:newSlotId,status:"booked"};
+      requireThat(!rows.has(replacement.id), "INVALID_TRANSITION", "Appointment ID already exists.");
+      delete replacement.cancellationReason;
+      old.status="cancelled"; old.cancellationReason="Rescheduled";
+      rows.set(replacement.id,replacement);
+      record("appointment.cancelled",actor,old);
+      record("appointment.booked",actor,replacement);
+      return project(actor,replacement);
+    },
     cancelAppointment(actor, id, reason) {
       const a = getAppointment(id);
       requireThat(canAccess(actor, a), "FORBIDDEN", "Appointment unavailable.");
