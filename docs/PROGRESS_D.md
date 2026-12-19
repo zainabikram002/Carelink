@@ -1,7 +1,31 @@
 # Ayesha · Module D · integration review
 
-Local branch `feature/admin-portals` starts at the proposed core/security commit `1e1314d`.
-The team still needs to approve the shared foundation. No publication, remote push or hosted migration.
+## Phase 2 first pass
+
+The approved integration/team baseline `1e1314d0d537f126305fc4802bdd247843ae03fb` was already in
+`feature/admin-portals`. No merge needed. Phase 2 changes are local only. Mock mode remains enabled.
+No shared database changes, auth edits, frozen contract edits, or B/C component imports.
+
+- `d14c51b` moves the D migration to 20261219120500 and adds the private pending
+  affiliation helper for review. The helper is not wired to registration. A must validate
+  the trusted caller, doctor record ID and execution order before integration.
+- `bbd3e53` isolates dashboard query state by session context, checks admin scope, removes
+  emergency reasons and clinical categories from mock data, gates demo actions and connects
+  all eight affiliation and clinic methods to session-aware mock workflows.
+- [Route and component handoff](ROUTES_D.md) covers A, B and C. The existing role route
+  slots stay reserved until those components reach integration/team. C booking and A's
+  trusted registration call remain outstanding. Clinic info resubmission needs agreement.
+- Strict TypeScript, ESLint, 90 Vitest tests (including 46 D tests), both production builds
+  and two asset/header checks passed. Disposable PGlite with pgcrypto ran the bootstrap,
+  the migrations available on this branch and d_admin.sql successfully. This includes
+  helper privileges, pending status, duplicate handling, validation, auditing and recipients.
+  No combined team database or hosted Supabase validation was performed here.
+- All 18 mock browser tests passed, including /signin navigation, both admin route denials
+  and masked emergency details. One rerun stopped before tests due to a stale Vite process
+  lock. After confirming the old process had exited, both servers were restarted for the
+  successful full run. Four offline release guard checks passed.
+- Next step is team review of the helper and mock composer. Wait for authorization before
+  publishing, applying migrations or starting Phase 3.
 
 ## Run the fictional demonstration
 
@@ -30,7 +54,7 @@ The separate Administration site starts at staff sign-in. Use demo details only.
   The live audit page subscribes to refresh signals and polls every five seconds. Only the authenticated
   metadata API returns masked emergency rows. Demo integrity controls stay out of production.
 
-## Checks on this branch
+## Previous checks before Phase 2
 
 - Original standalone harness after npm install, 38 tests passed.
 - npm run check passed, including strict TypeScript, ESLint, 84 Vitest tests and both
