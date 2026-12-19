@@ -82,6 +82,14 @@ export function getModuleBMock(): ModuleBMock | undefined {
   return currentModuleBMock
 }
 
+// The session-bound shared adapter uses this approved ModuleB surface. B-only
+// preview operations remain available only through the private helper below.
+export function createBMockAdapter(): ModuleB {
+  mockB()
+  if (!currentModuleBMock) throw new Error('B mock adapter was not initialized')
+  return currentModuleBMock
+}
+
 function now() {
   return new Date().toISOString()
 }

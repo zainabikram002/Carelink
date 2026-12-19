@@ -3,7 +3,6 @@ import { createMockApi } from '../../src/data/mock'
 import { createSupabaseApi } from '../../src/data/supabase'
 import { mockB, getModuleBMock, type ModuleBMock } from '../../src/data/mock/b'
 import { createFixtures } from '../../src/data/mock/fixtures'
-import { AdapterPendingError } from '../../src/data/pending'
 import { patientNotificationTarget } from '../../src/areas/patient/service'
 
 function mockBForTests(): ModuleBMock {
@@ -20,9 +19,9 @@ describe('Module B patient mock', () => {
     expect(createMockApi()).not.toHaveProperty('inbox')
   })
 
-  it('keeps the shared mock contract pending while its B adapter remains functional', async () => {
+  it('denies unauthenticated shared access while keeping the B preview adapter functional', async () => {
     const shared = createMockApi()
-    await expect(shared.patient.getProfile()).rejects.toThrow(AdapterPendingError)
+    await expect(shared.patient.getProfile()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
 
     const bMock = mockBForTests()
     await expect(bMock.patient.getProfile()).resolves.toMatchObject({ carelinkId: 'CL-DEMO-0042' })

@@ -1,51 +1,49 @@
-# Module B — Progress
+# Module B - Progress
 
 **Owner:** Zainab
 **Branch:** `feature/patient-lab`
-**Baseline:** `dd064b5da404df12b3679bb0f39db83a527f7d21`
-**Updated:** 2026-12-19
+**Integration baseline:** `1e1314d0d537f126305fc4802bdd247843ae03fb` (merged locally)
+**Updated:** 2026-12-20
 
-This file distinguishes B-owned source implementation and local tests from shared dependencies and runtime verification. PRD v6 is authoritative.
+PRD v6 governs behavior, ownership and security. The supplied HTML v6 was reviewed before Phase 2 work; its patient registration, overview/timeline/records/privacy/health card/activity/inbox/account screens and laboratory sign-in/overview/submission/history/profile flow remain the visual and interaction reference.
 
-## Completed B-owned source work
+## Completed B-owned implementation
 
-- Patient registration screen and validation; patient workspace, profile, health profile, records timeline/detail, privacy/quarantine and correction request UI and adapters.
-- Patient record JSON/PDF/CSV export and account JSON/PDF export for available B data, including SHA-256 PDF footers.
-- Laboratory portal lookup, duplicate-confirmed submission, organization-scoped history/cancellation, patient decision inbox, acceptance/decline and notifications integration through the existing notification API.
-- B-owned migrations, submission/upload/decision/download/purge Edge Function source, attachment authorization and storage lifecycle orchestration. Acceptance copies from private `quarantine` into private `medical-files`, verifies SHA-256, finalizes metadata, then attempts source cleanup. Purge dispatch selects the candidate bucket/path and matching marker RPC for `purge`, `rollback_move`, and `cleanup_source`; failures are returned for retry.
-- File extension/MIME/signature and size validation for allowed uploads. PRD §3.1 (p.17) specifies magic-byte validation, 10 MB cap, private storage, random paths, and five-minute signed downloads; it does not specify a malware-scanning service.
-- Tests for patient/lab mock flows, validation, exports, adapter calls, lookup throttling, acceptance orchestration and purge dispatch/failure paths.
+- Patient registration, patient workspace and laboratory portal components are exported from `src/areas/patient/PatientRegistration.tsx`, `src/areas/patient/PatientWorkspace.tsx` and `src/areas/lab/LaboratoryPortal.tsx`. They have no required props and use B services backed by the shared typed `api` contract. Current app-shell routing is coordinated by Module D; B preview routes remain in `src/areas/patient/__preview/PreviewApp.tsx`.
+- Patient profile, health profile, records/timeline, privacy, correction requests, exports, report inbox and report decisions are implemented through B services and APIs. New records from external uploads and accepted lab reports start private. Patient-owned downloads are issued through the existing authorized `getSignedFileUrl(attachmentId)` API. Laboratory access does not include patient timeline or decision methods.
+- Live B adapters in `src/data/supabase/b.ts` call existing B RPCs and Edge Functions. They remain subject to SQL deployment, Auth/session setup and private Storage runtime verification.
+- Added `createBMockAdapter()` in `src/data/mock/b.ts` and wired `createMockWorkspace()` through A's `sessionBoundB` guard. This makes the implemented typed B mock methods usable after sign-in. B-only preview helpers remain outside the shared `Api`. Unauthenticated protected requests return `UNAUTHENTICATED`; a different patient, wrong role or wrong lab context is denied.
+- The existing storage lifecycle source covers acceptance movement from quarantine to private medical files, expiry, rejection/cancellation, purge candidates, rollback and source cleanup. Added the optional B-owned scheduler installer `supabase/jobs/b_report_purge.sql`; it calls the deployed `b-report-purge` Edge Function every five minutes using Vault-held configuration. It is prepared only; it has not been installed or run against a database.
+- Migration and Edge Function tests cover decision idempotency, storage movement/purge dispatch, retry failures, rejection, expiry and authorization. Migration files were not edited in this phase.
 
-## Incomplete B-owned functionality
+## Remaining B-owned work and release conditions
 
-- **F2 live patient onboarding:** UI and approved `register_patient(payload)` / `transition_minor_to_adult(patient_id)` adapter calls exist. Live signup, consent version persistence and sensitive-field re-verification cannot be completed until the shared authenticated registration and identity-hashing interface is available. Minor registration fails closed without approved guardian verification/linking.
-- **F3 patient access activity and account settings:** mock/activity and inbox behaviors exist, but live access history, consent history, active-session management, password/phone recovery and deactivation need shared APIs described below. `ModuleB.patient.getAccessActivity()` is in the approved API contract and mock, but no `v_patient_access_log` view definition exists in the available repository; B must not guess its schema or replace its patient-level authorization. Changing email remains fail-closed pending auth support.
-- **F3 health card:** UI/mock opaque token exists; live token issue/revoke/resolve is not implemented in B because the approved token API is A-owned.
-- **F3 sharing/security enforcement:** B self-scoped RPC source exists, but end-to-end provider access enforcement is not verified until shared active-session/security functions are present and the migrations run.
-- **F4 last-four identity confirmation:** mock supports the fictional alternate; live path supports DOB only. B must not store or compare raw identity digits. Live last-four remains unavailable until an approved trusted verifier is supplied.
-- **F4 lifecycle runtime:** source and unit coverage exist, but database migration execution, Edge runtime, actual private Storage operations, expiry/purge schedule execution and signed URL expiry have not been verified against Supabase.
-- **F3 P2 data export:** patient record export includes the patient's shared and private timeline records in JSON/PDF, with a SHA-256 footer; account export also includes available B-owned profile, health profile, pending report metadata, active records and attachment metadata. PRD §3.3 and F3 specify records in JSON plus PDF, not attachment bytes, so attachment-byte export is not treated as a missing requirement. Shared access/consent/session data are not available through current approved APIs.
+- Live identity confirmation supports the approved DOB path; last-four verification remains mock-only until an approved trusted identity verifier exists. B does not store or compare raw identity digits as a fallback.
+- Live patient access activity, consent-history view, multi-session account controls and identity-sensitive account changes require the approved A-owned session, audit, consent and account APIs. Existing UI/mock paths do not count as live implementation.
+- The current B attachment-location RPC authorizes the patient's active record or pending submission. It does not authorize a C doctor care-session/workplace scope. C's `REPORT_FILE_INTEGRATION.md` describes a proposed attachment-list transport but explicitly says it is not an existing RPC. B will not invent this cross-module authorization interface; A/B/C must approve the server-derived scope and interface before clinician file reads can be enabled.
+- The first B migration is still named `20261219090000_b_patient_lab.sql`, which collides with the integration baseline's `20261219090000_a_clinical_access.sql`. The A1 note proposes `20261219090500` only if the migration is unapplied. No project migration history or local database is available to verify that condition, so it was not renamed. Do not apply this migration until the owner confirms history and ordering.
+- Runtime checks remain pending for Supabase Auth/RLS/RPC, private bucket configuration, actual Storage moves/download URLs, Edge Function deployment/secrets, expiry/purge invocation and the optional scheduler. `VITE_DATA_MODE=mock` is confirmed in the local environment; no environment secrets were read or changed.
 
-## External dependencies
+## Dependencies and handoffs
 
-- **Module A (Zayan):** authenticated patient signup boundary; trusted identity hashing and last-four verification; guardian verification/linking and adult transition; active-role/session/security helpers; audit and notification services; health-card token issue/revoke/resolve; patient access-log view; consent history; password/phone recovery, active-session and deactivation APIs. B implementations must fail closed when required checks are absent.
-- **Module C (Fatima):** doctor-authored clinical records, active medications, appointment data/booking route, episodes and clinical filter values. B owns patient shell/link integration only; booking and doctor workflows are not B responsibilities.
-- **Module D (Ayesha):** shared design-system/shell integration and display of B lookup security events in admin monitoring. B owns patient/lab screens and B lookup event generation.
-- **Shared runtime/operations:** disposable Supabase/Postgres, migration runner, Deno/Supabase Edge deployment and secrets, private Storage, and configured scheduler invocation. No production database was accessed.
+- **Module A (Zayan):** approved patient registration/Auth and identity verification boundary; patient-scoped access/consent history and account/session controls; active clinical-session authorization for C file access; migration history and ordering confirmation; Supabase project, deployed Edge Functions and scheduler secrets/runtime.
+- **Module C (Fatima):** patient booking route and authorized doctor attachment-read contract. The existing C `PatientAppointments` named export is in `src/areas/booking/pages/PatientBooking.tsx`; required props are `api: BookingBackend`, `patientId`, `contextKey`, `mode: 'mock' | 'supabase'`, and optional `initialView: 'appointments' | 'book'`. B links to `/app/book`; the D-owned shell must route that path to C's component and provide authenticated props. B components are named exports `PatientRegistration`, `PatientWorkspace` and `LaboratoryPortal` with no required props from their paths above.
+- **Module D (Ayesha):** compose B exports into the final portal shell, route patient signup/workspace and laboratory workspace, and route `/app/book` to Fatima's `PatientAppointments`. B keeps its preview-only router separate.
+- **Shared test harness (Zayan/C owners):** `scripts/check-team.mjs` still archives B snapshot `4162f22` and C snapshot `2d27272`. The old B snapshot lacks `PatientRecordAttachment` and `TimelineFilterOptions` exports required by newer B consumers; the older preview test also expects removed lab routes, and the C snapshot has independent strict TypeScript failures. Update snapshot refs after owner review; do not edit other owners' files from this branch.
 
-## Verification
+## Verification - 2026-12-20
 
-Latest local full check (Module B worktree; run 2026-12-19):
+- `npm.cmd test`: **142 passed, 21 files**.
+- Focused patient/lab tests: **39 passed, 3 files**.
+- `integration/patient-flow.ts`, run directly through Vitest with an explicit include: **1 passed**. This exercises authenticated lab lookup/submission, lab rejection of patient decisions, pending exclusion from timeline, double acceptance producing one private record and logout denial.
+- `npm.cmd run typecheck`: **passed**; includes TSX.
+- `npm.cmd run lint`: **passed**.
+- `npm.cmd run build`: **passed** for Portal and Administration; build-isolation tests **2 passed**.
+- Playwright (`PLAYWRIGHT_CHANNEL=chrome`, `CARELINK_SETUP_TEST=1`): **13 passed**. These are current shared shell/auth tests; they do not exercise a deployed B backend.
+- `git diff --check`: passed before the documentation update; rerun after final edits.
+- `npm.cmd run test:team`: **failed** before the A+B Vitest stage because of the stale pinned B snapshot's missing exports; its subsequent snapshots also reported stale preview-route expectations and C-owned strict TypeScript failures. The direct current-branch patient-flow test passed as noted above.
+- SQL/pgTAP was not run: Supabase CLI, Docker and `psql` are unavailable, and no disposable local database was configured. No shared database was contacted and no migration was applied.
 
-- `npm.cmd test`: **114 passed across 15 files**.
-- `npm.cmd run typecheck`: **passed**.
-- `npm.cmd run lint`: **passed** after removal of an unused import in the purge function.
-- `npm.cmd run build`: **passed** for portal and admin; build-isolation tests **2 passed**.
-- `git diff --check`: **passed**.
-- Focused storage tests: **9 passed across 2 files** (acceptance orchestration and purge dispatch).
+## Git and integration state
 
-These results verify local tests/builds only. Supabase SQL/pgTAP, deployed Edge Function execution, actual Storage lifecycle, scheduled expiry/purge, Playwright browser flows and production behavior remain **unverified**.
-
-## Git snapshot
-
-At the documentation reconciliation, branch `feature/patient-lab` tracked `origin/feature/patient-lab` with zero commits ahead and zero behind. The working tree contained uncommitted B-owned changes; see the session report for the complete status list. No commit or push was made.
+The clean feature branch lacked the agreed baseline; `origin/integration/team` at the SHA above was merged into `feature/patient-lab` with a normal merge and no conflicts. No push or migration application was performed. The local `.env.local` mode remains `mock`.
