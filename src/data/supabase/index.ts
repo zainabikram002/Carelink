@@ -10,7 +10,7 @@ export function createSupabaseWorkspace(site: Site, url?: string, anonKey?: stri
   const client = clientFor(site, url, anonKey)
   const core = supabaseA(client, site)
   const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
-  return { api, emergency: core.emergency, refreshLogin: core.refreshLogin, confirmSuspension: core.confirmSuspension }
+  return { ...core, api }
 }
 
 export function createSupabaseApi(site: Site, url?: string, anonKey?: string): Api {

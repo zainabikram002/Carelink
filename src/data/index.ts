@@ -1,5 +1,6 @@
 import type { Api } from '../contract/api'
 import type { Site } from '../contract/enums'
+import type { OrgType } from '../contract/types'
 import { ApiError } from '../contract/errors'
 import { dataConfig } from './config'
 
@@ -19,6 +20,12 @@ const workspace = import.meta.env.DEV && data.mode === 'mock'
 
 const live = workspace ? null : (await import('./supabase')).createSupabaseWorkspace(site, url, anonKey)
 export const demo = workspace?.demo
+export const localSetup = !!(import.meta.env.DEV && import.meta.env.VITE_LOCAL_MAILPIT === 'true' &&
+  live && data.configured && url && ['localhost', '127.0.0.1'].includes(new URL(url).hostname))
+export async function inviteStaff(orgType: OrgType, orgId: string, email: string) {
+  if (!localSetup || !live || site !== 'admin') throw new ApiError('FORBIDDEN')
+  await live.inviteStaff(orgType, orgId, email)
+}
 export const api: Api = workspace?.api ?? live!.api
 // Login activity never renews a doctor's separate patient-access session.
 export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()

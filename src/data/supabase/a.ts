@@ -2,7 +2,7 @@ import type { ModuleA } from '../../contract/api'
 import { siteRoles, type Site } from '../../contract/enums'
 import { ApiError, errorMessages, type ErrorCode } from '../../contract/errors'
 import { emergencyDeclaration } from '../../contract/schemas'
-import type { Notification, RecordType, RoleContext, Session } from '../../contract/types'
+import type { Notification, OrgType, RecordType, RoleContext, Session } from '../../contract/types'
 import type { GetClient } from './client'
 import { pendingA } from '../pending'
 
@@ -48,8 +48,15 @@ export function supabaseA(client: GetClient, site: Site) {
     return null
   }
 
+  async function setup(action: string, input: Record<string, string>) {
+    const { data, error } = await client().functions.invoke('a-account-setup', { body: { action, site, ...input } })
+    if (error || data?.ok !== true) throw failure(data?.code)
+  }
+
   const auth: ModuleA['auth'] = {
     ...pendingA.auth,
+    requestPasswordReset: email => setup('recover', { email }),
+    resetPassword: (code, password) => setup('complete', { code: code.trim(), password }),
     async signIn(email, password, role) {
       if (!siteRoles[site].some(r => r === role)) throw new ApiError('UNAUTHENTICATED')
       const db = client()
@@ -150,6 +157,7 @@ export function supabaseA(client: GetClient, site: Site) {
   }
   return {
     api, emergency, refreshLogin: () => session(true),
+    inviteStaff: (org_type: OrgType, org_id: string, email: string) => setup('invite', { org_type, org_id, email }),
     confirmSuspension: (target: string, password: string) => confirmPassword(password, { confirmSuspension: target }),
   }
 }

@@ -18,6 +18,7 @@
     "test": "vitest run",
     "seed:preview": "node --experimental-strip-types supabase/seed/prepare-a.mts",
     "test:e2e": "playwright test",
+    "test:setup": "playwright test --config playwright.setup.config.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {

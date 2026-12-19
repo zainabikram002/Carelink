@@ -9,6 +9,8 @@ export default defineConfig(({ command, mode }) => {
   const origin = env.VITE_SUPABASE_URL && new URL(env.VITE_SUPABASE_URL).origin
   const connections = origin ? ` ${origin} ${origin.replace(/^http/, 'ws')}` : ''
   return {
+    cacheDir: process.env.CARELINK_SETUP_TEST === '1'
+      ? resolve(import.meta.dirname, 'node_modules/.vite-setup', mode) : undefined,
     define: { 'import.meta.env.VITE_DATA_MODE': JSON.stringify(data.mode) },
     envDir: import.meta.dirname,
     plugins: [react(), {
