@@ -36,8 +36,8 @@ export function createPatientReadPort(rpc:RpcTransport,expected:CareRoute,clock=
   function record(x:unknown):SharedRecord{
     const r=obj(x);
     if(r.patientId!==expected.patientId||r.sessionId!==expected.id||r.visibility!=="shared"||r.status!=="active"||
-      !["consultation","diagnosis","prescription","lab","upload"].includes(String(r.kind))||typeof r.source!=="string"||!Object.hasOwn(sourceLabels,r.source))return invalid();
-    return {id:str(r.id),patientId:expected.patientId,sessionId:expected.id,title:str(r.title),date:date(r.date),kind:r.kind as SharedRecord["kind"],source:r.source as SharedRecord["source"],visibility:"shared",status:"active",reviewed:r.reviewed===true};
+      !["consultation","diagnosis","prescription","lab","upload"].includes(String(r.kind))||typeof r.source!=="string"||!Object.hasOwn(sourceLabels,r.source)||(r.bodyRegion!==undefined&&r.bodyRegion!==null&&(typeof r.bodyRegion!=="string"||r.bodyRegion.length>100)))return invalid();
+    return {id:str(r.id),patientId:expected.patientId,sessionId:expected.id,title:str(r.title),date:date(r.date),kind:r.kind as SharedRecord["kind"],source:r.source as SharedRecord["source"],visibility:"shared",status:"active",reviewed:r.reviewed===true,bodyRegion:typeof r.bodyRegion==="string"?r.bodyRegion:null};
   }
   function preview(x:unknown):SummaryPreview{
     const p=obj(x),r=route(p.route),s=obj(p.summary),expiry=date(p.expiresAt),generation=date(s.generatedAt);

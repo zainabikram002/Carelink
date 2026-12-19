@@ -297,3 +297,18 @@ clearly labeled simulated notification.
 - Do not add unsupported sidebar screens; prioritize A lookup and B/D
   correction/versioning only when those contracts are ready. Body map and
   handover are P2 stretch goals. No assistant access.
+
+## Step 23 — patient body map
+- Original anatomy illustrations, front/back clickable regions and a
+  patient-specific map of already-authorized records. Unclassified means
+  missing/unrecognized region, not a diagnosis or general/systemic disease.
+- Reuses the normal care session and existing scoped chart/detail RPC,
+  adds optional explicit region metadata; no additional patient store.
+  Explicit body region selector on diagnosis entry. Rehearsal only until
+  A/B production bridge and B's canonical metadata mapping are reviewed.
+- Sidebar map and chart action wired in the integration copy, with expiry,
+  focus/refresh revalidation, scoped record preview and responsive layout.
+- 95 standalone Node, 115 combined C tests, 29 standalone PostgreSQL
+  groups and 31 with core/test bridges; typecheck/build and browser passed.
+- Hospital cancellation alert delivery for the authorized hospital admin(s)
+  is documented for A/D; no claim of live cross-role delivery yet.

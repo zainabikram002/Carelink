@@ -1,25 +1,26 @@
 import * as React from "react";
-import { CalendarDays, ClipboardList, House, LayoutDashboard, Settings, ShieldAlert, UsersRound, Clock3 } from "lucide-react";
+import { CalendarDays, ClipboardList, House, LayoutDashboard, Settings, ShieldAlert, UsersRound, Clock3, ScanLine } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 // C-owned navigation content only. The shared portal shell and router remain D-owned.
-export type DoctorNavKey="overview"|"schedule"|"patients"|"clinical"|"availability"|"clinic"|"emergency"|"profile"|"lookup"|"notifications";
+export type DoctorNavKey="overview"|"schedule"|"patients"|"clinical"|"availability"|"clinic"|"emergency"|"profile"|"lookup"|"notifications"|"body-map";
 const doctorItems:ReadonlyArray<{key:DoctorNavKey;label:string;icon:LucideIcon}>=[
   {key:"overview",label:"Overview",icon:LayoutDashboard},
   {key:"schedule",label:"Today's schedule",icon:CalendarDays},
   {key:"patients",label:"My patients",icon:UsersRound},
   {key:"clinical",label:"Clinical records",icon:ClipboardList},
+  {key:"body-map",label:"Patient body map",icon:ScanLine},
   {key:"lookup",label:"Lookup requests",icon:Clock3},
   {key:"clinic",label:"Private clinic",icon:House},
   {key:"emergency",label:"Emergency access",icon:ShieldAlert},
   {key:"profile",label:"Professional profile",icon:Settings}
 ];
-export function DoctorWorkspaceNav({active,onNavigate,lookupEnabled=false,clinicRegistered=false}:{
-  active:DoctorNavKey;onNavigate:(key:DoctorNavKey)=>void;lookupEnabled?:boolean;
+export function DoctorWorkspaceNav({active,onNavigate,lookupEnabled=false,clinicRegistered=false,bodyMapEnabled=false}:{
+  active:DoctorNavKey;onNavigate:(key:DoctorNavKey)=>void;lookupEnabled?:boolean;bodyMapEnabled?:boolean;
   // Must come from the current doctor's server-authorized profile, not another doctor or location type.
   clinicRegistered?:boolean;
 }){
-  const items=doctorItems.filter(item=>(item.key!=="lookup"||lookupEnabled)&&(item.key!=="clinic"||clinicRegistered));
+  const items=doctorItems.filter(item=>(item.key!=="lookup"||lookupEnabled)&&(item.key!=="clinic"||clinicRegistered)&&(item.key!=="body-map"||bodyMapEnabled));
   function item({key,label,icon:Icon}:{key:DoctorNavKey;label:string;icon:LucideIcon}){
     return <button type="button" key={key} aria-current={(active==="availability"?"clinic":active)===key?"page":undefined}
       className={"group flex w-full items-center gap-3 rounded-[7px] px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-[#719AC3] "+((active==="availability"?"clinic":active)===key?"bg-[#E5EFFB] font-bold text-[#0F2744]":"font-medium text-[#344B60] hover:bg-[#F1F5F9]")}

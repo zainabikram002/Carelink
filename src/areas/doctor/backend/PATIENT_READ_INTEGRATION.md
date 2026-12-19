@@ -38,7 +38,8 @@ in Supabase mode. Only enable after shared integration tests pass.
    through that same canonical doctor view; return one complete, filtered
    snapshot (not a capped page). Return array of {record:{id, patientId,
    sessionId, title, date, kind, source, visibility:'shared', status:'active',
-   reviewed},facts:[{section,text}]}. Map source and record kinds to C clinical.ts.
+   reviewed,bodyRegion?:string|null},facts:[{section,text}]}. Map source and record kinds to C clinical.ts.
+   Body region is optional explicit metadata from the canonical record, never inferred; see BODY_MAP_INTEGRATION.md.
    Facts must be explicitly recorded in authorized documents; use [] if truly
    missing, never infer medication status or allergy from a title. For known lab
    results include recorded units, values and source exactly where available.

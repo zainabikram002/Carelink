@@ -1,4 +1,5 @@
 import * as React from "react";
+import { bodyRegionOptions } from "../body-map";
 import type { CareRoute, SharedRecord } from "../clinical";
 import { remainingSeconds } from "../clinical";
 import type { ConsultationDraft, DiagnosisDraft, PrescriptionDraft, DemoDrug, SafetyWarning, Medication } from "../clinical-actions";
@@ -65,7 +66,8 @@ function Workspace({api,route,workplaceId,records,formulary,icdCodes,fictionalDe
         <button className={primary} disabled={!validConsultation(consult)} onClick={()=>void saved(()=>api.consultation(route.patientId,consult,contextOf(route)))}>Save consultation</button>
       </>}
       {tab==="diagnosis"&&<>
-        <TextFields draft={diagnosis} fields={[["date","Date","date"],["name","Diagnosis name","text"],["description","Description","area"],["bodyRegion","Body region (optional)","text"],["remarks","Remarks (optional)","area"]]} change={(k,v)=>setDiagnosis(old=>({...old,[k]:v}))}/>
+        <TextFields draft={diagnosis} fields={[["date","Date","date"],["name","Diagnosis name","text"],["description","Description","area"],["remarks","Remarks (optional)","area"]]} change={(k,v)=>setDiagnosis(old=>({...old,[k]:v}))}/>
+        <label className="block text-sm font-semibold">Body region (optional)<select className={field} value={diagnosis.bodyRegion} onChange={e=>setDiagnosis(old=>({...old,bodyRegion:e.target.value}))}><option value="">Not specified</option>{bodyRegionOptions.map(g=><optgroup key={g.region} label={g.region}>{g.values.map(v=><option key={v} value={v}>{v}</option>)}</optgroup>)}</select></label>
         <label className="block text-sm font-semibold">ICD-10 (optional)<select className={field} value={diagnosis.icd10} onChange={e=>setDiagnosis(old=>({...old,icd10:e.target.value}))}><option value="">Not selected</option>{icdCodes.map(c=><option key={c}>{c}</option>)}</select></label>
         <label className="block text-sm font-semibold">Linked consultation (optional)<select className={field} value={diagnosis.consultationId} onChange={e=>setDiagnosis(old=>({...old,consultationId:e.target.value}))}><option value="">None</option>{records.filter(r=>r.kind==="consultation").map(r=><option value={r.id} key={r.id}>{r.title} · {r.date}</option>)}</select></label>
         <button className={primary} disabled={!validDiagnosis(diagnosis,consultationIds,icdCodes)} onClick={()=>void saved(()=>api.diagnosis(route.patientId,diagnosis,contextOf(route)))}>Save diagnosis</button>

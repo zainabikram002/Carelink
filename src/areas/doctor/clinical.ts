@@ -11,6 +11,7 @@ export type SharedRecord = {
   visibility: "shared" | "private" | "private_until_shared";
   status: "active" | "quarantined" | "pending";
   reviewed?: boolean;
+  bodyRegion?: string | null; // explicit authorized record metadata only
 };
 export function remainingSeconds(route: CareRoute, workplaceId: string, now: number) {
   const end = Date.parse(route.expiresAt);
@@ -49,5 +50,5 @@ export type SummarySnapshot = {route:CareRoute;records:readonly SharedRecord[];d
 export function authorizedDetail(detail:RecordDetail,record:SharedRecord,route:CareRoute,workplaceId:string,now:number){
   const r=detail.record;
   return visibleRecords([record,r],route,workplaceId,now).length===2 &&
-    r.id===record.id&&r.title===record.title&&r.date===record.date&&r.kind===record.kind&&r.source===record.source;
+    r.id===record.id&&r.title===record.title&&r.date===record.date&&r.kind===record.kind&&r.source===record.source&&(r.bodyRegion??null)===(record.bodyRegion??null);
 }

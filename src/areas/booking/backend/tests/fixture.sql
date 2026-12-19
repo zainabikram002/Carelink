@@ -80,7 +80,7 @@ revoke all on function public.c_booking_context(),public.c_bookable_providers(),
 
 -- TEST-ONLY shared-record read bridge. A and B own the production implementation.
 create table c_test.read_records(id uuid primary key, patient_id uuid, shared boolean, status text,
- kind text, source text, title text, record_date text, facts jsonb);
+ kind text, source text, title text, record_date text, facts jsonb, body_region text);
 create or replace function public.c_clinical_context(p uuid, permission text) returns jsonb language sql stable as $$
  select a || jsonb_build_object('allowed',coalesce((a->>'active')::boolean,false) and a->>'patientId'=p::text
  and (a->>'role'='patient' and permission='medications_read' or a->>'role'='doctor' and a->>'sessionId' is not null)
@@ -96,7 +96,7 @@ $$;
 create function public.c_doctor_shared_details(p uuid,s uuid,w uuid) returns jsonb language sql stable as $$
  select coalesce(jsonb_agg(jsonb_build_object('record',jsonb_build_object('id',r.id,'patientId',r.patient_id,
  'sessionId',s,'visibility',case when r.shared then 'shared' else 'private' end,'status',r.status,
- 'kind',r.kind,'source',r.source,'title',r.title,'date',r.record_date,'secret','MUST_NOT_RETURN'),'facts',r.facts)), '[]'::jsonb)
+ 'kind',r.kind,'source',r.source,'title',r.title,'date',r.record_date,'bodyRegion',r.body_region,'secret','MUST_NOT_RETURN'),'facts',r.facts)), '[]'::jsonb)
  from c_test.read_records r where r.patient_id=p and ((r.shared and r.status='active') or public.c_booking_context()->>'badProjection'='true')
 $$;
 revoke all on function public.c_doctor_shared_details(uuid,uuid,uuid) from public,anon,authenticated,service_role;

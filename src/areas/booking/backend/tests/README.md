@@ -19,11 +19,11 @@ The embedded PostgreSQL package may require its own platform postinstall script
 for native files. The runner can recreate its symlinks automatically. This suite
 was actually run on Linux with PostgreSQL 19.0 (embedded package beta tag);
 run the same suite on the team's target PostgreSQL version and Supabase before
-release. Windows execution has not been confirmed.
+release. Windows execution was confirmed by Fatima for Steps 21–22.
 
 ## Verified in isolated PostgreSQL
 * Booking migration aborts without required bridge functions.
-* All 5 SQL migrations execute with their declared prerequisites.
+* All 6 SQL migrations execute with their declared prerequisites.
 * Application roles cannot directly read or write sensitive tables or call internal helpers.
 * Provider eligibility, patient identity binding, workplace scope, admin masking.
 * Two real concurrent connections compete for one slot: only one succeeds.
@@ -56,3 +56,6 @@ and cutoff rules, and sample-only medication warning isolation/concurrency.
 Step 21 adds c_patient_read.sql to this disposable integration suite, with test-only A/B bridges for scoped reports, summary, revocation, audit rollback and concurrency. Never install fixture.sql on Supabase.
 
 Step 22 verifies doctor notification recipient/event metadata, reschedule deduplication and atomic rollback through TEST-ONLY bridges. Actual A delivery is not implemented by these fixtures.
+
+Step 23 verifies explicit bodyRegion projection for authorized records, no
+private region leakage, and malformed metadata rejection.

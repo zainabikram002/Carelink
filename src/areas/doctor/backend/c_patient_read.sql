@@ -59,13 +59,15 @@ begin
       or coalesce(r->>'kind','') not in ('consultation','diagnosis','prescription','lab','upload')
       or coalesce(r->>'source','') not in ('hospital_verified','clinic_verified','lab_submitted','patient_uploaded')
       or jsonb_typeof(r->'title') is distinct from 'string' or jsonb_typeof(r->'date') is distinct from 'string'
+      or (r ? 'bodyRegion' and jsonb_typeof(r->'bodyRegion') not in ('string','null'))
+      or length(coalesce(r->>'bodyRegion',''))>100
       or jsonb_typeof(d->'facts') is distinct from 'array' then raise exception 'RECORDS_UNAVAILABLE'; end if;
     rid := (r->>'id')::uuid;
     if rid is null or rid=any(seen) or not coalesce(public.c_clinical_visible_record(rid),false) then raise exception 'RECORDS_UNAVAILABLE'; end if;
     seen := array_append(seen,rid);
     -- Rebuild a strict allowlist: never forward extra fields or private file references.
     r := jsonb_build_object('id',rid,'patientId',p,'sessionId',s,'title',r->>'title','date',r->>'date',
-      'kind',r->>'kind','source',r->>'source','visibility','shared','status','active','reviewed',coalesce(r->'reviewed'='true'::jsonb,false));
+      'kind',r->>'kind','source',r->>'source','visibility','shared','status','active','reviewed',coalesce(r->'reviewed'='true'::jsonb,false),'bodyRegion',nullif(btrim(r->>'bodyRegion'),''));
     fact_list := '[]'::jsonb;
     for f in select x from jsonb_array_elements(d->'facts') x loop
       if coalesce(f->>'section','') not in ('history','conditions','currentMedications','previousMedications','allergies','consultations','laboratory','notes','uploads')

@@ -276,6 +276,18 @@ try {
   await denies(()=>download(actor,preview.previewId),'FORBIDDEN');
   assert.deepEqual((await owner.query('select * from c_test.read_records order by id')).rows,before);
  });
+ await check('body map metadata is explicit, scoped, read-only, and malformed metadata fails closed',async()=>{
+  await owner.query("update c_test.read_records set body_region='Chest' where id=$1",[lab]);
+  await owner.query("update c_test.read_records set body_region='PRIVATE_REGION_SENTINEL' where id=$1",[privateId]);
+  const actor=readDoctor(),c=await chart(actor);
+  assert.equal(c.records.find(r=>r.id===lab).bodyRegion,'Chest');
+  assert.equal(c.records.find(r=>r.id===consult).bodyRegion,null);
+  assert(!JSON.stringify(c).includes('PRIVATE_REGION_SENTINEL'));
+  assert.equal((await rpc(actor,'c_get_record_detail',[p1,uid(8),lab])).record.bodyRegion,'Chest');
+  await owner.query("update c_test.read_records set body_region=repeat('x',101) where id=$1",[lab]);
+  await denies(()=>chart(actor),'RECORDS_UNAVAILABLE');
+  await owner.query("update c_test.read_records set body_region='Chest' where id=$1",[lab]);
+ });
  await check('summary export rechecks role, actor, expiry, sharing and exact preview contents',async()=>{
   const actor=readDoctor(),preview=await prepare(actor);
   await denies(()=>download(readDoctor({userId:otherDoc,doctorId:otherDoc}),preview.previewId),'FORBIDDEN');

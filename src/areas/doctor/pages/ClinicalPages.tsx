@@ -3,6 +3,8 @@ import { authorizedDetail, findRoutes, recordGroups, remainingSeconds, visibleRe
 import type { CareRoute, SharedRecord, RecordDetail } from "../clinical";
 import { reportReviewDraft } from "../workflows";
 import type { SummaryReadPort } from "../backend/patient-read-port";
+import { PatientBodyMap } from "./PatientBodyMap";
+import type { BodyChart } from "../body-map";
 import { MedicalSummary } from "./MedicalSummary";
 import { ClinicalActions } from "./ClinicalActions";
 import type { ClinicalActionProps } from "./ClinicalActions";
@@ -30,7 +32,7 @@ function Feedback({kind,base}:{kind:string; base:Base}) {
     <button className={button} onClick={denied?base.switchAccess:base.retry}>{denied?"Switch access":"Retry"}</button>
   </section>;
 }
-export function MyPatients(props:Base & { routes:Load<readonly CareRoute[]>; open:(routeId:string)=>void; accessLabel?:string; heading?:string }) {
+export function MyPatients(props:Base & { routes:Load<readonly CareRoute[]>; open:(routeId:string)=>void; accessLabel?:string; heading?:string; actionLabel?:string }) {
   const [query,setQuery]=React.useState("");
   const now=useClock();
   if(props.routes.kind!=="ready") return <Feedback kind={props.routes.kind} base={props}/>;
@@ -46,7 +48,7 @@ export function MyPatients(props:Base & { routes:Load<readonly CareRoute[]>; ope
       {!rows.length && <p className="mt-4" role="status">{query?"No matching patients.":"No active patient access at this workplace. Select the appropriate workplace or check the appointment window."} <button className={button} onClick={query?()=>setQuery(""):props.retry}>{query?"Clear search":"Refresh"}</button></p>}
       {rows.map(row=><div key={row.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#D5E1EB] pt-3">
         <div><strong>{row.label}</strong><small className="block">{row.maskedRef} · {row.visit}</small></div>
-        <button className={button} onClick={()=>remainingSeconds(row,props.workplaceId,Date.now())?props.open(row.id):props.retry()}>View patient records</button>
+        <button className={button} onClick={()=>remainingSeconds(row,props.workplaceId,Date.now())?props.open(row.id):props.retry()}>{props.actionLabel??"View patient records"}</button>
       </div>)}
     </div>
   </section>;
@@ -57,6 +59,7 @@ type ChartProps = Base & {
   openRecord?:(id:string)=>void; loadRecordDetail?:(id:string)=>Promise<RecordDetail>; summaryPort?:SummaryReadPort; mode?:"mock"|"supabase"; endSession:(id:string)=>Promise<void>;
   review:(recordId:string,remarks:string)=>Promise<void>;
   prescribe?:()=>void; emergency?:()=>void; accessLabel?:string;
+  bodyMap?:{active:boolean;open:()=>void;back:()=>void;loadChart:()=>Promise<BodyChart>};
   clinicalActions?:Omit<ClinicalActionProps,"route"|"workplaceId"|"records"|"onRefresh">;
 };
 export function ClinicalRecords(props:ChartProps) {
@@ -86,15 +89,16 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
   if(ended || closing) return <p role="status">{ended?"Session ended.":"Ending access…"}</p>;
   if(error) return <Feedback kind="error" base={actions}/>;
   return <section className="space-y-4 text-[#0F2744]">
-    <h1 className="text-2xl font-bold">{route.label} · Clinical records</h1>
+    <h1 className="text-2xl font-bold">{actions.bodyMap?.active?"Patient body map":route.label+" · Clinical records"}</h1>
     {allergy && <p role="alert" className="rounded-xl bg-red-50 p-3 font-bold text-red-800">Severe allergy · {allergy}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#DBEAFE] p-4">
       <div>{route.label} · {route.maskedRef} · {actions.workplace}<br/>
         {actions.accessLabel??"Appointment access"} · <span role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</span></div>
       <button className={button} onClick={()=>void close()}>End access</button>
     </div>
+    {actions.bodyMap?.active?<PatientBodyMap route={route} workplaceId={actions.workplaceId} loadChart={actions.bodyMap.loadChart} loadRecordDetail={actions.loadRecordDetail} back={actions.bodyMap.back}/>:<>
     {actions.summaryPort&&<MedicalSummary key={JSON.stringify(records.map(r=>[r.id,r.title,r.date,r.source,r.reviewed]))} route={route} workplaceId={actions.workplaceId} port={actions.summaryPort} mode={actions.mode??"supabase"}/>}
-    <div className="flex flex-wrap gap-2"><button className={button+(tab==="records"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="records"} onClick={()=>setTab("records")}>Shared records and reports ({records.length})</button>{actions.clinicalActions&&<button className={button+(tab==="actions"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="actions"} onClick={()=>setTab("actions")}>Clinical actions</button>}</div>
+    <div className="flex flex-wrap gap-2">{actions.bodyMap&&<button className={button+" bg-white"} onClick={actions.bodyMap.open}>Patient body map</button>}<button className={button+(tab==="records"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="records"} onClick={()=>setTab("records")}>Shared records and reports ({records.length})</button>{actions.clinicalActions&&<button className={button+(tab==="actions"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="actions"} onClick={()=>setTab("actions")}>Clinical actions</button>}</div>
     {tab==="actions"&&actions.clinicalActions?<ClinicalActions {...actions.clinicalActions} route={route} workplaceId={actions.workplaceId} records={records} onRefresh={actions.retry}/>:!actions.clinicalActions&&actions.prescribe&&<button className={button} onClick={actions.prescribe}>Add prescription</button>}
     {tab==="records"&&[recordGroups[2],recordGroups[3],recordGroups[0],recordGroups[1]].map(([heading,kinds])=>{
       const items=records.filter(r=>kinds.some(k=>k===r.kind));
@@ -111,6 +115,7 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
       </details>;
     })}
     {actions.emergency && <button className={button} onClick={actions.emergency}>Emergency access</button>}
+    </>}
   </section>;
 }
 function RecordViewer({record,route,workplaceId,load}:{record:SharedRecord;route:CareRoute;workplaceId:string;load:(id:string)=>Promise<RecordDetail>}){

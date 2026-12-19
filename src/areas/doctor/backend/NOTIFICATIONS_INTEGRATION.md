@@ -18,6 +18,10 @@ record content or lab results in a notification.
 - appointment.booked with no rescheduledFrom: patient booking → doctor.
 - appointment.cancelled with no rescheduledTo: patient → doctor; doctor →
   patient; hospital admin → both. Do not notify the initiating doctor.
+- For cancellations initiated by a doctor or patient at a hospital, A/D should
+  also notify the authorized admin(s) for that hospital using the existing
+  locationId and event; never notify a hospital about a private-clinic visit.
+  Admin alerts contain appointment metadata only, no patient clinical content.
 - appointment.booked with rescheduledFrom: one reschedule notification to
   the other participant(s), linked to the replacement appointment. Suppress
   cancellation alert when rescheduledTo is present, but still close old
@@ -78,6 +82,6 @@ records, Emergency access, Professional profile, and conditional Private
 clinic. The bell matches the original HTML rather than adding a duplicate
 side-menu item. No Assistant access. Lookup (P1) requires A's authorized
 lookup engine; corrections/versioning (P1) require canonical B/D contracts;
-body map and continuity/handover (P2) are stretch goals. A body map must use
-authorized records with explicit body-region metadata, not infer disease
-from anatomy. Keep unavailable routes out of navigation until implemented.
+the body map (P2) is now implemented in the rehearsal (Step 23), with
+authorized explicit body-region metadata. Continuity/handover remains a
+stretch goal. Keep unavailable routes out of navigation until implemented.
