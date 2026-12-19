@@ -77,6 +77,7 @@ const baseline = {
     startsAt: `2026-12-${18 + i}T06:00:00Z`, endsAt: `2026-12-${18 + i}T06:30:00Z`,
   })),
   pendingClinicApplicationIds: ids(18, 3),
+  approvedClinicApplicationId: id(18, 4),
   pendingHospital: hospital(4, 'Harbour Hospital', 'pending'),
   pendingLabs: [lab(3, 'City Diagnostics', 'pending'), lab(4, 'West End Lab', 'pending')],
   auditIds: ids(19, 40),
