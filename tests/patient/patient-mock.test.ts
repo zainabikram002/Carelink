@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createMockApi } from '../../src/data/mock'
 import { createSupabaseApi } from '../../src/data/supabase'
-import { mockB, getModuleBMock, type ModuleBMock } from '../../src/data/mock/b'
+import { createModuleBMock, mockB, getModuleBMock, type ModuleBMock } from '../../src/data/mock/b'
 import { createFixtures } from '../../src/data/mock/fixtures'
 import { patientNotificationTarget } from '../../src/areas/patient/service'
 
@@ -17,6 +17,15 @@ describe('Module B patient mock', () => {
     expect(Object.keys(createMockApi())).toEqual(Object.keys(createSupabaseApi('portal')))
     expect(createMockApi().patient).not.toHaveProperty('listConsentHistory')
     expect(createMockApi()).not.toHaveProperty('inbox')
+  })
+
+  it('exports only the approved ModuleB methods from createModuleBMock', () => {
+    const api = createModuleBMock()
+    expect(Object.keys(api)).toEqual(['patient', 'records', 'lab'])
+    expect(api.patient).not.toHaveProperty('listConsentHistory')
+    expect(api.records).not.toHaveProperty('listAttachments')
+    expect(api.lab).not.toHaveProperty('listIncoming')
+    expect(api).not.toHaveProperty('inbox')
   })
 
   it('denies unauthenticated shared access while keeping the B preview adapter functional', async () => {

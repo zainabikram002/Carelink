@@ -84,11 +84,47 @@ export function getModuleBMock(): ModuleBMock | undefined {
 
 // The session-bound shared adapter uses this approved ModuleB surface. B-only
 // preview operations remain available only through the private helper below.
-export function createBMockAdapter(): ModuleB {
+export function createModuleBMock(): ModuleB {
   mockB()
   if (!currentModuleBMock) throw new Error('B mock adapter was not initialized')
-  return currentModuleBMock
+  const source = currentModuleBMock
+  return {
+    patient: {
+      registerPatient: source.patient.registerPatient,
+      transitionMinorToAdult: source.patient.transitionMinorToAdult,
+      getProfile: source.patient.getProfile,
+      updateProfile: source.patient.updateProfile,
+      getOverview: source.patient.getOverview,
+      getHealthProfile: source.patient.getHealthProfile,
+      upsertEmergencyProfile: source.patient.upsertEmergencyProfile,
+      getAccessActivity: source.patient.getAccessActivity,
+    },
+    records: {
+      createMedicalRecord: source.records.createMedicalRecord,
+      updateMedicalRecord: source.records.updateMedicalRecord,
+      addRecordAddendum: source.records.addRecordAddendum,
+      setRecordVisibility: source.records.setRecordVisibility,
+      quarantineRecord: source.records.quarantineRecord,
+      submitCorrectionRequest: source.records.submitCorrectionRequest,
+      listTimeline: source.records.listTimeline,
+      getRecord: source.records.getRecord,
+      getSignedFileUrl: source.records.getSignedFileUrl,
+      uploadExternal: source.records.uploadExternal,
+      listDoctorTimeline: source.records.listDoctorTimeline,
+      getEmergencySummary: source.records.getEmergencySummary,
+    },
+    lab: {
+      labVerifyPatient: source.lab.labVerifyPatient,
+      submit: source.lab.submit,
+      decideLabSubmission: source.lab.decideLabSubmission,
+      cancelLabSubmission: source.lab.cancelLabSubmission,
+    },
+  }
 }
+
+// Preserve the Phase 2 internal name for any local callers; the agreed shared
+// factory contract is createModuleBMock(): ModuleB.
+export const createBMockAdapter = createModuleBMock
 
 function now() {
   return new Date().toISOString()
