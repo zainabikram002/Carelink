@@ -4,6 +4,14 @@
 
 GitHub `feature/core-security` was verified at `876cf59` after pushing the ten Day 2 commits. Main remained at `3051ad1`. Appointment work (`cff38fc`, `3b63f4a`) and emergency follow-up remain local. No shared database changes or contract freeze.
 
+### Activity checks and demo preparation
+
+Local commits `45259af` and `0d3425e` add the remaining P0 activity checks and [repeatable seed preparation](../supabase/seed/SEED.md). Three working stages remain after local preparation. First complete live Auth, recovery, invitations and job configuration. Then integrate and test across modules. Finish with deployment checks, QA and rehearsal. See [results](SECURITY_TESTS.md).
+
+- Doctor activity flags ten distinct patients in one rolling hour. Lab activity flags five mismatches per staff member. Login monitoring flags four distinct source addresses for one account. These rules run on insertion and produce one open flag of each kind per user. Earlier emergency frequency and deadline checks remain in force. The optional §3.5 scheduled scanner remains behind the Day 3 gate.
+- B should call the owner-only `carelink_private.record_lab_mismatch()` on a failed staff match and return an error result without rolling back the transaction. B still owns lab lookup and rate limiting. D can consume the metadata kinds `patient_volume`, `lab_match_failures` and `login_ip_count` through its restricted admin views.
+- Login detection depends on the trusted Auth session IP. Missing addresses are skipped. Before sign-off verify that the password exchange preserves the true client IP through the Edge gateway. The test harness uses synthetic addresses.
+
 ### Emergency follow-up
 
 The new migration, login guard and data adapter implement [category-specific private access and outcome reporting](RPC_REFERENCE.md#emergency-follow-up). The original doctor must reauthenticate to expand a shared emergency. The grant ends with that session. The original doctor can submit a single outcome note through a current doctor login after closure. The reaper flags overdue notes and admin reviews. The hosted scheduler is still unconfigured.
@@ -22,7 +30,7 @@ Apply the migrations in filename order on a disposable Supabase instance. Keep t
 
 ### Remaining P0 dependencies and next work
 
-1. The account changes in `49048a4` and the login guard implement suspension, reactivation and staff assignment for confirmed Supabase identities. D should review the proposed [account integration](RPC_REFERENCE.md#account-integration) and wire its admin form. Live invitation and recovery for new identities, seed, remaining pattern flags and scheduled jobs are outstanding. OTP remains demo-only.
+1. The account changes in `49048a4` and the login guard implement suspension, reactivation and staff assignment for confirmed Supabase identities. D should review the proposed [account integration](RPC_REFERENCE.md#account-integration) and wire its admin form. Live invitations, recovery, hosted fictional users and scheduled jobs are outstanding. OTP remains demo-only.
 2. B supplies confirmed identity and emergency contact mapping. Current emergency entry accepts a resolved QR reference only. Notifications reach the patient and eligible main admins through the inbox. Contact delivery and hosted Realtime are unverified. B and C should call `has_active_access` inside checked server routines. No clinical tables are exposed here.
 3. C must confirm the appointment reference, supply a real provider directory, add the agreed foreign keys and promote the booking draft into the migration sequence. C and D should review the outcome note and overdue review workflow.
 4. B and C need to agree on the RecordType category mapping, integrate the read helper and doctor UI, and verify private record routing. The shared three-argument RPC still denies unconfirmed expansion. No clinical reads were added.

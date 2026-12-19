@@ -2,7 +2,11 @@
 
 ## Module A Day 2 · local
 
-The dependency tree resolved and npm audit reported zero vulnerabilities in the earlier Day 2 run. Deno checked all three function entry points. Strict TypeScript, ESLint, 31 Vitest tests, both production builds and both artifact checks passed after the emergency changes. The 13 Chrome tests passed against local mock servers with `CARELINK_REUSE_SERVERS=1` and `PLAYWRIGHT_CHANNEL=chrome`. Edge tests use simulated HTTP responses. No hosted Auth, gateway, scheduler, Realtime or end-to-end clinical data flow was exercised.
+The dependency tree resolved and npm audit reported zero vulnerabilities in the earlier Day 2 run. Deno checked all three function entry points. Strict TypeScript, ESLint, 32 Vitest tests, both production builds and both artifact checks passed after the activity and seed changes. The 13 Chrome tests passed against local mock servers with `CARELINK_REUSE_SERVERS=1` and `PLAYWRIGHT_CHANNEL=chrome`. Edge tests use simulated HTTP responses. No hosted Auth, gateway, scheduler, Realtime or end-to-end clinical data flow was exercised.
+
+Activity thresholds passed in the standalone and combined C draft runs. Tests cover distinct patients and addresses, repeated and stale samples, failed lab identity checks, unauthorized callers, duplicate flags and absence of raw IP addresses from audit metadata. Hosted address provenance and B’s real identity flow remain unverified.
+
+In both disposable clusters the [seed](../supabase/seed/SEED.md) was applied twice. The initial missing clinic application payload was corrected. Both passes produced 17 profiles, two closed sessions and six audit entries. The follow-up SQL verified all five roles, privilege checks, affiliations, emergency relationships and the audit chain.
 
 Emergency follow-up passed both standalone and with the C draft. SQL tests cover incorrect doctor and login, missing and expired proof, a single allowed category, rejection of generic private access, closure, one-time notes and repeated deadline scans. Guard tests verify the caller and temporary session IDs, category restrictions and cleanup of temporary tokens. Only synthetic identities and simulated Auth sessions were used.
 
@@ -11,7 +15,7 @@ PostgreSQL 15.20 passed the migration sequence below. The local bootstrap simula
 Use a **fresh disposable plain PostgreSQL cluster only** as its owner. Do not run the bootstrap against any Supabase project. The foundation assertions must run before the later migrations grant limited reads.
 
 ```sh
-psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/migrations/20261219060000_a_emergency_followup.sql -f supabase/tests/a_security.sql
+psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/migrations/20261219060000_a_emergency_followup.sql -f supabase/migrations/20261219070000_a_activity_flags.sql -f supabase/tests/a_security.sql
 ```
 
 Account checks passed on a fresh cluster after qualifying an ambiguous email column. Cases include cross-role denial, unconfirmed identity, suspended lab, duplicate assignment, hospital and lab scope, proof requirement, wrong target, replay denial and old session rejection after reactivation. Deno checked the updated login guard. Supabase Auth identity fields are simulated in this suite.
