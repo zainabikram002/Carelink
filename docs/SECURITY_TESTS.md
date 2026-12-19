@@ -2,15 +2,17 @@
 
 ## Module A Day 2 · local
 
-The dependency tree resolved and npm audit reported zero vulnerabilities. Deno checked all three function entry points. Strict TypeScript, ESLint, 27 Vitest tests, both production builds and both artifact checks passed during integration. The 13 Chrome tests passed against local mock servers with `CARELINK_REUSE_SERVERS=1` and `PLAYWRIGHT_CHANNEL=chrome`. Edge tests use simulated HTTP responses. No hosted Auth, gateway, scheduler, Realtime or end-to-end clinical data flow was exercised.
+The dependency tree resolved and npm audit reported zero vulnerabilities in the earlier Day 2 run. Deno checked all three function entry points. Strict TypeScript, ESLint, 29 Vitest tests, both production builds and both artifact checks passed after the account changes. The 13 Chrome tests passed against local mock servers with `CARELINK_REUSE_SERVERS=1` and `PLAYWRIGHT_CHANNEL=chrome`. Edge tests use simulated HTTP responses. No hosted Auth, gateway, scheduler, Realtime or end-to-end clinical data flow was exercised.
 
 PostgreSQL 15.20 passed the migration sequence below. The local bootstrap simulates Auth users, sessions, JWT claims and default grants. Tests exercise real PostgreSQL roles and RLS, lockout, unbound sessions, administrative isolation, licence and organization review, QR rotation, replay, emergency expansion and expiry, fourth-use flags, inbox isolation, consent and audit tampering. All 22 core tables have RLS enabled.
 
 Use a **fresh disposable plain PostgreSQL cluster only** as its owner. Do not run the bootstrap against any Supabase project. The foundation assertions must run before the later migrations grant limited reads.
 
 ```sh
-psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/tests/a_security.sql
+psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/tests/a_security.sql
 ```
+
+Account checks passed on a fresh cluster after qualifying an ambiguous email column. Cases include cross-role denial, unconfirmed identity, suspended lab, duplicate assignment, hospital and lab scope, proof requirement, wrong target, replay denial and old session rejection after reactivation. Deno checked the updated login guard. Supabase Auth identity fields are simulated in this suite.
 
 ## Module A Day 1
 

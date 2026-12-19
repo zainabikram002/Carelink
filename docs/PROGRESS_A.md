@@ -14,10 +14,14 @@ Apply the migrations in filename order on a disposable Supabase instance. Keep t
 
 ### Remaining P0 dependencies and next work
 
-1. A and D need a fresh password confirmation flow for account suspension. Next implement that flow and organization provisioning. Live password recovery, seed, remaining pattern flags and scheduled jobs are outstanding. OTP remains demo-only.
+1. The account changes in `49048a4` and the login guard implement suspension, reactivation and staff assignment for confirmed Supabase identities. D should review the proposed [account integration](RPC_REFERENCE.md#account-integration) and wire its admin form. Live invitation and recovery for new identities, seed, remaining pattern flags and scheduled jobs are outstanding. OTP remains demo-only.
 2. B supplies confirmed identity and emergency contact mapping. Current emergency entry accepts a resolved QR reference only. Notifications reach the patient and eligible main admins through the inbox. Contact delivery and hosted Realtime are unverified. B and C should call `has_active_access` inside checked server routines. No clinical tables are exposed here.
 3. C supplies the appointment schema and lifecycle. Keep appointment access disabled until booking, workplace, patient and time checks can run in one transaction. C and D need to agree with A on the doctor outcome note API and overdue review workflow.
 4. A, B and C need to extend the private expansion flow with a named category and proof of reauthentication. The proposed three-argument RPC returns `REAUTH_REQUIRED` for private scope. Team approval is pending. No private grant or broad lookup fallback exists.
+
+### Branch coordination
+
+The fetched B branch at `4162f22` shares the proposed contract files. C at `f645665` has draft appointment SQL under `src/areas/booking/backend`, outside the shared migration sequence. Next coordinate the appointment foreign key and atomic session closure with Fatima. Neither teammate branch was merged or edited.
 
 ## Day 1 archive
 

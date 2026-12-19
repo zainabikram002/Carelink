@@ -21,6 +21,12 @@ The frontend calls camelCase methods, for example `api.booking.bookAppointment(s
 | D | `api.affiliations` | `submit_affiliation_request`, `respond_affiliation_info`, `accept_hospital_invite`, `withdraw_request`, `invite_doctor`, `review_affiliation`, `submit_clinic_application`, `review_clinic_application` | — |
 | D | `api.admin` | `assisted_register_patient`, `resolve_dispute`, `add_investigation_note`, `update_platform_setting` | `getHospitalStats`, `getPlatformStats`, `listActivity`, `getEmergencyFeed`, `exportAuditCsv` |
 
+## Account integration
+
+- D can use `api.verification.provisionOrgUser(orgType, orgId, email)` as a main admin. Use `hospital` for a hospital admin or `laboratory` for lab staff. The return ID is the user UUID. The organization must be active and approved. The email must identify a confirmed Supabase Auth user. Missing profiles use the confirmed address as a temporary display name. This does not send email or create passwords. Invitations for new addresses still need an onboarding flow.
+- Proposed helper for D's admin form is `suspendAccount(userId, reason, password)` from `src/data`. Keep the password only in the form until submission and clear it immediately. The login guard checks the existing main admin context, uses the same rate-limited password exchange, binds a single confirmation to that admin login and target for two minutes and discards the temporary session. The helper calls the unchanged `api.verification.setAccountStatus` RPC. A direct suspension without confirmation fails with `REAUTH_REQUIRED`.
+- For reactivation use `api.verification.setAccountStatus(userId, 'active', reason)`. Only a suspended account can be reactivated. Self-changes are denied. Suspension ends all bound logins and linked doctor and patient access sessions. Old logins stay closed after reactivation. The reason stays in restricted investigation notes. Clinical contributions remain intact.
+
 ## Cross-module interfaces
 
 - A implements the auth client, `a-login-guard`, `a-emergency-open`, `a-session-reaper` and `a-pattern-scan`. The scanner is listed as P1 in §3.5, but required suspicious flags are P0 under §0.5. Retain those flags for P0.
