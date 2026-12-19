@@ -2,21 +2,23 @@ import type { ModuleB } from '../../contract/api'
 import type {
   Entity, Fields, HealthProfile, LabSubmission, MedicalRecord, PatientProfile, TimelineFilters, TimelineItem, UtcTimestamp, UUID,
 } from '../../contract/types'
-import type { PatientRecordAttachment } from '../b-mock'
+import type { LabSubmissionDetail, PatientRecordAttachment, TimelineFilterOptions } from '../b-mock'
 import type { SupabaseAdapter } from './client'
 import { pendingB } from '../pending'
-
-export const supabaseB: SupabaseAdapter<ModuleB> = () => {
-  return {
-    patient: { ...pendingB.patient },
-    records: { ...pendingB.records },
-    lab: { ...pendingB.lab },
-  }
-}
+import { assertSupportedLiveLabConfirmation } from '../b-lab-verification'
 
 export type SupabaseBWithRecordAttachments = ModuleB & {
   records: ModuleB['records'] & {
     listAttachments: (recordId: UUID) => Promise<PatientRecordAttachment[]>
+    listTimelineFilterOptions: () => Promise<TimelineFilterOptions>
+  }
+  patient: ModuleB['patient'] & {
+    listIncomingReports: () => Promise<LabSubmissionDetail[]>
+  }
+  lab: ModuleB['lab'] & {
+    listOwnSubmissions: () => Promise<LabSubmissionDetail[]>
+    getWorkspace: () => Promise<{ name: string; location: string | null }>
+    submitWithDuplicateConfirmation: (payload: Parameters<ModuleB['lab']['submit']>[0], duplicateConfirmed: boolean) => Promise<LabSubmission>
   }
 }
 
@@ -24,7 +26,7 @@ export type SupabaseBWithRecordAttachments = ModuleB & {
  * exist in the B migration are enabled here; all other contract methods remain
  * explicitly pending until their secure B endpoints are implemented. */
 export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[0]): SupabaseBWithRecordAttachments {
-  const base = supabaseB(getClient)
+  const base = pendingB
   async function call<T>(name: string, args?: Record<string, unknown>): Promise<T> {
     const { data, error } = await getClient().rpc(name, args)
     if (error) throw new Error(`B ${name} failed: ${error.message}`)
@@ -41,14 +43,32 @@ export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[
     if (data === null) throw new Error(`B ${name} returned no data.`)
     return data as T
   }
+  async function submitLab(payload: Parameters<ModuleB['lab']['submit']>[0], duplicateConfirmed: boolean): Promise<LabSubmission> {
+    const body = new FormData()
+    body.set('file', payload.file)
+    body.set('carelinkId', payload.carelinkId)
+    body.set('testName', payload.testName)
+    body.set('testDate', payload.testDate)
+    body.set('type', payload.type)
+    body.set('notes', payload.notes ?? '')
+    body.set('duplicateConfirmed', String(duplicateConfirmed))
+    const result = await edge<LabSubmission | { duplicate: true }>('b-lab-submit', body)
+    if ('duplicate' in result && result.duplicate === true) throw new Error('B_DUPLICATE_REPORT')
+    return result as LabSubmission
+  }
   return {
     ...base,
     patient: {
       ...base.patient,
+      registerPatient: payload => call('register_patient', { p_payload: payload }),
+      transitionMinorToAdult: async patientId => {
+        await command('transition_minor_to_adult', { p_patient_id: patientId })
+      },
       getProfile: () => call<PatientProfile>('b_get_my_profile'),
       updateProfile: fields => call<PatientProfile>('b_update_my_profile', { p_fields: fields }),
       getHealthProfile: () => call<HealthProfile>('b_get_my_health_profile'),
       upsertEmergencyProfile: payload => call<HealthProfile>('b_upsert_my_health_profile', { p_profile: payload }),
+      listIncomingReports: () => call<LabSubmissionDetail[]>('b_list_my_lab_inbox'),
     },
     records: {
       ...base.records,
@@ -57,6 +77,7 @@ export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[
       ),
       getRecord: id => call<MedicalRecord>('b_get_my_record', { p_id: id }),
       listAttachments: async recordId => call<PatientRecordAttachment[]>('b_list_my_record_attachments', { p_record_id: recordId }),
+      listTimelineFilterOptions: () => call<TimelineFilterOptions>('b_list_my_timeline_filter_options'),
       getSignedFileUrl: attachmentId => edge<{ url: string; expiresAt: UtcTimestamp }>(
         'b-report-download', JSON.stringify({ attachmentId }), { 'Content-Type': 'application/json' },
       ),
@@ -82,6 +103,20 @@ export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[
     },
     lab: {
       ...base.lab,
+      getWorkspace: () => call<{ name: string; location: string | null }>('b_get_my_lab_workspace'),
+      labVerifyPatient: async (carelinkId, confirmation) => {
+        assertSupportedLiveLabConfirmation(confirmation)
+        const result = await call<{ matched: boolean; maskedName?: string; age?: number; error?: string }>(
+          'b_lab_verify_patient', { p_carelink_id: carelinkId, p_confirmation: confirmation },
+        )
+        if (!result.matched || !result.maskedName || typeof result.age !== 'number') {
+          throw new Error(result.error ?? 'IDENTITY_MISMATCH')
+        }
+        return { maskedName: result.maskedName, age: result.age }
+      },
+      listOwnSubmissions: () => call<LabSubmissionDetail[]>('b_list_my_lab_submissions'),
+      submit: payload => submitLab(payload, false),
+      submitWithDuplicateConfirmation: submitLab,
       decideLabSubmission: async (id, decision, reason) => {
         const { data, error } = await getClient().rpc('b_decide_lab_submission', {
           p_id: id,
@@ -94,6 +129,17 @@ export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[
         }
         return data as unknown as LabSubmission
       },
+      cancelLabSubmission: id => command('b_cancel_my_lab_submission', { p_id: id }),
     },
   }
+}
+
+export const supabaseB: SupabaseAdapter<ModuleB> = getClient => {
+  try {
+    getClient()
+  } catch {
+    // Keep the no-credentials foundation preview explicitly pending.
+    return pendingB
+  }
+  return createSupabaseB(getClient)
 }

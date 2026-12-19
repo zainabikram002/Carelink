@@ -173,7 +173,7 @@ describe('Module B patient mock', () => {
     })
   })
 
-  it('registers a minor with a separate fictional identity and stores no guardian identity number', async () => {
+  it('registers a minor with fictional guardian contact details only', async () => {
     const api = mockBForTests()
     const result = await api.patient.registerMinor({
       fullName: 'Demo Minor', dateOfBirth: '2015-02-02', gender: 'female',
@@ -181,7 +181,7 @@ describe('Module B patient mock', () => {
       email: 'minor@carelink.invalid', password: 'demo-password-123', address: 'Demo address',
       emergencyContact: { name: 'Emergency Contact', relation: 'Aunt', phone: '+92 300 555 0103' },
       consents: { terms: true, privacy: true, emergency: true },
-      guardian: { name: 'Demo Guardian', relation: 'Parent', phone: '+92 300 555 0102', identityNumber: 'GUARDIAN-DEMO-ID' },
+      guardian: { name: 'Demo Guardian', relation: 'Parent', phone: '+92 300 555 0102' },
     })
 
     expect(result.id).not.toBe(createFixtures().amina.id)

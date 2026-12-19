@@ -1,7 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { constantTimeEqual } from './auth.ts'
-
-type PurgeCandidate = { id: string; object_path: string }
+import { processPurgeCandidates } from './purge-lifecycle.ts'
 
 Deno.serve(async request => {
   if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
@@ -21,24 +20,16 @@ Deno.serve(async request => {
   if (expireError) return Response.json({ error: 'Could not expire pending reports.' }, { status: 503 })
   const { data, error } = await client.rpc('b_reports_due_for_purge')
   if (error) return Response.json({ error: 'Could not list purge candidates.' }, { status: 503 })
-  const candidates = (data ?? []) as PurgeCandidate[]
-  const removed: string[] = []
-  const failures: string[] = []
-
-  for (const candidate of candidates) {
-    const { error: removeError } = await client.storage.from('b-private-reports').remove([candidate.object_path])
-    if (removeError) {
-      failures.push(candidate.id)
-      continue
-    }
-    const { error: markError } = await client.rpc('b_mark_report_purged', { p_id: candidate.id })
-    if (markError) {
-      // Object removal is idempotent; a later scheduled run can retry the audit/mark step.
-      failures.push(candidate.id)
-      continue
-    }
-    removed.push(candidate.id)
-  }
-
-  return Response.json({ examined: candidates.length, purged: removed.length, retry: failures })
+  const candidates = (data ?? []) as unknown[]
+  const outcome = await processPurgeCandidates(candidates, {
+    remove: async (bucket, path) => {
+      const { error: removeError } = await client.storage.from(bucket).remove([path])
+      if (removeError) throw removeError
+    },
+    mark: async (rpc, id) => {
+      const { error: markError } = await client.rpc(rpc, { p_id: id })
+      if (markError) throw markError
+    },
+  })
+  return Response.json({ examined: candidates.length, purged: outcome.removed.length, retry: outcome.failures })
 })

@@ -10,7 +10,7 @@ import { createFixtures } from './fixtures'
 import { validateReportFile } from './report-file'
 
 export interface LabSubmissionDetail extends LabSubmission {
-  patientId: UUID
+  patientId?: UUID
   carelinkId: string
   title: string
   testName: string
@@ -20,6 +20,7 @@ export interface LabSubmissionDetail extends LabSubmission {
   notes: string
   fileName: string
   decidedAt: string | null
+  attachments?: PatientRecordAttachment[]
 }
 
 export interface TimelineFilterOptions {
@@ -44,7 +45,7 @@ export interface PatientRecordAttachment {
 
 export interface ModuleBMockExtras {
   patient: {
-    registerMinor: (payload: PatientRegistration & { guardian: Contact & { identityNumber: string } }) => Promise<{ id: UUID; carelinkId: string }>
+    registerMinor: (payload: PatientRegistration & { guardian: Contact }) => Promise<{ id: UUID; carelinkId: string }>
     getGuardianContact: (patientId: UUID) => Promise<Contact | null>
     listConsentHistory: () => Promise<PatientConsentItem[]>
   }
@@ -179,6 +180,8 @@ export function mockB(): ModuleB {
   const doctorUserId = fixtures.samira.userId
   const carelinkId = fixtures.amina.carelinkId
   const dob = '1998-05-14'
+  // Fictional mock-only verifier; never used as a live identity source.
+  const mockIdentityLastFour = '7319'
   const baselineProfile: PatientProfile = {
     id: patientId,
     carelinkId,
@@ -301,6 +304,8 @@ export function mockB(): ModuleB {
       if (entry.purgeAt !== null && entry.purgeAt <= at) {
         quarantinedFiles.delete(id)
         purgedFiles.add(id)
+        const expiredSubmission = incoming.find(item => item.id === id)
+        if (expiredSubmission) expiredSubmission.attachments = []
         log('lab.quarantined_file_purged', id)
       }
     }
@@ -419,7 +424,13 @@ export function mockB(): ModuleB {
         return structuredClone(record)
       },
       async getSignedFileUrl(attachmentId) {
-        const file = medicalFiles.get(attachmentId)
+        runQuarantineReaper(Date.now())
+        let file = medicalFiles.get(attachmentId)
+        if (!file) {
+          const pendingItem = incoming.find(item => item.status === 'pending_patient' &&
+            item.attachments?.some(attachment => attachment.id === attachmentId))
+          if (pendingItem) file = quarantinedFiles.get(pendingItem.id)?.file
+        }
         if (!file) throw new ApiError('VALIDATION_FAILED')
         const url = URL.createObjectURL(file)
         log('file.url_issued', attachmentId)
@@ -452,7 +463,7 @@ export function mockB(): ModuleB {
       async labVerifyPatient(id, confirmation) {
         const recent = lookupFailures.filter(time => time > Date.now() - 60 * 60_000)
         if (recent.length >= 5) { log('lab.patient_lookup_rate_limited'); throw new ApiError('RATE_LIMITED') }
-        if (id !== carelinkId || ![dob, '0042'].includes(confirmation)) {
+        if (id !== carelinkId || ![dob, mockIdentityLastFour].includes(confirmation)) {
           lookupFailures.push(Date.now())
           if (lookupFailures.filter(time => time > Date.now() - 60 * 60_000).length >= 5) log('lab.suspicious_identity_matches')
           throw new ApiError('IDENTITY_MISMATCH')
@@ -475,6 +486,8 @@ export function mockB(): ModuleB {
           title: payload.testName, testName: payload.testName, type: payload.type, testDate: payload.testDate,
           labName: 'City General Laboratory', notes: payload.notes ?? '', fileName: payload.file.name,
           status: 'pending_patient', submittedAt: now() })
+        const attachmentId = crypto.randomUUID()
+        item.attachments = [{ id: attachmentId, mimeType: payload.file.type, fileBytes: payload.file.size }]
         ownSubmissions.unshift(item)
         incoming.unshift(item)
         quarantinedFiles.set(item.id, { file: payload.file, purgeAt: null })
@@ -500,9 +513,9 @@ export function mockB(): ModuleB {
         setSubmissionStatus(item, decision === 'accept' ? 'accepted' : 'declined')
         const quarantinedFile = quarantinedFiles.get(item.id)
         if (decision === 'accept' && quarantinedFile) {
-          const attachmentId = crypto.randomUUID()
+          const attachmentId = item.attachments?.[0]?.id ?? crypto.randomUUID()
           medicalFiles.set(attachmentId, quarantinedFile.file)
-          recordAttachments.set(item.id, [{ id: attachmentId, mimeType: quarantinedFile.file.type, fileBytes: quarantinedFile.file.size }])
+          recordAttachments.set(item.id, item.attachments ?? [{ id: attachmentId, mimeType: quarantinedFile.file.type, fileBytes: quarantinedFile.file.size }])
           quarantinedFiles.delete(item.id)
         } else if (decision === 'decline' && quarantinedFile) {
           quarantinedFile.purgeAt = Date.now() + 24 * 60 * 60_000
@@ -564,7 +577,11 @@ export function mockB(): ModuleB {
         runQuarantineReaper(Date.now())
         return structuredClone(incoming)
       },
-      async listOwnSubmissions() { return structuredClone(ownSubmissions) },
+      async listOwnSubmissions() {
+        const reports = structuredClone(ownSubmissions)
+        reports.forEach(report => { delete report.patientId })
+        return reports
+      },
       async getWorkspace() { return { name: 'City General Laboratory', location: 'Gulberg, Lahore' } },
       async listNotifications() { return structuredClone(labNotifications) },
       async markNotificationRead(id) {

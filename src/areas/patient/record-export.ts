@@ -15,6 +15,21 @@ export function patientRecordsCsv(records: readonly MedicalRecord[]): string {
   return [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')
 }
 
+export function patientRecordsJson(records: readonly MedicalRecord[]): string {
+  return JSON.stringify({
+    format: 'carelink.patient-records.v1',
+    exportedAt: new Date().toISOString(),
+    records,
+  }, null, 2)
+}
+
+export async function patientRecordsSha256(records: readonly MedicalRecord[]): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error('SHA-256 is unavailable in this browser context.')
+  const content = new TextEncoder().encode(JSON.stringify(records))
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', content)
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
 export function patientActivityCsv(items: readonly AccessActivity[]): string {
   const header = ['Activity ID', 'Doctor', 'Organization', 'Access type', 'Started at', 'Ended at', 'Records opened']
   const rows = items.map(item => [item.id, item.doctor, item.organization, item.type, item.startedAt, item.endedAt ?? '', item.openedCount])
@@ -41,7 +56,8 @@ export function downloadPatientRecordsCsv(records: readonly MedicalRecord[], dat
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function createPatientRecordsPdf(records: readonly MedicalRecord[], date: string): jsPDF {
+export async function createPatientRecordsPdf(records: readonly MedicalRecord[], date: string): Promise<jsPDF> {
+  const recordsHash = await patientRecordsSha256(records)
   const pdf = new jsPDF()
   const left = 16
   const width = 178
@@ -66,9 +82,29 @@ export function createPatientRecordsPdf(records: readonly MedicalRecord[], date:
     pdf.setDrawColor(213, 225, 235)
     pdf.line(left, y - 2, left + width, y - 2)
   }
+  const pageCount = pdf.getNumberOfPages()
+  for (let page = 1; page <= pageCount; page++) {
+    pdf.setPage(page)
+    pdf.setFont('helvetica', 'normal')
+    pdf.setFontSize(7)
+    pdf.setTextColor(100, 116, 139)
+    pdf.text(`SHA-256 (patient record data): ${recordsHash}`, left, 287)
+    pdf.text(`Page ${page} of ${pageCount}`, left + width, 287, { align: 'right' })
+  }
   return pdf
 }
 
-export function downloadPatientRecordsPdf(records: readonly MedicalRecord[], date: string) {
-  createPatientRecordsPdf(records, date).save(`carelink-medical-records-${date}.pdf`)
+export async function downloadPatientRecordsPdf(records: readonly MedicalRecord[], date: string) {
+  const pdf = await createPatientRecordsPdf(records, date)
+  pdf.save(`carelink-medical-records-${date}.pdf`)
+}
+
+export function downloadPatientRecordsJson(records: readonly MedicalRecord[], date: string) {
+  const blob = new Blob([patientRecordsJson(records)], { type: 'application/json;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `carelink-medical-records-${date}.json`
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

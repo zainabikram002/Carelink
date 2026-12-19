@@ -1,8 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GetClient } from '../../src/data/supabase/client'
-import { createSupabaseB } from '../../src/data/supabase/b'
+import { createSupabaseB, supabaseB } from '../../src/data/supabase/b'
+import { liveLabLastFourUnavailableMessage } from '../../src/data/b-lab-verification'
 
 describe('Module B Supabase adapter', () => {
+  it('enables implemented B endpoints in the shared adapter dispatcher', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: 'patient-1', carelinkId: 'CL-42' }, error: null })
+    const adapter = supabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.patient.getProfile()).resolves.toMatchObject({ carelinkId: 'CL-42' })
+    expect(rpc).toHaveBeenCalledWith('b_get_my_profile', undefined)
+  })
+
   it('sends patient decisions through the B-owned atomic RPC', async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: { id: 'submission-1', status: 'accepted', submittedAt: '2026-12-19T10:00:00Z' },
@@ -16,6 +25,89 @@ describe('Module B Supabase adapter', () => {
     expect(rpc).toHaveBeenCalledWith('b_decide_lab_submission', {
       p_id: 'submission-1', p_decision: 'accept', p_reason: null,
     })
+  })
+
+  it('loads patient report inbox and laboratory-owned history through scoped RPCs', async () => {
+    const inbox = [{
+      id: 'submission-1', status: 'pending_patient', attachments: [
+        { id: 'attachment-1', mimeType: 'application/pdf', fileBytes: 42 },
+      ],
+    }]
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: inbox, error: null })
+      .mockResolvedValueOnce({ data: [], error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.patient.listIncomingReports()).resolves.toEqual(inbox)
+    await expect(adapter.lab.listOwnSubmissions()).resolves.toEqual([])
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(['b_list_my_lab_inbox', 'b_list_my_lab_submissions'])
+  })
+
+  it('loads patient filter options and the active laboratory profile through B-scoped RPCs', async () => {
+    const options = { doctors: [], hospitals: [], labs: [], episodes: [], bodyRegions: [] }
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: options, error: null })
+      .mockResolvedValueOnce({ data: { name: 'City Lab', location: null }, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.records.listTimelineFilterOptions()).resolves.toEqual(options)
+    await expect(adapter.lab.getWorkspace()).resolves.toEqual({ name: 'City Lab', location: null })
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'b_list_my_timeline_filter_options', 'b_get_my_lab_workspace',
+    ])
+  })
+
+  it('requires a matched identity response and preserves server failure codes', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: { matched: true, maskedName: 'Amina Y.', age: 28 }, error: null })
+      .mockResolvedValueOnce({ data: { matched: false, error: 'RATE_LIMITED' }, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.lab.labVerifyPatient('CL-42', '1998-05-14')).resolves.toEqual({ maskedName: 'Amina Y.', age: 28 })
+    await expect(adapter.lab.labVerifyPatient('CL-42', '1998-05-14')).rejects.toThrow('RATE_LIMITED')
+    expect(rpc).toHaveBeenCalledWith('b_lab_verify_patient', {
+      p_carelink_id: 'CL-42', p_confirmation: '1998-05-14',
+    })
+  })
+
+  it('fails closed on incomplete live identity-verification responses', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { matched: true, maskedName: '', age: null }, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.lab.labVerifyPatient('CL-42', '1998-05-14')).rejects.toThrow('IDENTITY_MISMATCH')
+  })
+
+  it('blocks live last-four verification before the RPC until the trusted identity service is available', async () => {
+    const rpc = vi.fn()
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.lab.labVerifyPatient('CL-42', '7319')).rejects.toThrow(liveLabLastFourUnavailableMessage)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('submits the private laboratory form and surfaces a duplicate handshake', async () => {
+    const file = new File(['%PDF-1.7'], 'report.pdf', { type: 'application/pdf' })
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: { duplicate: true }, error: null })
+      .mockResolvedValueOnce({ data: { id: 'submission-1', status: 'pending_patient', submittedAt: '2026-12-19T10:00:00Z' }, error: null })
+    const adapter = createSupabaseB((() => ({ functions: { invoke } })) as unknown as GetClient)
+    const payload = { carelinkId: 'CL-42', testName: 'CBC', testDate: '2026-12-19', type: 'lab' as const, notes: '', file }
+
+    await expect(adapter.lab.submitWithDuplicateConfirmation(payload, false)).rejects.toThrow('B_DUPLICATE_REPORT')
+    await expect(adapter.lab.submitWithDuplicateConfirmation(payload, true)).resolves.toMatchObject({ status: 'pending_patient' })
+    const firstForm = invoke.mock.calls[0]![1].body as FormData
+    expect(invoke.mock.calls.map(([name]) => name)).toEqual(['b-lab-submit', 'b-lab-submit'])
+    expect(firstForm.get('file')).toBe(file)
+    expect(firstForm.get('duplicateConfirmed')).toBe('false')
+    expect((invoke.mock.calls[1]![1].body as FormData).get('duplicateConfirmed')).toBe('true')
+  })
+
+  it('cancels only by calling the B-owned cancellation RPC', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.lab.cancelLabSubmission('submission-1')).resolves.toBeUndefined()
+    expect(rpc).toHaveBeenCalledWith('b_cancel_my_lab_submission', { p_id: 'submission-1' })
   })
 
   it('surfaces server authorization and integration failures', async () => {
@@ -50,6 +142,34 @@ describe('Module B Supabase adapter', () => {
     expect(rpc.mock.calls.map(([name]) => name)).toEqual([
       'b_get_my_profile', 'b_get_my_health_profile', 'b_upsert_my_health_profile',
     ])
+  })
+
+  it('uses the approved patient registration and minor transition RPC signatures', async () => {
+    const payload = {
+      fullName: 'Amina Yusuf', dateOfBirth: '1998-05-14', gender: 'female' as const,
+      identityType: 'cnic' as const, identityNumber: 'DEMO-ID', phone: '+923001234567',
+      email: 'amina@example.test', password: 'demo-only-password', address: 'Demo Road',
+      emergencyContact: { name: 'Sam Yusuf', relation: 'Sibling', phone: '+923001234568' },
+      consents: { terms: true as const, privacy: true as const, emergency: true as const },
+    }
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: { id: 'patient-1', carelinkId: 'CL-TEST-0001' }, error: null })
+      .mockResolvedValueOnce({ data: null, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.patient.registerPatient(payload)).resolves.toEqual({ id: 'patient-1', carelinkId: 'CL-TEST-0001' })
+    await expect(adapter.patient.transitionMinorToAdult('patient-1')).resolves.toBeUndefined()
+    expect(rpc.mock.calls).toEqual([
+      ['register_patient', { p_payload: payload }],
+      ['transition_minor_to_adult', { p_patient_id: 'patient-1' }],
+    ])
+  })
+
+  it('does not turn a missing registration backend into success', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'function register_patient does not exist' } })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.patient.registerPatient({} as never)).rejects.toThrow('function register_patient does not exist')
   })
 
   it('sends a profile update without an unchanged email field', async () => {

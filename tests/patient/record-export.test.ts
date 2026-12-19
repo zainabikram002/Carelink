@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccessActivity, MedicalRecord } from '../../src/contract/types'
-import { createPatientRecordsPdf, patientActivityCsv, patientRecordsCsv } from '../../src/areas/patient/record-export'
+import { createPatientRecordsPdf, patientActivityCsv, patientRecordsCsv, patientRecordsJson, patientRecordsSha256 } from '../../src/areas/patient/record-export'
 
 const record: MedicalRecord = {
   id: 'record-1', patientId: 'patient-1', recordType: 'lab', recordSource: 'lab_submitted',
@@ -30,6 +30,20 @@ describe('patient medical record export', () => {
     expect(csv).toContain(`"'=HYPERLINK(""https://bad.invalid"")"`)
   })
 
+  it('exports the complete patient-owned record objects as JSON', () => {
+    const value = JSON.parse(patientRecordsJson([record])) as { format: string; records: MedicalRecord[] }
+
+    expect(value.format).toBe('carelink.patient-records.v1')
+    expect(value.records).toEqual([record])
+  })
+
+  it('computes a stable SHA-256 digest for the exported record data', async () => {
+    const digest = await patientRecordsSha256([record])
+
+    expect(digest).toMatch(/^[0-9a-f]{64}$/)
+    expect(await patientRecordsSha256([record])).toBe(digest)
+  })
+
   it('exports the patient access activity fields as CSV', () => {
     const csv = patientActivityCsv([activity])
 
@@ -38,24 +52,26 @@ describe('patient medical record export', () => {
     expect(csv).toContain('"2"')
   })
 
-  it('creates a valid PDF for patient records', () => {
-    const pdf = createPatientRecordsPdf([record], '2026-12-19')
+  it('creates a valid PDF for patient records', async () => {
+    const pdf = await createPatientRecordsPdf([record], '2026-12-19')
     const bytes = new Uint8Array(pdf.output('arraybuffer'))
 
     expect(new TextDecoder().decode(bytes.slice(0, 8))).toContain('%PDF-')
     expect(pdf.getNumberOfPages()).toBe(1)
+    expect(pdf.output()).toContain('SHA-256 \\(patient record data\\):')
   })
 
-  it('adds pages when the exported record list exceeds one page', () => {
+  it('adds pages when the exported record list exceeds one page', async () => {
     const records = Array.from({ length: 90 }, (_, index) => ({
       ...record,
       id: `record-${index}`,
       title: `Laboratory record ${index}`,
       payload: { summary: 'A patient-owned result with enough detail to exercise PDF pagination. '.repeat(3) },
     }))
-    const pdf = createPatientRecordsPdf(records, '2026-12-19')
+    const pdf = await createPatientRecordsPdf(records, '2026-12-19')
 
     expect(pdf.getNumberOfPages()).toBeGreaterThan(1)
     expect(new TextDecoder().decode(new Uint8Array(pdf.output('arraybuffer')).slice(0, 8))).toContain('%PDF-')
+    expect(pdf.output()).toContain('SHA-256 \\(patient record data\\):')
   })
 })

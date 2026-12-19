@@ -28,14 +28,17 @@ Deno.serve(async request => {
   if (typeof requestBody?.attachmentId !== 'string') {
     return respond({ error: 'A valid attachment ID is required.' }, 400)
   }
-  const { data: path, error: pathError } = await userClient.rpc('b_get_my_attachment_path', {
+  const { data: location, error: pathError } = await userClient.rpc('b_get_my_attachment_location', {
     p_attachment_id: requestBody.attachmentId,
   })
-  if (pathError || typeof path !== 'string') return respond({ error: 'Attachment unavailable.' }, 404)
+  if (pathError || !location || typeof location.path !== 'string' ||
+      !['quarantine', 'medical-files', 'b-private-reports'].includes(location.bucket)) {
+    return respond({ error: 'Attachment unavailable.' }, 404)
+  }
 
   const serverClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
   const { data: signed, error: signError } = await serverClient.storage
-    .from('b-private-reports').createSignedUrl(path, 60)
+    .from(location.bucket).createSignedUrl(location.path, 300)
   if (signError || !signed?.signedUrl) return respond({ error: 'Could not create private download.' }, 503)
-  return respond({ url: signed.signedUrl, expiresAt: new Date(Date.now() + 60_000).toISOString() })
+  return respond({ url: signed.signedUrl, expiresAt: new Date(Date.now() + 300_000).toISOString() })
 })
