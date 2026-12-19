@@ -4,6 +4,8 @@ import type { CareRoute, SharedRecord, RecordDetail } from "../clinical";
 import { reportReviewDraft } from "../workflows";
 import type { SummaryReadPort } from "../backend/patient-read-port";
 import { PatientBodyMap } from "./PatientBodyMap";
+import { ReportFileViewer } from "./ReportFilePreview";
+import type { ReportFilePort } from "../backend/report-file-port";
 import type { BodyChart } from "../body-map";
 import { MedicalSummary } from "./MedicalSummary";
 import { ClinicalActions } from "./ClinicalActions";
@@ -56,7 +58,7 @@ export function MyPatients(props:Base & { routes:Load<readonly CareRoute[]>; ope
 type Chart = { route:CareRoute; records:readonly SharedRecord[]; severeAllergy:string|null };
 type ChartProps = Base & {
   chart:Load<Chart>; expectedPatientId:string; expectedSessionId:string;
-  openRecord?:(id:string)=>void; loadRecordDetail?:(id:string)=>Promise<RecordDetail>; summaryPort?:SummaryReadPort; mode?:"mock"|"supabase"; endSession:(id:string)=>Promise<void>;
+  openRecord?:(id:string)=>void; loadRecordDetail?:(id:string)=>Promise<RecordDetail>; summaryPort?:SummaryReadPort; reportFiles?:ReportFilePort; mode?:"mock"|"supabase"; endSession:(id:string)=>Promise<void>;
   review:(recordId:string,remarks:string)=>Promise<void>;
   prescribe?:()=>void; emergency?:()=>void; accessLabel?:string;
   bodyMap?:{active:boolean;open:()=>void;back:()=>void;loadChart:()=>Promise<BodyChart>};
@@ -96,7 +98,7 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
         {actions.accessLabel??"Appointment access"} · <span role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</span></div>
       <button className={button} onClick={()=>void close()}>End access</button>
     </div>
-    {actions.bodyMap?.active?<PatientBodyMap route={route} workplaceId={actions.workplaceId} loadChart={actions.bodyMap.loadChart} loadRecordDetail={actions.loadRecordDetail} back={actions.bodyMap.back}/>:<>
+    {actions.bodyMap?.active?<PatientBodyMap route={route} workplaceId={actions.workplaceId} loadChart={actions.bodyMap.loadChart} loadRecordDetail={actions.loadRecordDetail} reportFiles={actions.reportFiles} mode={actions.mode} back={actions.bodyMap.back}/>:<>
     {actions.summaryPort&&<MedicalSummary key={JSON.stringify(records.map(r=>[r.id,r.title,r.date,r.source,r.reviewed]))} route={route} workplaceId={actions.workplaceId} port={actions.summaryPort} mode={actions.mode??"supabase"}/>}
     <div className="flex flex-wrap gap-2">{actions.bodyMap&&<button className={button+" bg-white"} onClick={actions.bodyMap.open}>Patient body map</button>}<button className={button+(tab==="records"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="records"} onClick={()=>setTab("records")}>Shared records and reports ({records.length})</button>{actions.clinicalActions&&<button className={button+(tab==="actions"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="actions"} onClick={()=>setTab("actions")}>Clinical actions</button>}</div>
     {tab==="actions"&&actions.clinicalActions?<ClinicalActions {...actions.clinicalActions} route={route} workplaceId={actions.workplaceId} records={records} onRefresh={actions.retry}/>:!actions.clinicalActions&&actions.prescribe&&<button className={button} onClick={actions.prescribe}>Add prescription</button>}
@@ -109,6 +111,7 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
           <strong>{r.title}</strong>
           <p className="text-sm">{r.date} · {sources[r.source]} {r.reviewed?"· Reviewed by doctor":""}</p>
           {actions.loadRecordDetail?<RecordViewer record={r} route={route} workplaceId={actions.workplaceId} load={actions.loadRecordDetail}/>:actions.openRecord&&<button className={button} onClick={()=>actions.openRecord?.(r.id)}>{r.kind==="lab"||r.kind==="upload"?"View report":"View record"}</button>}
+          {(r.kind==="lab" || r.kind==="upload") && (actions.reportFiles ? <ReportFileViewer record={r} route={route} workplaceId={actions.workplaceId} port={actions.reportFiles} mode={actions.mode??"supabase"}/> : <p className="text-xs text-[#526679]">Original file preview awaits the protected report service.</p>)}
           {(r.kind==="lab" || r.kind==="upload") && !r.reviewed &&
             <Review recordId={r.id} save={actions.review} refresh={actions.retry}/>}
         </article>)}

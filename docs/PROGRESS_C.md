@@ -312,3 +312,17 @@ clearly labeled simulated notification.
   groups and 31 with core/test bridges; typecheck/build and browser passed.
 - Hospital cancellation alert delivery for the authorized hospital admin(s)
   is documented for A/D; no claim of live cross-role delivery yet.
+
+## Step 25 — F10 original report preview
+- Reusable doctor attachment viewer for PDF/JPG/PNG in Clinical records and
+  body map, scoped metadata, short-lived signed-link adapter, bounded
+  download and exact file validation. No new table/RPC or shared auth.
+- Production connection requires B's authorized attachment metadata and
+  existing signed-file service with A session enforcement; see
+  REPORT_FILE_INTEGRATION.md. No mock fallback for live mode.
+- Separate combined rehearsal retains exact fictional upload bytes in
+  B's existing local in-memory store only. Pending/accepted-but-private
+  reports remain hidden; seeded metadata with no file shows a true empty.
+- 101 standalone and 144 combined targeted tests passed; typecheck and
+  original PDF/PNG browser rehearsal passed. Native PDF rendering is
+  browser-provided. Existing SQL suite unchanged; production gates remain.

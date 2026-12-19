@@ -5,18 +5,20 @@ import type { BodyChart, BodyRegion, BodyView, BodyMarker } from "../body-map";
 import { authorizedDetail, remainingSeconds } from "../clinical";
 import type { CareRoute, RecordDetail, SharedRecord } from "../clinical";
 import { sourceLabels } from "../medical-summary";
+import { ReportFileViewer } from "./ReportFilePreview";
+import type { ReportFilePort } from "../backend/report-file-port";
 const frontImage=new URL("../assets/anatomy-front.png",import.meta.url).href;
 const backImage=new URL("../assets/anatomy-back.svg",import.meta.url).href;
 const panel="rounded-xl border border-[#DDE3EA] bg-white overflow-hidden";
 const button="rounded-[7px] border border-[#D5E1EB] bg-white px-3 py-2 text-sm font-semibold text-[#0F2744] hover:bg-[#E5EFFB] focus-visible:outline-2 focus-visible:outline-[#719AC3] disabled:opacity-50";
 type Filter=BodyRegion|"All shared records";
 type MapState={kind:"loading"}|{kind:"error"}|{kind:"ready";rows:SharedRecord[];expiresAt:string};
-type Props={route:CareRoute;workplaceId:string;loadChart:()=>Promise<BodyChart>;loadRecordDetail?:(id:string)=>Promise<RecordDetail>;back:()=>void};
+type Props={route:CareRoute;workplaceId:string;loadChart:()=>Promise<BodyChart>;loadRecordDetail?:(id:string)=>Promise<RecordDetail>;reportFiles?:ReportFilePort;mode?:"mock"|"supabase";back:()=>void};
 export function PatientBodyMap(props:Props){return <MapWorkspace key={JSON.stringify([props.route.id,props.route.patientId,props.workplaceId])} {...props}/>;}
 // Re-read the authoritative existing chart, including when clicking regions.
 // A/B authorization remains the security boundary. Polling is display refresh,
 // not a substitute for server revalidation or eventual realtime invalidation.
-function MapWorkspace({route,workplaceId,loadChart,loadRecordDetail,back}:Props){
+function MapWorkspace({route,workplaceId,loadChart,loadRecordDetail,reportFiles,mode,back}:Props){
   const [view,setView]=React.useState<BodyView>("Front");
   const [region,setRegion]=React.useState<Filter>("All shared records");
   const [marker,setMarker]=React.useState("");
@@ -93,7 +95,7 @@ function MapWorkspace({route,workplaceId,loadChart,loadRecordDetail,back}:Props)
         {marker&&<div className="flex items-center justify-between gap-2 border-b border-[#DDE3EA] bg-[#F1F5F8] px-5 py-3 text-sm"><strong className="flex items-center gap-2"><MapPin size={16}/>{marker}</strong><span className="text-[#526679]">Selected anatomy · {region} records</span></div>}
         {state.kind==="error"?<p role="alert" className="p-5">Access or record retrieval could not be confirmed. <button className={button} onClick={()=>choose(region,marker)}>Retry</button></p>:state.kind==="loading"?<p role="status" className="p-5 text-[#526679]">Checking authorized records…</p>:Date.parse(state.expiresAt)<=now?<p role="alert" className="p-5">Patient access expired.</p>:rows.length===0?<p className="px-5 py-8 text-center text-sm text-[#526679]">No permitted records for this region.</p>:rows.map(r=><article className="border-b border-[#DDE3EA] p-5" key={r.id}>
           <div className="flex flex-wrap gap-2 justify-between items-start"><div className="min-w-0 break-words"><h3 className="font-bold">{r.title}</h3><p className="mt-1 text-sm text-[#526679]">{r.date} · {sourceLabels[r.source]}</p><p className="mt-1 text-xs text-[#526679]">{regionOf(r.bodyRegion)==="Unclassified"?"Region not specified or unrecognized":r.bodyRegion}</p></div>{loadRecordDetail&&<button className={button} disabled={busy} onClick={()=>void open(r)}>View record</button>}</div>
-          {safeDetail&&detail?.record.id===r.id&&<section className="mt-3 rounded-lg bg-[#F8FAFC] border border-[#DDE3EA] p-3 space-y-2" aria-label="Record preview"><div className="flex justify-between gap-2"><h4 className="font-bold">Record details</h4><button className={button} onClick={()=>setDetail(undefined)}>Close record</button></div>{detail.facts.length?detail.facts.map((f,i)=><p key={i} className="whitespace-pre-wrap break-words text-sm">{f.text}</p>):<p className="text-sm">No information available for the record content.</p>}</section>}
+          {safeDetail&&detail?.record.id===r.id&&<section className="mt-3 rounded-lg bg-[#F8FAFC] border border-[#DDE3EA] p-3 space-y-2" aria-label="Record preview"><div className="flex justify-between gap-2"><h4 className="font-bold">Record details</h4><button className={button} onClick={()=>setDetail(undefined)}>Close record</button></div>{detail.facts.length?detail.facts.map((f,i)=><p key={i} className="whitespace-pre-wrap break-words text-sm">{f.text}</p>):<p className="text-sm">No information available for the record content.</p>}{(r.kind==="lab"||r.kind==="upload")&&reportFiles&&<ReportFileViewer record={r} route={route} workplaceId={workplaceId} port={reportFiles} mode={mode??"supabase"}/>}</section>}
         </article>)}
         {detailError&&<p role="alert" className="p-3 text-sm text-red-800">Record access could not be confirmed. Refresh authorized records.</p>}
         <p className="bg-[#F1F5F8] px-5 py-4 text-sm text-[#526679]">Records are grouped using explicitly recorded body regions. Missing or unrecognized regions appear under Unclassified.</p>

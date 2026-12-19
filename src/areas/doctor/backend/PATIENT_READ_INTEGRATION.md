@@ -57,8 +57,9 @@ in Supabase mode. Only enable after shared integration tests pass.
    revocation against the final production bridges before deployment.
 5. Original report file viewing/download: remains B's authorized attachment
    service; never call general getRecord/getSignedFileUrl from C without the
-   verified A/B patient/session/attachment policy. The current viewer shows
-   available report metadata, results and notes, not original attached binaries.
+   verified A/B patient/session/attachment policy. The optional Step 25 viewer supports the original authorized attachment bytes
+   via B’s protected service; see REPORT_FILE_INTEGRATION.md for the proposed
+   scoped metadata adapter and deployment requirements.
 6. D still owns submit_affiliation_request and verification/approval. C's
    existing createDoctorProfilePort uses agreed D RPCs; no duplicate backend
    affiliation table or doctor self-approval.
