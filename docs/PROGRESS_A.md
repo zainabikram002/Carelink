@@ -1,4 +1,14 @@
-# Zayan · Module A · Day 2 in progress
+# Zayan · Module A · Day 3 integration
+
+## Local integration and security checks
+
+On `feature/core-security`, main at `3051ad1` is included. Local commits `c7da66c` (clinical checks and booking race), `6b75cbd` (session-bound mocks and emergency adapter) and `0b02e81` (snapshot checks) are pending team review. No push, merge, shared database changes or contract freeze.
+
+Strict TypeScript, lint, 44 unit tests, both builds and both artifact checks and 15 Chrome tests passed locally. The browser tests used mocks or intercepted HTTP responses. Disposable PostgreSQL passed standalone and with C's booking and clinical drafts, including concurrent booking. A+B passed 59 tests, C passed 101 at `2d27272`, and the emergency adapter type check passed. Combined TypeScript still fails with 55 C diagnostics. The [integration handoff](TEAM_INTEGRATION.md) includes a tested review patch and the remaining B, C and D dependencies.
+
+Next, repeat with reviewed team branches and verify hosted Auth, RLS and real workflows before final QA. Hosted verification is pending project configuration.
+
+## Day 2 history
 
 ## Local backend handoff
 

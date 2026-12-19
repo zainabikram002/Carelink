@@ -40,9 +40,10 @@ const tsc = resolve(root, 'node_modules/typescript/bin/tsc')
 check('ab-types', tsc, '--noEmit')
 check('ab-vitest', resolve(root, 'node_modules/vitest/vitest.mjs'), 'run')
 
-extract('f645665', ['src/areas/booking', 'src/areas/doctor'])
+const doctorRef = '2d27272'
+extract(doctorRef, ['src/areas/booking', 'src/areas/doctor'])
 copyFileSync('integration/doctor-port.ts', join(snapshot, 'tests/doctor-port.ts'))
-const cTests = git('ls-tree', '-r', '--name-only', 'f645665', '--', 'src/areas/doctor', 'src/areas/booking')
+const cTests = git('ls-tree', '-r', '--name-only', doctorRef, '--', 'src/areas/doctor', 'src/areas/booking')
   .split(/\r?\n/).filter(file => file.endsWith('.test.ts'))
 check('c-node', '--experimental-strip-types', '--test', ...cTests)
 writeFileSync(join(snapshot, 'tsconfig.port.json'), JSON.stringify({

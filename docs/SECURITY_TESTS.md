@@ -19,14 +19,24 @@ PostgreSQL 15.20 passed the migration sequence below. The local bootstrap simula
 Use a **fresh disposable plain PostgreSQL cluster only** as its owner. Do not run the bootstrap against any Supabase project. The foundation assertions must run before the later migrations grant limited reads.
 
 ```sh
-psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/migrations/20261219060000_a_emergency_followup.sql -f supabase/migrations/20261219070000_a_activity_flags.sql -f supabase/migrations/20261219080000_a_account_setup.sql -f supabase/tests/a_security.sql
+psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/migrations/20261219060000_a_emergency_followup.sql -f supabase/migrations/20261219070000_a_activity_flags.sql -f supabase/migrations/20261219080000_a_account_setup.sql -f supabase/migrations/20261219090000_a_clinical_access.sql -f supabase/tests/a_security.sql
 ```
 
 Account checks passed on a fresh cluster after qualifying an ambiguous email column. Cases include cross-role denial, unconfirmed identity, suspended lab, duplicate assignment, hospital and lab scope, proof requirement, wrong target, replay denial and old session rejection after reactivation. Deno checked the updated login guard. Supabase Auth identity fields are simulated in this suite.
 
 ### Optional C draft integration test
 
-In a second fresh disposable cluster with `btree_gist` available, repeat the sequence above. Immediately before `a_security.sql`, load `supabase/tests/a_booking_fixture.sql` and then the unmodified SQL from `git show f645665:src/areas/booking/backend/c_appointments.sql`. The fixture provides a synthetic provider directory only. Both runs passed on PostgreSQL 15.20 with RLS on 22 and 24 public tables respectively. The A-only run checks denial without booking tables. The combined run checks context, booking without automatic access, workplace mismatch, shared scope, session closure, notifications and rejected reopening after cancellation, completion and no-show. Concurrent booking, rescheduling and hosted authorization remain separate integration checks.
+In a second disposable PostgreSQL 15.20 cluster with btree_gist available, repeat the sequence above. Immediately before a_security.sql, load the following files in order. Read each C draft with git show at revision 2d27272.
+
+1. supabase/tests/a_booking_fixture.sql
+2. src/areas/booking/backend/c_appointments.sql (C)
+3. src/areas/booking/backend/c_reschedule.sql (C, loaded only)
+4. supabase/tests/a_clinical_fixture.sql
+5. src/areas/doctor/backend/c_clinical.sql (C)
+
+The standalone and combined runs passed with RLS on 22 and 27 public tables respectively. Tests cover workplace mismatch, booking without automatic access, closure, denied reopening, severe allergy override and denied clinical writes after closure. The synthetic provider and allergy fixtures do not exercise real B record reads or storage.
+
+After a_security.sql, apply the [fictional seed](../supabase/seed/SEED.md) twice and run supabase/tests/a_seed.sql. For the race test, call checkBookingRace from supabase/tests/a_booking_race.mjs with three independent connected node-postgres clients on this disposable database. The observed second request waited on the first transaction and returned SLOT_TAKEN. One active booking and one audit entry remained. Rescheduling behavior and hosted authorization remain unverified. The local Windows launcher stalled after server startup, so the suite ran directly against the verified empty temporary database. The server was stopped separately and the launcher's duplicate stop returned an error.
 
 ## Module A Day 1
 
