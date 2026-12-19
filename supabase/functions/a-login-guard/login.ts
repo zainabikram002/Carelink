@@ -59,13 +59,20 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
       const email = input.email.trim().toLowerCase()
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) return reply(denied)
       let currentLogin: string | undefined
-      if (input.confirmSuspension !== undefined) {
+      const privateStep = input.confirmPrivate !== undefined
+      if (privateStep || input.confirmSuspension !== undefined) {
         const bearer = request.headers.get('authorization')
-        if (website !== 'admin' || input.role !== 'main_admin' || !bearer?.startsWith('Bearer ') ||
+        if (!bearer?.startsWith('Bearer ')) return reply(denied)
+        if (privateStep) {
+          if (website !== 'portal' || input.role !== 'doctor' || input.confirmSuspension !== undefined ||
+              typeof input.confirmPrivate?.sessionId !== 'string' || !input.confirmPrivate.sessionId ||
+              !['consultation', 'diagnosis', 'prescription', 'lab', 'imaging', 'review']
+                .includes(input.confirmPrivate.category)) return reply(denied)
+        } else if (website !== 'admin' || input.role !== 'main_admin' ||
           typeof input.confirmSuspension !== 'string' || !input.confirmSuspension) return reply(denied)
         const current = bearer.slice(7)
         const state = await post('/rest/v1/rpc/a_session_state', { website }, config.publicKey, current)
-        if (!state.ok || (await state.json())?.active?.role !== 'main_admin') return reply(denied)
+        if (!state.ok || (await state.json())?.active?.role !== input.role) return reply(denied)
         currentLogin = sessionId(current)
       }
       const reservation = await rpc('a_begin_login', { email, website, wanted: input.role })
@@ -90,8 +97,11 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
         return reply(checked.code === 'ACCOUNT_SUSPENDED' ? { code: checked.code } : denied)
       }
       if (currentLogin) {
-        const confirmed = await post('/rest/v1/rpc/a_confirm_suspension', {
-          current_login: currentLogin, fresh_login: sessionId(discard), target: input.confirmSuspension,
+        const endpoint = privateStep ? 'a_confirm_private' : 'a_confirm_suspension'
+        const confirmed = await post('/rest/v1/rpc/' + endpoint, {
+          current_login: currentLogin, fresh_login: sessionId(discard),
+          target: privateStep ? input.confirmPrivate.sessionId : input.confirmSuspension,
+          category: privateStep ? input.confirmPrivate.category : undefined,
         }, config.serviceKey)
         // The temporary login is always discarded in finally, including on success.
         return reply(confirmed.ok ? { confirmed: true } : { code: 'REAUTH_REQUIRED' })

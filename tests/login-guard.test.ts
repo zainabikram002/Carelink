@@ -20,6 +20,28 @@ function scenario(...responses: object[]) {
 }
 
 describe('server login guard', () => {
+  it('binds doctor reauthentication to a single emergency and category', async () => {
+    const { send, handle } = scenario({ active: { role: 'doctor' } }, { attempt: 'a' }, issued, { ok: true }, {})
+    const req = request({ role: 'doctor', confirmPrivate: { sessionId: 'emergency', category: 'lab' } })
+    req.headers.set('authorization', 'Bearer header.' + btoa(JSON.stringify({ session_id: 'doctor' })) + '.sig')
+    expect(await (await handle(req)).json()).toEqual({ confirmed: true })
+    expect(send.mock.calls[4]?.[0]).toBe(config.url + '/rest/v1/rpc/a_confirm_private')
+    expect(JSON.parse(String(send.mock.calls[4]?.[1]?.body))).toEqual({
+      current_login: 'doctor', fresh_login: 'session1', target: 'emergency', category: 'lab',
+    })
+    expect(send.mock.calls[5]?.[0]).toBe(config.url + '/auth/v1/logout?scope=local')
+  })
+
+  it('rejects a wildcard or mixed confirmation before exchanging a password', async () => {
+    const { send, handle } = scenario()
+    for (const fields of [{ category: '*' }, { category: 'lab', confirmSuspension: 'other' }]) {
+      const req = request({ ...fields, role: 'doctor', confirmPrivate: { sessionId: 'e', category: fields.category } })
+      req.headers.set('authorization', 'Bearer test')
+      expect(await (await handle(req)).json()).toEqual({ code: 'UNAUTHENTICATED' })
+    }
+    expect(send).not.toHaveBeenCalled()
+  })
+
   function confirmation() {
     const req = request({ site: 'admin', role: 'main_admin', confirmSuspension: 'target' }, config.admin)
     req.headers.set('authorization', 'Bearer header.' + btoa(JSON.stringify({ session_id: 'original' })) + '.sig')

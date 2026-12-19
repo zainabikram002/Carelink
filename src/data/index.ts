@@ -23,6 +23,9 @@ export const api: Api = workspace?.api ?? live!.api
 // Login activity never renews a doctor's separate patient-access session.
 export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()
 
+// Proposed A/C helpers. Mock and admin workspaces do not offer clinical access.
+export const emergencyAccess = site === 'portal' ? live?.emergency : undefined
+
 // Proposed A/D integration helper. Never persist or forward the password to the status RPC.
 export async function suspendAccount(userId: string, reason: string, password: string) {
   if (!live || site !== 'admin') throw new ApiError('FORBIDDEN')

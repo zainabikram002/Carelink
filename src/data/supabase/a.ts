@@ -2,11 +2,18 @@ import type { ModuleA } from '../../contract/api'
 import { siteRoles, type Site } from '../../contract/enums'
 import { ApiError, errorMessages, type ErrorCode } from '../../contract/errors'
 import { emergencyDeclaration } from '../../contract/schemas'
-import type { Notification, RoleContext, Session } from '../../contract/types'
+import type { Notification, RecordType, RoleContext, Session } from '../../contract/types'
 import type { GetClient } from './client'
 import { pendingA } from '../pending'
 
 type Result = { data: unknown; error: { message?: string } | null }
+
+type EmergencyState = { sessionId: string; eventId: string } & (
+  | { status: 'closed'; workplaceId: string; maskedRef: string
+      noteStatus: 'required' | 'submitted' | 'overdue'; noteDueAt: string }
+  | { status: 'active'; level: 'summary' | 'shared' | 'private'; privateCategory: RecordType | null
+      workplaceId: string; expiresAt: string }
+)
 
 function failure(message?: unknown): ApiError {
   return new ApiError(typeof message === 'string' && Object.hasOwn(errorMessages, message)
@@ -114,17 +121,35 @@ export function supabaseA(client: GetClient, site: Site) {
       markAllNotificationsRead: () => rpc('mark_all_notifications_read'),
     },
   }
-  async function confirmSuspension(target: string, password: string) {
-    if (site !== 'admin' || !target || !password) throw new ApiError('REAUTH_REQUIRED')
+  async function confirmPassword(password: string, action:
+    | { confirmSuspension: string }
+    | { confirmPrivate: { sessionId: string; category: RecordType } }) {
+    const admin = 'confirmSuspension' in action
+    if (!password || (admin ? site !== 'admin' : site !== 'portal')) throw new ApiError('REAUTH_REQUIRED')
     const db = client()
     const email = (await db.auth.getSession()).data.session?.user.email
     if (!email) throw new ApiError('UNAUTHENTICATED')
     const { error, data } = await db.functions.invoke('a-login-guard', {
-      body: { site, role: 'main_admin', email, password, confirmSuspension: target },
+      body: { site, role: admin ? 'main_admin' : 'doctor', email, password, ...action },
     })
     if (error || data?.confirmed !== true) {
       throw new ApiError(data?.code === 'RATE_LIMITED' ? 'RATE_LIMITED' : 'REAUTH_REQUIRED')
     }
   }
-  return { api, refreshLogin: () => session(true), confirmSuspension }
+  const emergency = {
+    state: (session_id: string) => rpc<EmergencyState>('a_emergency_state', { session_id }),
+    async expandPrivate(sessionId: string, category: RecordType, reason: string, password: string) {
+      if (!sessionId || reason.trim().length < 20 || reason.trim().length > 1000) throw new ApiError('VALIDATION_FAILED')
+      await confirmPassword(password, { confirmPrivate: { sessionId, category } })
+      return api.access.expandEmergencyAccess(sessionId, 'private', reason)
+    },
+    async submitOutcome(event_id: string, note: string) {
+      if (!note.trim() || note.length > 1000) throw new ApiError('VALIDATION_FAILED')
+      await rpc<void>('a_submit_emergency_outcome', { event_id, note })
+    },
+  }
+  return {
+    api, emergency, refreshLogin: () => session(true),
+    confirmSuspension: (target: string, password: string) => confirmPassword(password, { confirmSuspension: target }),
+  }
 }
