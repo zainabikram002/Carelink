@@ -1,4 +1,12 @@
-# Zayan · Module A · Day 4 local QA
+# Zayan · Module A · Day 5 standalone verification
+
+GitHub accepted the 20 local commits through `3f69f27` on `feature/core-security`. Main stayed at `3051ad1`. Follow-up commits `03f29a3` and `4db403e` add production browser checks, a same-origin asset fix and a repeatable [mock demo recording](DEMO.md). No teammate branch, hosted database or deployment was changed.
+
+Standalone checks passed on Node 24, Chrome and disposable PostgreSQL 15.20. See [verification results](SECURITY_TESTS.md). The mock video covers access controls only. Hosted verification and team acceptance are still open.
+
+Next, coordinate the [integration handoff](TEAM_INTEGRATION.md). B advanced to `6facf2b` after the pinned test at `4162f22`. Recheck B before relying on the earlier snapshot. C still needs review of the 55 strict diagnostics at `2d27272`. No D branch was available. Verify both deployments, hosted Auth and JWT enforcement, real RLS, notification delivery, scheduled expiry and the shared fictional journey before release. No live OTP or lookup approval is claimed.
+
+## Day 4 local QA
 
 On `feature/core-security`, `57d2e89` clears protected screens when another tab removes or replaces the site's login. Same-user token renewal preserves the current screen. `2ece9ae` improves mobile controls and keyboard focus during recovery. No shared interfaces, deployments or remote branches changed.
 

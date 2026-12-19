@@ -1,4 +1,14 @@
-# Module A Day 1 local demonstration
+# Module A access demonstration
+
+## Offline backup
+
+Run `npm run demo:record` from the repository root with Playwright Chromium and FFmpeg installed. For installed Chrome, set `PLAYWRIGHT_CHANNEL=chrome` and install the recording helper with `npx playwright install ffmpeg`. The script starts its own loopback mock servers on 5193 and 5194. It opens a fresh browser profile, blocks external requests and closes both servers at the end.
+
+Play `dist/demo/carelink-access.webm` locally. Keep the generated clip outside Git and the two deployment directories. The verified recording runs about 28 seconds at 1440 × 960. Captions identify mock mode. The browser clock advances to show the staff timeout. Protected destinations are placeholders.
+
+Suggested narration — “Amina signs in as a patient. Opening the doctor workspace directly gives her an access denial. The administration site requires its own login. After 13 idle minutes the administrator receives a warning. At 15 minutes the session ends.”
+
+## Interactive rehearsal
 
 1. Run both development commands from the README. Open the Portal at 360 px or wider and Administration at 768 px or wider.
 2. Select any role, choose **Use demo details**, then **Sign in**. Reload the protected placeholder page. A fictional role session should remain in this tab. No medical content is served.

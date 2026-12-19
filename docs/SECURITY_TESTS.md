@@ -1,5 +1,13 @@
 # Local checks · 19 December 2026 (Asia/Karachi)
 
+## Module A Day 5 · standalone
+
+The dependency tree resolved and npm audit reported zero vulnerabilities. TypeScript, ESLint, 44 Vitest tests, both production builds and both artifact checks passed. Chrome passed 13 mock tests, four intercepted setup and session tests, and four production bundle tests. Deno checked all four function entry points using its own package cache with `--node-modules-dir=none`. The initial invocation looked for Deno packages in the frontend installation.
+
+Run `npm run test:release` with Playwright Chromium or `PLAYWRIGHT_CHANNEL=chrome`. The test builds both sites with missing and synthetic settings under `dist/release-test`, intercepts requests and serves the generated assets and headers in Chrome. It verifies protected deep links, wrong-site rejection, disabled mock controls, the login guard request and generic rejection. All four initial runs detected blocked inline fonts. Vite now emits separate asset files and the policy explicitly restricts scripts to the site origin. The rerun passed. This emulates the SPA fallback locally and cannot establish actual Netlify routing.
+
+The standalone disposable database run below passed with RLS on 22 public tables, including the audit integrity and tamper checks. The test scheduler and fictional seed both passed two installation passes followed by their assertions. No hosted job or user was created.
+
 ## Module A Day 4 · local
 
 With Node 24 and Chrome, `npm ls --depth=0` and `npm run check` passed, including 44 Vitest tests and two build artifact checks. Set `PLAYWRIGHT_CHANNEL=chrome` for both browser suites.
