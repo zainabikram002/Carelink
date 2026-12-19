@@ -4,12 +4,31 @@ import type { Site } from '../../contract/enums'
 export type GetClient = () => SupabaseClient
 export type SupabaseAdapter<T> = (getClient: GetClient) => T
 
+const storageKey = (site: Site) => `carelink-${site}-auth`
+
+// Storage changes can invalidate a screen, never authorize one.
+export function watchLoginRemoval(site: Site, clear: () => void) {
+  function changed(event: StorageEvent) {
+    if (event.storageArea !== window.localStorage) return
+    if (event.key === null) return clear()
+    if (event.key !== storageKey(site)) return
+    if (!event.newValue) return clear()
+    try {
+      const previous = event.oldValue && JSON.parse(event.oldValue)?.user?.id
+      const next = JSON.parse(event.newValue)?.user?.id
+      if (!previous || previous !== next) clear()
+    } catch { clear() }
+  }
+  window.addEventListener('storage', changed)
+  return () => window.removeEventListener('storage', changed)
+}
+
 export function clientFor(site: Site, url?: string, anonKey?: string): GetClient {
   let client: SupabaseClient | undefined
   return () => {
     if (!url || !anonKey) throw new Error('Supabase configuration is incomplete.')
     client ??= createClient(url, anonKey, {
-      auth: { storageKey: `carelink-${site}-auth`, detectSessionInUrl: false },
+      auth: { storageKey: storageKey(site), detectSessionInUrl: false },
     })
     return client
   }

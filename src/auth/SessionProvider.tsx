@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { siteRoles, type UserRole } from '../contract/enums'
 import { ApiError } from '../contract/errors'
 import type { Session } from '../contract/types'
-import { api, data, demo, refreshLogin, site } from '../data'
+import { api, data, demo, refreshLogin, site, watchLoginRemoval } from '../data'
 import copy from '../i18n/en.json'
 
 interface SessionState {
@@ -35,10 +35,10 @@ function IdleWarning({ stay, leave }: { stay: () => void; leave: () => void }) {
     dialog.showModal()
     return () => dialog.close()
   }, [])
-  return <dialog ref={ref} aria-labelledby="idle-heading" onCancel={e => e.preventDefault()}
+  return <dialog ref={ref} aria-labelledby="idle-heading" aria-describedby="idle-description" onCancel={e => e.preventDefault()}
     className="m-auto w-[min(92vw,400px)] rounded-card p-6 text-navy backdrop:bg-navy/50">
     <h2 id="idle-heading" className="font-display text-xl font-bold">{copy.auth.warning}</h2>
-    <p className="my-4">{copy.auth.warningBody}</p>
+    <p id="idle-description" className="my-4">{copy.auth.warningBody}</p>
     <div className="flex flex-wrap gap-3">
       <button className="auth-primary flex-1" onClick={stay}>{copy.auth.stay}</button>
       <button className="rounded-control border border-line px-4" onClick={leave}>{copy.auth.logout}</button>
@@ -68,9 +68,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true
     if (!demo && !data.configured) { setSession(null); return }
-    api.auth.getSession().then(s => { if (active) replace(s) })
-      .catch(() => { if (active) setFailed(true) })
-    return () => { active = false }
+    const current = generation.current
+    const unsubscribe = watchLoginRemoval?.(() => replace(null))
+    api.auth.getSession().then(s => { if (active && current === generation.current) replace(s) })
+      .catch(() => { if (active && current === generation.current) setFailed(true) })
+    return () => { active = false; unsubscribe?.() }
   }, [replace])
 
   const signOut = useCallback(async (timedOut = false) => {
