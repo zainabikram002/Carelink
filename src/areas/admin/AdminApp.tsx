@@ -43,7 +43,7 @@ function Overview() {
           <StatCard label="Open security flags" value={stats.data?.openFlags ?? '–'} /><StatCard label="Hospitals · clinics · labs" value={stats.data ? `${stats.data.hospitals} · ${stats.data.clinics} · ${stats.data.labs}` : '–'} hint="Fictional demo records" />
         </div>)}
       <section aria-labelledby="ew"><h2 id="ew" className="mb-2 text-lg font-bold">Emergency sessions waiting for review</h2>
-        {waiting.length ? <ul className="grid gap-2">{waiting.map((e) => <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-white p-3"><span><b className="text-navy">{e.doctorName}</b> · {e.hospitalName} · {e.maskedPatient}<span className="block text-[13px] text-muted">{e.category} · {fmtDateTime(e.openedAt)}</span></span><StatusBadge status="awaiting_review" /></li>)}</ul> : <EmptyState title="Nothing waiting" body="Every emergency session has been reviewed." />}
+        {waiting.length ? <ul className="grid gap-2">{waiting.map((e) => <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-white p-3"><span><b className="text-navy">{e.doctorName}</b> · {e.hospitalName} · {e.maskedPatient}<span className="block text-[13px] text-muted">{fmtDateTime(e.openedAt)}</span></span><StatusBadge status="awaiting_review" /></li>)}</ul> : <EmptyState title="Nothing waiting" body="Every emergency session has been reviewed." />}
       </section>
       <div className="rounded-card border border-line bg-ice/60 p-4 text-[14px] text-navy">{NOTICE}</div>
     </Page>
@@ -66,7 +66,7 @@ function Verification() {
             columns={[
               { key: 'n', header: 'Name', sortValue: (r) => r.name, render: (r) => <span><b className="text-navy">{r.name}</b><span className="block text-[13px] text-muted">{r.detail}</span></span> },
               { key: 'at', header: 'Submitted', sortValue: (r) => r.submittedAt, render: (r) => fmtDateTime(r.submittedAt) }, { key: 'e', header: 'Evidence', render: (r) => r.evidence },
-              { key: 's', header: 'Status', render: (r) => <StatusBadge status={r.status} /> }, { key: 'a', header: '', render: (r) => (open(r) ? <Button size="sm" variant="secondary" onClick={() => { setSel(r); setNote(''); }}>Review</Button> : null) },
+              { key: 's', header: 'Status', render: (r) => <StatusBadge status={r.status} /> }, { key: 'a', header: '', render: (r) => (r.status === 'pending' ? <Button size="sm" variant="secondary" onClick={() => { setSel(r); setNote(''); }}>Review</Button> : null) },
             ]} />)}
       </Tabs>
       <Modal open={!!sel} title={`Review ${sel?.name ?? ''}`} onClose={() => setSel(null)}
@@ -79,13 +79,13 @@ function Verification() {
 }
 
 function AuditEmergency() {
-  const { api, actor } = useD(); const qc = useQueryClient(); const toast = useToast();
+  const { api, actor, isMock } = useD(); const qc = useQueryClient(); const toast = useToast();
   const [tab, setTab] = useState('emergency'); const [sel, setSel] = useState<EmergencyRow | null>(null); const [note, setNote] = useState(''); const [fresh, setFresh] = useState<string | null>(null);
   const em = useQuery({ queryKey: ['d', 'emerg'], queryFn: () => api.listEmergencies(actor) });
   const audit = useQuery({ queryKey: ['d', 'audit'], queryFn: () => api.listAudit(actor) });
   const chain = useQuery({ queryKey: ['d', 'chain'], queryFn: () => api.verifyAuditChain(actor) });
   const flags = useQuery({ queryKey: ['d', 'flags'], queryFn: () => api.listFlags(actor) });
-  const demo = useQuery({ queryKey: ['d', 'demo'], queryFn: () => api.demoChain(actor) });
+  const demo = useQuery({ queryKey: ['d', 'demo'], enabled: isMock, queryFn: () => api.demoChain(actor) });
   // Realtime stand-in: the live build subscribes to v_emergency_feed through Supabase Realtime.
   useEffect(() => api.subscribeEmergency(actor, (e) => { setFresh(e.id); toast.show(`Emergency access opened by ${e.doctorName}`, 'error'); qc.invalidateQueries({ queryKey: ['d'] }); }), [api, actor, qc, toast]);
   const review = useMutation({ mutationFn: (o: 'reviewed_ok' | 'flagged') => api.reviewEmergencyEvent(actor, sel!.id, o, note), onSuccess: () => { toast.show('Review saved.'); setSel(null); setNote(''); qc.invalidateQueries({ queryKey: ['d'] }); }, onError: (e) => toast.show(errMsg(e), 'error') });
@@ -98,7 +98,7 @@ function AuditEmergency() {
           <DataTable<EmergencyRow> caption="Emergency sessions" loading={em.isLoading} rows={em.data ?? []} empty={<EmptyState title="No emergency sessions" body="Break-glass sessions appear here as they open." />}
             columns={[
               { key: 'd', header: 'Doctor', render: (r) => <span className={r.id === fresh ? 'rounded bg-danger-soft px-1 font-bold text-danger-ink' : ''}><b className="text-navy">{r.doctorName}</b><span className="block text-[13px] text-muted">{r.hospitalName}</span></span> },
-              { key: 'p', header: 'Patient', render: (r) => <span className="font-mono text-[13px]">{r.maskedPatient}</span> }, { key: 'c', header: 'Category', render: (r) => r.category },
+              { key: 'p', header: 'Patient', render: (r) => <span className="font-mono text-[13px]">{r.maskedPatient}</span> },
               { key: 'o', header: 'Opened', sortValue: (r) => r.openedAt, render: (r) => fmtDateTime(r.openedAt) }, { key: 's', header: 'Session', render: (r) => <StatusBadge status={r.sessionStatus === 'active' ? 'active' : 'closed'} /> },
               { key: 'r', header: 'Review', render: (r) => <StatusBadge status={r.review} /> }, { key: 'a', header: '', render: (r) => <Button size="sm" variant="secondary" onClick={() => { setSel(r); setNote(r.reviewNote ?? ''); }}>{r.review === 'awaiting_review' ? 'Review' : 'View'}</Button> },
             ]} />)}
@@ -113,13 +113,13 @@ function AuditEmergency() {
         {tab === 'flags' && <DataTable<FlagRow> caption="Security flags" loading={flags.isLoading} rows={flags.data ?? []} empty={<EmptyState title="No flags" body="Suspicious patterns will be listed here." />}
           columns={[{ key: 'k', header: 'Pattern', render: (r) => <span className="font-mono text-[13px]">{r.kind}</span> }, { key: 'd', header: 'Detail', render: (r) => <span className="block max-w-md whitespace-normal">{r.detail}</span> }, { key: 't', header: 'Raised', render: (r) => fmtDateTime(r.at) }, { key: 's', header: 'Status', render: (r) => <StatusBadge status={r.status} /> }]} />}
       </Tabs>
-      <details className="rounded-card border border-line bg-white p-4"><summary className="cursor-pointer font-semibold text-navy">Demo tools</summary>
+      {isMock && <details className="rounded-card border border-line bg-white p-4"><summary className="cursor-pointer font-semibold text-navy">Demo tools</summary>
         <p className="mt-2 text-[14px] text-muted">These act on a separate chain of fictional entries. The real audit log above is never touched.</p>
         <div className="mt-3 flex flex-wrap items-center gap-3"><LogBadge result={demo.data?.result} />
           <Button size="sm" variant="danger" onClick={() => demoAct.mutate('tamper')}>Test Log Integrity</Button><Button size="sm" variant="secondary" onClick={() => demoAct.mutate('reset')}>Reset</Button><Button size="sm" variant="secondary" onClick={() => demoAct.mutate('sim')}>Simulate emergency alert</Button></div>
-      </details>
+      </details>}
       <Modal open={!!sel} title="Emergency session review" onClose={() => setSel(null)} footer={sel?.review === 'awaiting_review' ? <><Button variant="danger" loading={review.isPending} disabled={note.trim().length < 10} onClick={() => review.mutate('flagged')}>Flag</Button><Button loading={review.isPending} onClick={() => review.mutate('reviewed_ok')}>Mark reviewed</Button></> : <Button variant="secondary" onClick={() => setSel(null)}>Close</Button>}>
-        {sel && <div className="grid gap-3"><p><b className="text-navy">{sel.doctorName}</b> · {sel.hospitalName} · <span className="font-mono">{sel.maskedPatient}</span></p><p className="text-[14px] text-muted">{sel.category} · opened {fmtDateTime(sel.openedAt)}</p><p className="rounded-control bg-paper p-3 text-[14px]">Doctor’s stated reason: {sel.reason}</p>
+        {sel && <div className="grid gap-3"><p><b className="text-navy">{sel.doctorName}</b> · {sel.hospitalName} · <span className="font-mono">{sel.maskedPatient}</span></p><p className="text-[14px] text-muted">Opened {fmtDateTime(sel.openedAt)}</p>
           <Field label="Reviewer note" hint="At least 10 characters to flag.">{(id, d) => <Textarea id={id} aria-describedby={d} value={note} readOnly={sel.review !== 'awaiting_review'} onChange={(e) => setNote(e.target.value)} />}</Field></div>}
       </Modal>
     </Page>

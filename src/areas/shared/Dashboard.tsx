@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useSession } from '../../auth/SessionProvider'
 import { data } from '../../data'
 import { ToastProvider } from '../../ui/components'
@@ -28,7 +29,16 @@ const Demo = import.meta.env.DEV ? lazy(async () => {
 }) : null
 
 export function Dashboard() {
-  return <ToastProvider><Suspense fallback={<p role="status">Loading workspace…</p>}>
+  const {session} = useSession()
+  const a = session?.active
+  if (!a || !['main_admin','hospital_admin'].includes(a.role)) return null
+  return <ScopedDashboard key={JSON.stringify([a.userId,a.role,a.ctxId])} />
+}
+
+// Never reuse an earlier login's query results, dialogs or toast messages.
+function ScopedDashboard() {
+  const [client] = useState(()=>new QueryClient({defaultOptions:{queries:{retry:false}}}))
+  return <QueryClientProvider client={client}><ToastProvider><Suspense fallback={<p role="status">Loading workspace…</p>}>
     {Demo && data.mode === 'mock' ? <Demo /> : <LiveAdmin />}
-  </Suspense></ToastProvider>
+  </Suspense></ToastProvider></QueryClientProvider>
 }

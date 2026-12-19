@@ -48,7 +48,9 @@ async function makeDemoChain(): Promise<AuditRow[]> {
   const t = ['auth.login', 'access.session_opened', 'record.created', 'access.session_ended', 'emergency.open', 'emergency.reviewed'];
   return buildChain(t.map((action, i) => ({ seq: i + 1, at: iso(-(t.length - i) * H), actorRole: i % 2 ? 'doctor' : 'patient', actorLabel: 'Demo user', action, target: 'Fictional demo entry', result: 'ok' as const })));
 }
+const clinicOwners = new Map<string,string>()
 async function makeState(): Promise<State> {
+  fixtures.pendingClinicApplicationIds.forEach((id,i)=>clinicOwners.set(id,i===0?fixtures.samira.id:fixtures.doctors[2]!.id))
   const docs: Doc[] = fixtures.doctors.map((doctor,i) => ({
     id:doctor.id, name:doctor.name, email: fixtures.accounts.find(a=>a.userId===doctor.userId)!.email,
     licence:doctor.licence==='approved'?'approved':'pending',
@@ -77,8 +79,8 @@ async function makeState(): Promise<State> {
     v(9, 'clinic', 'Garden Town Clinic', 'Dr. Noor Aziz · Lahore', 'Premises and licence (fictional placeholder)', 3),
   ];
   const emerg: EmergencyRow[] = [
-    { id: fixtures.emergencyEvents[0]!.id, doctorName: 'Dr. Samira Khan', hospitalName: 'City General', maskedPatient: maskCarelinkId('CL-DEMO-0042'), category: 'Unconscious', reason: 'Patient arrived unconscious with no companion; checking allergies before treatment.', openedAt: iso(-3 * H), expiresAt: iso(-1 * H), sessionStatus: 'closed', review: 'awaiting_review' },
-    { id: fixtures.emergencyEvents[1]!.id, doctorName: 'Dr. Hina Khan', hospitalName: 'Central Hospital', maskedPatient: 'CL-••••-7K2Q', category: 'Critical trauma', reason: 'Road accident patient unable to communicate; needed blood group and allergy summary.', openedAt: iso(-30 * H), expiresAt: iso(-28 * H), sessionStatus: 'closed', review: 'reviewed_ok', reviewNote: 'Reason matches the case. No concerns.' },
+    { id: fixtures.emergencyEvents[0]!.id, doctorName: 'Dr. Samira Khan', hospitalName: 'City General', maskedPatient: maskCarelinkId('CL-DEMO-0042'), openedAt: iso(-3 * H), expiresAt: iso(-1 * H), sessionStatus: 'closed', review: 'awaiting_review' },
+    { id: fixtures.emergencyEvents[1]!.id, doctorName: fixtures.samira.name, hospitalName: fixtures.central.name, maskedPatient: maskCarelinkId(fixtures.amina.carelinkId), openedAt: iso(-30 * H), expiresAt: iso(-28 * H), sessionStatus: 'closed', review: 'reviewed_ok', reviewNote: 'Reason matches the case. No concerns.' },
   ];
   const flags: FlagRow[] = [
     { id: fixtures.flagIds[0]!, kind: 'emergency_no_outcome_note', detail: 'Emergency session closed more than 24 hours ago without an outcome note.', at: iso(-6 * H), status: 'open' },
@@ -97,11 +99,11 @@ async function makeState(): Promise<State> {
 
 let S: State;
 let ready = makeState().then((s) => { S = s; });
-export async function resetD(): Promise<void> { ready = makeState().then((s) => { S = s; }); await ready; }
+export async function resetD(): Promise<void> { clinicOwners.clear(); ready = makeState().then((s) => { S = s; }); await ready; }
 const listeners = new Set<(e: EmergencyRow) => void>();
 
-const needHospital = (a: DActor): string => { if (a.role !== 'hospital_admin' || !a.hospitalId) throw new ApiError('FORBIDDEN', 'Hospital admin access only.'); return a.hospitalId; };
-const needMain = (a: DActor) => { if (a.role !== 'main_admin') throw new ApiError('FORBIDDEN', 'CareLink admin access only.'); };
+const needHospital = (a: DActor): string => { if (a.role !== 'hospital_admin' || !a.hospitalId || !fixtures.accounts.some(x=>x.role===a.role && x.userId===a.userId && x.ctxId===a.hospitalId && x.status==='active')) throw new ApiError('FORBIDDEN', 'Hospital admin access only.'); return a.hospitalId; };
+const needMain = (a: DActor) => { if (a.role !== 'main_admin' || a.userId !== D_IDS.mainAdmin) throw new ApiError('FORBIDDEN', 'CareLink admin access only.'); };
 async function audit(a: DActor, action: string, target: string, result: 'ok' | 'denied' = 'ok') {
   const prev = S.audit.length ? S.audit[S.audit.length - 1] : undefined;
   S.audit.push(await link(prev?.rowHash ?? GENESIS, { seq: (prev?.seq ?? 0) + 1, at: new Date().toISOString(), actorRole: a.role, actorLabel: a.role === 'main_admin' ? 'CareLink Admin' : `${hospName(a.hospitalId ?? '')} Admin`, action, target, result }));
@@ -155,13 +157,14 @@ export const dMock: DApi = {
   },
   async getPlatformStats(a) {
     await ready; needMain(a);
-    return { patients: 5, doctors: S.docs.length, hospitals: HOSPITALS.length, clinics: 1, labs: 2, pendingVerifications: S.verifs.filter((v) => v.status === 'pending').length, activeEmergencies: S.emerg.filter((e) => e.sessionStatus === 'active').length, openFlags: S.flags.filter((f) => f.status !== 'closed').length };
+    return { patients: 5, doctors: S.docs.length, hospitals: HOSPITALS.length, clinics: 1 + S.verifs.filter(v=>v.kind==="clinic" && v.status==="approved").length, labs: 2, pendingVerifications: S.verifs.filter((v) => v.status === 'pending').length, activeEmergencies: S.emerg.filter((e) => e.sessionStatus === 'active').length, openFlags: S.flags.filter((f) => f.status !== 'closed').length };
   },
   async listVerifications(a, kind) { await ready; needMain(a); return clone(S.verifs.filter((v) => v.kind === kind)); },
   async reviewVerification(a, kind, id, d, note) {
     await ready; needMain(a); const v = S.verifs.find((x) => x.id === id && x.kind === kind); if (!v) throw new ApiError('NOT_FOUND');
-    if (v.status !== 'pending' && v.status !== 'info_requested') throw new ApiError('INVALID_TRANSITION', 'This item was already decided.');
+    if (v.status !== 'pending') throw new ApiError('INVALID_TRANSITION', 'This item was already decided.');
     if (d !== 'approve' && (!note || note.trim().length < 3)) throw new ApiError('VALIDATION_FAILED', 'A short note is required.');
+    if (kind === "clinic") { await reviewClinic(a,id,d,note ?? ""); return clone(v); }
     v.status = d === 'approve' ? 'approved' : d === 'reject' ? 'rejected' : 'info_requested'; v.note = note?.trim() || undefined;
     if (kind === 'doctor' && d === 'approve') for (const doc of S.docs.filter((x) => x.name === v.name)) { doc.licence = 'approved'; S.affs.filter((x) => x.doctorId === doc.id).forEach((x) => { x.licenceStatus = 'approved'; }); }
     await audit(a, `verification.${kind}_${v.status}`, v.name); return clone(v);
@@ -169,6 +172,7 @@ export const dMock: DApi = {
   async listEmergencies(a) { await ready; needMain(a); return clone(S.emerg); },
   async reviewEmergencyEvent(a, id, outcome, note) {
     await ready; needMain(a); const e = S.emerg.find((x) => x.id === id); if (!e) throw new ApiError('NOT_FOUND');
+    if (e.review !== 'awaiting_review') throw new ApiError('INVALID_TRANSITION');
     if (outcome === 'flagged' && note.trim().length < 10) throw new ApiError('VALIDATION_FAILED', 'Explain the flag in at least 10 characters.');
     e.review = outcome; e.reviewNote = note.trim() || undefined; await audit(a, 'emergency.reviewed', `${e.doctorName} · ${e.maskedPatient} · ${outcome}`); return clone(e);
   },
@@ -181,7 +185,82 @@ export const dMock: DApi = {
   async demoReset(a) { await ready; needMain(a); S.demo = await makeDemoChain(); },
   async demoSimulateEmergency(a) {
     await ready; needMain(a);
-    const e: EmergencyRow = { id: fx(0x610 + S.emerg.length), doctorName: 'Dr. Noor Aziz', hospitalName: 'City General', maskedPatient: 'CL-••••-' + Math.random().toString(36).slice(2, 6).toUpperCase(), category: 'Cannot communicate', reason: 'Simulated alert for the demo. Fictional.', openedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 2 * H).toISOString(), sessionStatus: 'active', review: 'awaiting_review' };
+    const e: EmergencyRow = { id: fx(0x610 + S.emerg.length), doctorName: 'Dr. Noor Aziz', hospitalName: 'City General', maskedPatient: 'CL-••••-' + Math.random().toString(36).slice(2, 6).toUpperCase(), openedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 2 * H).toISOString(), sessionStatus: 'active', review: 'awaiting_review' };
     S.emerg.unshift(e); await audit(a, 'emergency.open', `${e.doctorName} · ${e.maskedPatient}`); listeners.forEach((f) => f(clone(e))); return clone(e);
   },
 };
+
+type RequestResult = import('../../contract/types').Request
+type Fields = import('../../contract/types').Fields
+
+export async function doctorRequest(userId:string, op:'submit'|'respond'|'accept'|'withdraw'|'apply'|'withdrawClinic',
+  id:string, fields:Fields={}):Promise<RequestResult> {
+  await ready
+  const doctor = fixtures.doctors.find(d=>d.userId===userId)
+  const doc = S.docs.find(d=>d.id===doctor?.id)
+  if(!doc) throw new ApiError('FORBIDDEN')
+  const actor:DActor={userId,role:'doctor'}
+  if(op==='apply') {
+    const name=typeof fields.name==='string'?fields.name.trim():''
+    if(!name || name.length>150) throw new ApiError('VALIDATION_FAILED')
+    if(S.verifs.some(v=>v.kind==='clinic' && clinicOwners.get(v.id)===doc.id &&
+      isActiveRequest(v.status) && v.name.toLowerCase()===name.toLowerCase())) throw new ApiError('DUPLICATE_ACTIVE_REQUEST')
+    const key=crypto.randomUUID()
+    clinicOwners.set(key,doc.id)
+    S.verifs.push({id:key,kind:'clinic',name,detail:doc.name,evidence:'Fictional application',submittedAt:iso(0),status:'pending'})
+    await audit(actor,'clinic.apply','Clinic application')
+    return {id:key,status:'pending'}
+  }
+  if(op==='withdrawClinic') {
+    const row=S.verifs.find(v=>v.kind==='clinic' && v.id===id)
+    if(!row || clinicOwners.get(id)!==doc.id) throw new ApiError('FORBIDDEN')
+    if(row.status!=='pending' && row.status!=='info_requested') throw new ApiError('INVALID_TRANSITION')
+    row.status='withdrawn'
+    await audit(actor,'clinic.withdraw','Clinic application')
+    return {id,status:'withdrawn'}
+  }
+  const department=typeof fields.department==='string'?fields.department.trim().slice(0,120):''
+  if(op==='submit') {
+    if(!HOSPITALS.some(h=>h.id===id)) throw new ApiError('VALIDATION_FAILED')
+    if(S.affs.some(a=>a.doctorId===doc.id && a.hospitalId===id && isActiveRequest(a.status)))
+      throw new ApiError('DUPLICATE_ACTIVE_REQUEST')
+    const key=crypto.randomUUID()
+    S.affs.push({id:key,doctorId:doc.id,doctorName:doc.name,hospitalId:id,registrationNo:doc.reg,
+      specialisation:doc.specialisation,requestedAt:iso(0),initiatedBy:'doctor',licenceStatus:doc.licence,
+      status:'pending',submittedInfo:department})
+    await audit(actor,'affiliation.submit',hospName(id))
+    return {id:key,status:'pending'}
+  }
+  const row=S.affs.find(a=>a.id===id && a.doctorId===doc.id)
+  if(!row) throw new ApiError('FORBIDDEN')
+  if(op==='accept' && row.initiatedBy==='hospital' && row.status==='pending') row.status='approved'
+  else if(op==='respond' && row.status==='info_requested') {
+    row.status='pending'
+    if(department) row.submittedInfo=department
+  } else if(op==='withdraw' && ['pending','info_requested'].includes(row.status)) row.status='withdrawn'
+  else throw new ApiError('INVALID_TRANSITION')
+  await audit(actor,'affiliation.'+op,hospName(row.hospitalId))
+  return {id,status:row.status}
+}
+
+export async function reviewClinic(actor:DActor,id:string,decision:import('../../contract/enums').AffiliationDecision,note:string):Promise<RequestResult> {
+  await ready
+  needMain(actor)
+  const row=S.verifs.find(v=>v.id===id && v.kind==='clinic')
+  if(!row) throw new ApiError('FORBIDDEN')
+  if(NOTE_REQUIRED.includes(decision) && !note.trim()) throw new ApiError('VALIDATION_FAILED')
+  row.status=nextStatus(row.status,decision)
+  row.note=note.trim()
+  await audit(actor,'clinic.'+decision,'Clinic application')
+  return {id,status:row.status}
+}
+
+export async function adminMetadata(actor:DActor) {
+  await ready
+  needMain(actor)
+  return {
+    events:S.emerg.map(e=>({id:e.id,patientMaskedId:e.maskedPatient,openedAt:e.openedAt,status:e.review,
+      doctorUserId:fixtures.doctors.find(d=>d.name===e.doctorName)!.userId})),
+    activity:S.audit.map(r=>({id:fixtures.auditIds[r.seq-1]??fx(0x900+r.seq),actorUserId:null,action:r.action,createdAt:r.at})).reverse(),
+  }
+}

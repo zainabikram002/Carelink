@@ -9,7 +9,7 @@ import { sessionBoundB } from './session-bound'
 
 export function createMockWorkspace(site: Site, storage?: Storage) {
   const { auth, demo } = createMockAuth(site, storage)
-  const api: Api = { ...mockA(auth), ...sessionBoundB(auth, mockB(), site === 'portal'), ...mockC(), ...mockD() }
+  const api: Api = { ...mockA(auth), ...sessionBoundB(auth, mockB(), site === 'portal'), ...mockC(), ...mockD(auth, site) }
   return { api, demo }
 }
 

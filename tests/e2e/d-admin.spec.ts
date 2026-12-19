@@ -19,7 +19,7 @@ test('portal landing opens public sign in',async ({page})=>{
   await expect(page.getByRole('heading',{level:1})).toContainText('One medical history')
   await widths(page)
   await page.getByRole('link',{name:/Sign in or create account/}).click()
-  await expect(page).toHaveURL(/signin/)
+  await expect(page).toHaveURL('http://127.0.0.1:5173/signin')
 })
 
 test('hospital approval and restricted main admin route',async ({page})=>{
@@ -56,4 +56,16 @@ test('verification queue approves a fictional licence',async({page})=>{
   await page.getByRole('button',{name:'Approve',exact:true}).click()
   await expect(row).toContainText('Approved')
   await widths(page)
+})
+
+test('main admin sees masked emergency metadata and cannot enter hospital routes',async({page})=>{
+  await login(page,'main_admin')
+  await page.getByRole('link',{name:'Audit and emergency review'}).click()
+  await page.getByRole('button',{name:'Review',exact:true}).first().click()
+  const dialog=page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText('0042')
+  await expect(dialog).not.toContainText(/Amina Yusuf|CL-DEMO-0042|penicillin|stated reason|unconscious|critical trauma/i)
+  await page.goto('http://127.0.0.1:5174/hospital/affiliations')
+  await expect(page.getByText('403 · Access denied')).toBeVisible()
 })

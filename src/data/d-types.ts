@@ -25,14 +25,14 @@ export interface SlotRow {
 }
 export interface VerificationRow {
   id: string; kind: VerificationKind; name: string; detail: string; submittedAt: string; evidence: string;
-  status: 'pending' | 'info_requested' | 'approved' | 'rejected'; note?: string;
+  status: RequestStatus; note?: string;
 }
 export interface AuditRow {
   seq: number; at: string; actorRole: string; actorLabel: string; action: string; target: string;
   result: 'ok' | 'denied'; prevHash: string; rowHash: string;
 }
 export interface EmergencyRow {
-  id: string; doctorName: string; hospitalName: string; maskedPatient: string; category: string; reason: string;
+  id: string; doctorName: string; hospitalName: string; maskedPatient: string;
   openedAt: string; expiresAt: string; sessionStatus: 'active' | 'closed';
   review: 'awaiting_review' | 'reviewed_ok' | 'flagged'; reviewNote?: string;
 }
