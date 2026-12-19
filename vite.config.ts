@@ -9,8 +9,12 @@ export default defineConfig(({ command, mode }) => {
   const origin = env.VITE_SUPABASE_URL && new URL(env.VITE_SUPABASE_URL).origin
   const connections = origin ? ` ${origin} ${origin.replace(/^http/, 'ws')}` : ''
   return {
+    cacheDir: process.env.CARELINK_SETUP_TEST === '1'
+      ? resolve(import.meta.dirname, 'node_modules/.vite-setup', mode) : undefined,
     define: { 'import.meta.env.VITE_DATA_MODE': JSON.stringify(data.mode) },
     envDir: import.meta.dirname,
+    // Keep small fonts and images on the site's own origin under the production CSP.
+    build: { assetsInlineLimit: 0 },
     plugins: [react(), {
       name: 'carelink-netlify-headers',
       apply: 'build',
@@ -20,7 +24,7 @@ export default defineConfig(({ command, mode }) => {
           fileName: '_headers',
           source: [
             '/*',
-            `  Content-Security-Policy: default-src 'self'; connect-src 'self'${connections}; frame-ancestors 'none'; object-src 'none'; base-uri 'self'`,
+            `  Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'${connections}; frame-ancestors 'none'; object-src 'none'; base-uri 'self'`,
             '  X-Frame-Options: DENY',
             '  Referrer-Policy: no-referrer',
             '  Strict-Transport-Security: max-age=31536000',

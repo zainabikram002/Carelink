@@ -71,10 +71,15 @@ test('rejects empty and wrong-role credentials without identifying an account', 
 })
 
 test('mock recovery changes a fictional password only for this page', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
   await page.goto(portal)
   await page.getByRole('button', { name: /Use demo details/ }).click()
   await page.getByRole('button', { name: 'Forgot password?' }).click()
+  await expect(page.locator('#reset-email')).toBeFocused()
   await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.locator('#code')).toBeFocused()
+  await expect(page.locator('#code')).toHaveValue('')
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(320)
   await page.getByLabel(/Mock OTP/).fill('123456')
   await page.getByLabel('New password').fill('Test-recovery-2026')
   await page.getByRole('button', { name: 'Reset password' }).click()
@@ -86,10 +91,14 @@ test('mock recovery changes a fictional password only for this page', async ({ p
 })
 
 test('idle warning allows renewal, then signs staff out after 15 minutes', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
   await page.clock.install()
   await page.goto(admin)
   await login(page)
   await page.clock.fastForward('13:01')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveAccessibleDescription(/inactivity/)
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByRole('button', { name: 'Stay signed in' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)

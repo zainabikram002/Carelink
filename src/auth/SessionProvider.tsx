@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { siteRoles, type UserRole } from '../contract/enums'
 import { ApiError } from '../contract/errors'
 import type { Session } from '../contract/types'
-import { api, demo, site } from '../data'
+import { api, data, demo, refreshLogin, site, watchLoginRemoval } from '../data'
 import copy from '../i18n/en.json'
 
 interface SessionState {
@@ -35,10 +35,10 @@ function IdleWarning({ stay, leave }: { stay: () => void; leave: () => void }) {
     dialog.showModal()
     return () => dialog.close()
   }, [])
-  return <dialog ref={ref} aria-labelledby="idle-heading" onCancel={e => e.preventDefault()}
+  return <dialog ref={ref} aria-labelledby="idle-heading" aria-describedby="idle-description" onCancel={e => e.preventDefault()}
     className="m-auto w-[min(92vw,400px)] rounded-card p-6 text-navy backdrop:bg-navy/50">
     <h2 id="idle-heading" className="font-display text-xl font-bold">{copy.auth.warning}</h2>
-    <p className="my-4">{copy.auth.warningBody}</p>
+    <p id="idle-description" className="my-4">{copy.auth.warningBody}</p>
     <div className="flex flex-wrap gap-3">
       <button className="auth-primary flex-1" onClick={stay}>{copy.auth.stay}</button>
       <button className="rounded-control border border-line px-4" onClick={leave}>{copy.auth.logout}</button>
@@ -52,8 +52,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [expired, setExpired] = useState(false)
   const [failed, setFailed] = useState(false)
   const [warning, setWarning] = useState(false)
+  const generation = useRef(0)
+  const refreshing = useRef(false)
+  const refreshedAt = useRef(0)
 
   const replace = useCallback((value: Session | null, timedOut = false) => {
+    generation.current++
+    refreshedAt.current = 0
     queries.clear()
     setWarning(false)
     setExpired(timedOut)
@@ -62,11 +67,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true
-    // Keep live mode closed until the server login guard and role RPCs are available.
-    if (!demo) { setSession(null); return }
-    api.auth.getSession().then(s => { if (active) replace(s) })
-      .catch(() => { if (active) setFailed(true) })
-    return () => { active = false }
+    if (!demo && !data.configured) { setSession(null); return }
+    const current = generation.current
+    const unsubscribe = watchLoginRemoval?.(() => replace(null))
+    api.auth.getSession().then(s => { if (active && current === generation.current) replace(s) })
+      .catch(() => { if (active && current === generation.current) setFailed(true) })
+    return () => { active = false; unsubscribe?.() }
   }, [replace])
 
   const signOut = useCallback(async (timedOut = false) => {
@@ -74,12 +80,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try { await api.auth.signOut() } catch { setFailed(true) }
   }, [replace])
 
-  const stay = useCallback(() => {
-    const next = demo?.touch()
-    if (!next || !valid(next)) { void signOut(true); return }
-    setSession(next)
-    setWarning(false)
-  }, [signOut])
+  const stay = useCallback(async () => {
+    if (refreshing.current || !session) return
+    const current = generation.current
+    refreshing.current = true
+    try {
+      const next = await refreshLogin()
+      if (generation.current !== current) return
+      if (!next || !valid(next) || next.active.userId !== session.active.userId ||
+          next.active.role !== session.active.role || next.active.ctxId !== session.active.ctxId ||
+          next.active.ctxType !== session.active.ctxType) {
+        await signOut(true)
+        return
+      }
+      refreshedAt.current = Date.now()
+      setSession(next)
+      setWarning(false)
+    } catch {
+      if (generation.current === current) await signOut(true)
+    } finally {
+      refreshing.current = false
+    }
+  }, [session, signOut])
 
   useEffect(() => {
     if (!session) return
@@ -91,7 +113,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const activity = () => {
       if (remaining() <= 0) void signOut(true)
       else if (remaining() <= 120_000) setWarning(true)
-      else stay()
+      else if (demo || Date.now() - refreshedAt.current >= 30_000) void stay()
     }
     const warnTimer = window.setTimeout(check, Math.max(0, remaining() - 120_000))
     const endTimer = window.setTimeout(check, Math.max(0, remaining()))
@@ -124,9 +146,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   async function switchRole(role: UserRole) {
+    const current = ++generation.current
     const ctx = await api.auth.resolveActiveRole(role)
     await api.auth.switchRoleContext(role, ctx.ctxType, ctx.ctxId)
     const next = await api.auth.getSession()
+    if (generation.current !== current) throw new ApiError('FORBIDDEN')
     if (!next || !valid(next) || next.active.role !== role) {
       await signOut()
       throw new ApiError('FORBIDDEN')

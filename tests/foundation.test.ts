@@ -67,9 +67,13 @@ describe('fixtures and adapters', () => {
     const mock = createMockApi()
     const live = createSupabaseApi('portal')
     expect(Object.keys(mock)).toEqual(Object.keys(live))
+    for (const area of ['patient', 'records', 'lab'] as const) {
+      expect(Object.keys(mock[area]).sort()).toEqual(Object.keys(live[area]).sort())
+    }
+    await expect(mock.patient.getProfile()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
+    await expect(live.patient.getProfile()).rejects.toThrow(AdapterPendingError)
     for (const api of [mock, live]) {
-      await expect(api.auth.recordConsent(createFixtures().amina.userId, 'terms', '1')).rejects.toThrow(AdapterPendingError)
-      await expect(api.patient.getProfile()).rejects.toThrow(AdapterPendingError)
+      await expect(api.access.reviewLookupRequest(createFixtures().amina.id, 'reject', 'test')).rejects.toThrow(AdapterPendingError)
       await expect(api.booking.searchProviders({})).rejects.toThrow(AdapterPendingError)
       await expect(api.admin.getPlatformStats()).rejects.toThrow(AdapterPendingError)
     }

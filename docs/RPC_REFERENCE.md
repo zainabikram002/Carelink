@@ -1,6 +1,6 @@
 # Proposed API catalog
 
-The [typed contract](../src/contract/api.ts) gives the ordered §4.4 parameter names and proposed results. [Data shapes](../src/contract/types.ts), [status values](../src/contract/enums.ts), [initial validation](../src/contract/schemas.ts) and [18 error messages](../src/contract/errors.ts) await approval. Day 1 implements only the local `api.auth` methods listed in [Module A progress](PROGRESS_A.md). There are no live endpoints. Optional catalog signatures reserve names only.
+The [typed contract](../src/contract/api.ts) gives the ordered §4.4 parameter names and proposed results. [Data shapes](../src/contract/types.ts), [status values](../src/contract/enums.ts), [initial validation](../src/contract/schemas.ts) and [18 error messages](../src/contract/errors.ts) await approval. See [Module A progress](PROGRESS_A.md) for the implemented subset, mock boundaries and outstanding decisions. No hosted deployment has been verified.
 
 The frontend calls camelCase methods, for example `api.booking.bookAppointment(slotId, patientId, visitType, purpose)`. The adapter maps to named RPC fields `slot_id`, `patient_id`, `visit_type`, `purpose`. Map snake_case rows to camelCase results. Reject known server codes with `ApiError`. Never forward raw exceptions, credentials, medical details or stack traces.
 
@@ -20,6 +20,31 @@ The frontend calls camelCase methods, for example `api.booking.bookAppointment(s
 | C | `api.booking` | `search_providers`, `book_appointment`, `reschedule_appointment`, `cancel_appointment`, `set_appointment_outcome`, `upsert_availability`, `manage_hospital_slots` | — |
 | D | `api.affiliations` | `submit_affiliation_request`, `respond_affiliation_info`, `accept_hospital_invite`, `withdraw_request`, `invite_doctor`, `review_affiliation`, `submit_clinic_application`, `review_clinic_application` | — |
 | D | `api.admin` | `assisted_register_patient`, `resolve_dispute`, `add_investigation_note`, `update_platform_setting` | `getHospitalStats`, `getPlatformStats`, `listActivity`, `getEmergencyFeed`, `exportAuditCsv` |
+
+## Emergency follow-up
+
+Proposed Module A helpers for C are available as `emergencyAccess` from `src/data` in a Supabase portal workspace. Mock and admin callers get `undefined`. No shared contract signatures have changed.
+
+- Call `state(sessionId)` for server metadata. The original login can see the active level, approved category and effective expiry. The original doctor can use a new valid doctor login for closed events. A closed event exposes only session, workplace and event references, a masked event label, `noteStatus` and `noteDueAt`. A closed event never returns note text, clinical data or a new grant. An expired session may report `ACCESS_EXPIRED` until the reaper records its closure.
+- Use `api.access.expandEmergencyAccess(sessionId, 'shared', reason)` before `emergencyAccess.expandPrivate(sessionId, category, reason, password)`. Each justification must be distinct and 20–1,000 characters. The password goes only to the login guard. A one-use confirmation binds the original doctor login and emergency to one category for up to two minutes. Use a shared RecordType value. Do not retain credentials in state after submission. Reload the level from the server after any uncertain result.
+- B must perform each private record read in a trusted routine calling `public.has_private_emergency_access(session_id, patient_id, category)` with the patient and category from the stored row. Also apply B’s record eligibility rules. Generic private access still returns false. C must combine A metadata with B’s authorized reads. There is no record endpoint here.
+- Use `submitOutcome(eventId, note)` within 24 hours after closure. Only the original doctor can submit once. The note is restricted to 1–1,000 characters. The existing service-only reaper checks for missing notes 24 hours after closure and pending reviews 72 hours after event creation. D can use the metadata flags `emergency_outcome_overdue` and `emergency_review_overdue` in its review workflow. Late notes are blocked pending agreement on exceptional cases.
+
+## Booking integration
+
+Proposal for Fatima and Zayan, tested against C draft `f645665`. For an appointment, call `api.access.requestAccess(appointment.id, 'appointment', reason, ctx)`. This interprets the existing `patient_ref` parameter as the booking UUID. The database derives the actual patient from that row and validates the signed-in doctor, active workplace, slot, status and time limits. No booking tables means no grant. P1 lookup remains disabled. B must use checked server reads for shared content. This does not authorize private records.
+
+- `c_booking_context()` returns the actor’s patient ID, doctor ID and location, or hospital ID according to the current login. `doctorId` maps to `doctors.id`, while access sessions store `doctors.user_id`.
+- `c_booking_event(action,payload)` runs inside C’s transaction. Booking records audit and inbox events for the patient and doctor. Cancellation, completion and no-show also close linked sessions. Only trusted owner routines may call either helper. Any future rescheduling flow must close the old session before moving a slot.
+- C owns its draft schema and provider data. A and C must agree on the real `c_bookable_providers()` implementation using verified affiliations and specialty data. The disposable fixture is never a deployment dependency.
+
+## Account integration
+
+For new fictional staff addresses, use the proposed [local setup flow](ACCOUNT_SETUP.md). The `inviteStaff(orgType, orgId, email)` helper calls the account setup function from the admin site. Use `api.auth.requestPasswordReset(email)` and `api.auth.resetPassword(code, password)` on the appropriate sign-in site. The setup code identifies the invitation or recovery flow. These local helpers require explicit Mailpit configuration.
+
+- D can use `api.verification.provisionOrgUser(orgType, orgId, email)` as a main admin. Use `hospital` for a hospital admin or `laboratory` for lab staff. The return ID is the user UUID. The organization must be active and approved. The email must identify a confirmed Supabase Auth user. Missing profiles use the confirmed address as a temporary display name. This does not send email or create passwords.
+- Proposed helper for D's admin form is `suspendAccount(userId, reason, password)` from `src/data`. Keep the password only in the form until submission and clear it immediately. The login guard checks the existing main admin context, uses the same rate-limited password exchange, binds a single confirmation to that admin login and target for two minutes and discards the temporary session. The helper calls the unchanged `api.verification.setAccountStatus` RPC. A direct suspension without confirmation fails with `REAUTH_REQUIRED`.
+- For reactivation use `api.verification.setAccountStatus(userId, 'active', reason)`. Only a suspended account can be reactivated. Self-changes are denied. Suspension ends all bound logins and linked doctor and patient access sessions. Old logins stay closed after reactivation. The reason stays in restricted investigation notes. Clinical contributions remain intact.
 
 ## Cross-module interfaces
 

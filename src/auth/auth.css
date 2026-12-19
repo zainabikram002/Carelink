@@ -71,5 +71,7 @@
   .auth-art-card > div { @apply py-1 leading-tight; }
   .auth-panel { @apply px-4 py-5; }
   .auth-panel h1 { @apply text-[22px]; }
-  .auth-roles a { @apply flex-1 whitespace-nowrap px-2 text-center text-xs; }
+  .auth-roles a { @apply flex-1 whitespace-nowrap px-2 py-3 text-center text-xs; }
+  .auth-form input:not([type="hidden"]) { @apply text-base; }
+  .auth-form button, .auth-tabs a { @apply min-h-11; }
 }

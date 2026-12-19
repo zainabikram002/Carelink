@@ -1,4 +1,75 @@
-# Zayan · Module A · Day 1
+# Zayan · Module A · Day 5 standalone verification
+
+GitHub accepted the 20 local commits through `3f69f27` on `feature/core-security`. Main stayed at `3051ad1`. Follow-up commits `03f29a3` and `4db403e` add production browser checks, a same-origin asset fix and a repeatable [mock demo recording](DEMO.md). No teammate branch, hosted database or deployment was changed.
+
+Standalone checks passed on Node 24, Chrome and disposable PostgreSQL 15.20. See [verification results](SECURITY_TESTS.md). The mock video covers access controls only. Hosted verification and team acceptance are still open.
+
+Next, coordinate the [integration handoff](TEAM_INTEGRATION.md). B advanced to `6facf2b` after the pinned test at `4162f22`. Recheck B before relying on the earlier snapshot. C still needs review of the 55 strict diagnostics at `2d27272`. No D branch was available. Verify both deployments, hosted Auth and JWT enforcement, real RLS, notification delivery, scheduled expiry and the shared fictional journey before release. No live OTP or lookup approval is claimed.
+
+## Day 4 local QA
+
+On `feature/core-security`, `57d2e89` clears protected screens when another tab removes or replaces the site's login. Same-user token renewal preserves the current screen. `2ece9ae` improves mobile controls and keyboard focus during recovery. No shared interfaces, deployments or remote branches changed.
+
+Dependency tree, TypeScript, ESLint, 44 unit tests, two builds, two artifact checks and 17 local Chrome tests passed. See [security checks](SECURITY_TESTS.md). No hosted credentials were configured. The prior [team integration blockers](TEAM_INTEGRATION.md) remain open. Next, verify against reviewed C and D branches and a configured shared test environment before final rehearsal.
+
+## Day 3 integration
+
+## Local integration and security checks
+
+On `feature/core-security`, main at `3051ad1` is included. Local commits `c7da66c` (clinical checks and booking race), `6b75cbd` (session-bound mocks and emergency adapter) and `0b02e81` (snapshot checks) are pending team review. No push, merge, shared database changes or contract freeze.
+
+Strict TypeScript, lint, 44 unit tests, both builds and both artifact checks and 15 Chrome tests passed locally. The browser tests used mocks or intercepted HTTP responses. Disposable PostgreSQL passed standalone and with C's booking and clinical drafts, including concurrent booking. A+B passed 59 tests, C passed 101 at `2d27272`, and the emergency adapter type check passed. Combined TypeScript still fails with 55 C diagnostics. The [integration handoff](TEAM_INTEGRATION.md) includes a tested review patch and the remaining B, C and D dependencies.
+
+Next, repeat with reviewed team branches and verify hosted Auth, RLS and real workflows before final QA. Hosted verification is pending project configuration.
+
+## Day 2 history
+
+## Local backend handoff
+
+GitHub `feature/core-security` was verified at `876cf59` after pushing the ten Day 2 commits. Main remained at `3051ad1`. Appointment work (`cff38fc`, `3b63f4a`) and emergency follow-up remain local. No shared database changes or contract freeze.
+
+### Account setup and job preparation
+
+- `c7458f6`, `c1652af` and `5013b3f` add local Supabase recovery and staff invitation acceptance using Mailpit and fictional accounts. D can connect its main admin form with the proposed `inviteStaff` helper. The mock OTP remains isolated.
+- `4b52162` prepares the optional five-minute reaper schedule. No shared project changes or outbound messages. See [setup and verification](ACCOUNT_SETUP.md).
+- Local checks passed. Actual Supabase Auth, mail capture and scheduled execution remain unverified because this workspace lacks Docker, the Supabase CLI and project configuration. Next integrate the owners’ adapters and test the cross-role flows, including these checks. Final QA, deployment verification and rehearsal follow.
+
+### Activity checks and demo preparation
+
+Local commits `45259af` and `0d3425e` add the remaining P0 activity checks and [repeatable seed preparation](../supabase/seed/SEED.md). See [results](SECURITY_TESTS.md).
+
+- Doctor activity flags ten distinct patients in one rolling hour. Lab activity flags five mismatches per staff member. Login monitoring flags four distinct source addresses for one account. These rules run on insertion and produce one open flag of each kind per user. Earlier emergency frequency and deadline checks remain in force. The optional §3.5 scheduled scanner remains behind the Day 3 gate.
+- B should call the owner-only `carelink_private.record_lab_mismatch()` on a failed staff match and return an error result without rolling back the transaction. B still owns lab lookup and rate limiting. D can consume the metadata kinds `patient_volume`, `lab_match_failures` and `login_ip_count` through its restricted admin views.
+- Login detection depends on the trusted Auth session IP. Missing addresses are skipped. Before sign-off verify that the password exchange preserves the true client IP through the Edge gateway. The test harness uses synthetic addresses.
+
+### Emergency follow-up
+
+The new migration, login guard and data adapter implement [category-specific private access and outcome reporting](RPC_REFERENCE.md#emergency-follow-up). The original doctor must reauthenticate to expand a shared emergency. The grant ends with that session. The original doctor can submit a single outcome note through a current doctor login after closure. The reaper flags overdue notes and admin reviews. The hosted scheduler is still unconfigured.
+
+### Appointment access integration
+
+The proposed Module A migration and Supabase adapter now implement F7 appointment access and C’s internal context and event functions. The clinical window begins 24 hours before the appointment and ends at the earliest of closure, 15 minutes idle, loss of privilege or 24 hours after the scheduled start. See [booking integration](RPC_REFERENCE.md#booking-integration) and [local tests](SECURITY_TESTS.md). Booking and lookup screens are outside this change.
+
+- `06cb8b8`, `0c9f934`, `53d504f` implement `a-login-guard`, guarded sessions, site and workplace checks, consent, inbox reads, notifications, audit append and verification. A raw Auth session cannot read protected data. The proposed internal login heartbeat uses `a_session_state` with refresh enabled. Lab idle timeout remains provisionally 15 minutes.
+- `e3131dd`, `cf6fbfb` implement card issuance, rotation, revocation, resolution, emergency declaration, summary and shared scope, touch, exit, review, the fourth-use flag and session reaping. The five-minute QR reference lifetime is provisional. A reference is single-use and bound to the login and workplace.
+- `be184f7` adds `review_verification` for main admins. Use the verification queue row ID. Hospital and lab approval activates initially inactive organizations and preserves suspensions. Licence approval is independent of D's workplace approval.
+
+### Setup for integration after team review
+
+Follow [the account setup guide](ACCOUNT_SETUP.md) for the four functions, distinct site origins, test inbox and optional reaper. Keep the plain PostgreSQL bootstrap away from Supabase and never copy privileged keys into Vite.
+
+### Remaining P0 dependencies and next work
+
+1. The account changes in `49048a4` and the login guard implement suspension, reactivation and staff assignment for confirmed Supabase identities. D should review the proposed [account integration](RPC_REFERENCE.md#account-integration) and wire its admin form. Live invitations, recovery, hosted fictional users and scheduled jobs are outstanding. OTP remains demo-only.
+2. B supplies confirmed identity and emergency contact mapping. Current emergency entry accepts a resolved QR reference only. Notifications reach the patient and eligible main admins through the inbox. Contact delivery and hosted Realtime are unverified. B and C should call `has_active_access` inside checked server routines. No clinical tables are exposed here.
+3. C must confirm the appointment reference, supply a real provider directory, add the agreed foreign keys and promote the booking draft into the migration sequence. C and D should review the outcome note and overdue review workflow.
+4. B and C need to agree on the RecordType category mapping, integrate the read helper and doctor UI, and verify private record routing. The shared three-argument RPC still denies unconfirmed expansion. No clinical reads were added.
+
+### Branch coordination
+
+The fetched B branch at `4162f22` shares the proposed contract files. C at `f645665` has draft appointment SQL under `src/areas/booking/backend`, outside the shared migration sequence. Next coordinate the appointment foreign key and atomic session closure with Fatima. Neither teammate branch was merged or edited.
+
+## Day 1 archive
 
 **19 December 2026, Asia/Karachi** — Work on `feature/core-security` based on `chore/foundation` at `16261fe`. Zayan requested local development ahead of GitHub integration. Contracts remain proposals. Day 1 preserves the proposed contract, migration history and other owners' adapters.
 

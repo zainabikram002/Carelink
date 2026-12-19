@@ -7,6 +7,7 @@ export default defineConfig({
     command: `npm run dev:${site}`,
     url: `http://127.0.0.1:${5173 + i}`,
     env: { VITE_DATA_MODE: 'mock' },
+    reuseExistingServer: process.env.CARELINK_REUSE_SERVERS === '1',
     timeout: 90_000,
   })),
 })

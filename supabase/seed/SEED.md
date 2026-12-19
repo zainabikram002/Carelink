@@ -1,5 +1,23 @@
 # Shared fictional seed plan
 
+## Local Module A rehearsal
+
+Use `npm run seed:preview` to print the fictional SQL. This command opens no connection. Apply only to a fresh disposable plain PostgreSQL database initialized with [the local test bootstrap and all A migrations](../../docs/SECURITY_TESTS.md). The generator requires the test-only `carelink_test.add_fictional_user` helper. It cannot provision hosted Auth users. Do not install that helper on Supabase.
+
+Run the following in PowerShell from the repository root after the local SQL suite. Repeating the seed checks that duplicate rows are skipped. No existing rows are reset.
+
+```powershell
+1..2 | ForEach-Object {
+  npm.cmd run --silent seed:preview | psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1
+  if ($LASTEXITCODE -ne 0) { throw 'Local seed failed' }
+}
+psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/a_seed.sql
+```
+
+The generator uses the shared fixture snapshot for 17 synthetic identities, three hospitals, two labs, six doctors, 16 affiliations, West End Clinic, five patient identifiers and two closed historical emergency examples. It creates no usable sessions. Identity hashes and verification paths are placeholders. No passwords, OTPs, clinical records, live appointments or other modules’ workflow data are supplied. The remaining team seed work below still applies to live integration.
+
+## Shared fixture ownership
+
 The single source of fixture identifiers is [fixtures.ts](../../src/data/mock/fixtures.ts). A fresh `createFixtures()` returns a deterministic snapshot. Use its named identities, account UUIDs, organization links and UTC anchor in mock tests. Do not renumber existing IDs. No credentials or Auth users are seeded in Phase 0.
 
 | Owner | Reserved in Phase 0 | Still to supply |

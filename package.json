@@ -16,7 +16,12 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "seed:preview": "node --experimental-strip-types supabase/seed/prepare-a.mts",
     "test:e2e": "playwright test",
+    "test:setup": "playwright test --config playwright.setup.config.ts",
+    "test:team": "node scripts/check-team.mjs",
+    "test:release": "node --test tests/release.test.mjs",
+    "demo:record": "node scripts/record-access.mjs",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -7,7 +7,7 @@ import { siteRoles, type UserRole } from '../contract/enums'
 import { roleHome } from '../contract/routes'
 import { ApiError } from '../contract/errors'
 import { signInSchema } from '../contract/schemas'
-import { api, data, demo, site } from '../data'
+import { api, data, demo, localSetup, site } from '../data'
 import copy from '../i18n/en.json'
 import { useSession } from './SessionProvider'
 
@@ -37,7 +37,9 @@ function Illustration() {
   </aside>
 }
 
-function LoginForm({ role, recover, success }: { role: UserRole; recover: (email: string) => void; success: boolean }) {
+type RecoveryStart = { email: string; hasCode: boolean }
+
+function LoginForm({ role, recover, success }: { role: UserRole; recover: (start: RecoveryStart) => void; success: boolean }) {
   const { signIn, expired } = useSession()
   const [visible, setVisible] = useState(false)
   const { register, handleSubmit, getValues, reset, setError, formState: { errors, isSubmitting } } = useForm({
@@ -55,14 +57,14 @@ function LoginForm({ role, recover, success }: { role: UserRole; recover: (email
       setError('root', { message })
     }
   })
-  if (!demo) return <p role="status" className="mt-5 text-slate-600">
-    {t.livePending} {!data.configured && copy.setup}
+  if (!demo && !data.configured) return <p role="status" className="mt-5 text-slate-600">
+    {t.livePending} {copy.setup}
   </p>
   const details = demo
   return <form className="auth-form" noValidate onSubmit={submit}>
     <input type="hidden" {...register('role')} />
     {expired && <p role="status">{t.expired}</p>}
-    {success && <p role="status">{t.resetDone}</p>}
+    {success && <p role="status">{demo ? t.resetDone : t.setupDone}</p>}
     <label htmlFor="email">{t.email}</label>
     <input type="email" id="email" autoComplete="username" placeholder="name@example.com"
       aria-invalid={!!errors.email} aria-describedby={errors.email && 'email-error'} {...register('email')} />
@@ -78,24 +80,27 @@ function LoginForm({ role, recover, success }: { role: UserRole; recover: (email
       </button>
     </div>
     {errors.password && <p id="password-error" role="alert">{t.passwordError}</p>}
-    <button type="button" className="ml-auto mt-3 block text-sm font-semibold hover:underline"
-      onClick={() => recover(getValues('email'))}>{t.forgot}</button>
+    {(details || localSetup) && <button type="button" className="ml-auto mt-3 block text-sm font-semibold hover:underline"
+      onClick={() => recover({ email: getValues('email'), hasCode: false })}>{t.forgot}</button>}
+    {localSetup && <button type="button" className="ml-auto mt-3 block text-sm font-semibold hover:underline"
+      onClick={() => recover({ email: '', hasCode: true })}>{t.haveCode}</button>}
     {errors.root && <p role="alert">{errors.root.message}</p>}
     <button className="auth-primary mt-5 w-full" disabled={isSubmitting}>
       {isSubmitting ? t.signingIn : copy.signIn}<ArrowRight size={18} aria-hidden />
     </button>
-    <button type="button" className="mt-3 w-full rounded-control border border-line bg-paper p-2 text-sm hover:bg-ice"
+    {details && <button type="button" className="mt-3 w-full rounded-control border border-line bg-paper p-2 text-sm hover:bg-ice"
       disabled={isSubmitting} onClick={() => reset({ ...details.credentials(role), role })}>
       <strong>{t.fill}</strong><span className="block text-xs text-slate-600">{t.demoHelp}</span>
-    </button>
+    </button>}
   </form>
 }
 
-function Recovery({ email, close }: { email: string; close: (success: boolean) => void }) {
-  const [sent, setSent] = useState(false)
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
+function Recovery({ email, hasCode, close }: RecoveryStart & { close: (success: boolean) => void }) {
+  const [sent, setSent] = useState(hasCode)
+  const { register, handleSubmit, setError, setFocus, formState: { errors, isSubmitting } } = useForm({
     defaultValues: { email, code: '', password: '' },
   })
+  useEffect(() => { setFocus(sent ? 'code' : 'email') }, [sent, setFocus])
   const submit = handleSubmit(async values => {
     try {
       if (!sent) {
@@ -110,13 +115,14 @@ function Recovery({ email, close }: { email: string; close: (success: boolean) =
     }
   })
   return <form className="auth-form" onSubmit={submit}>
-    <p className="mt-4 text-sm text-slate-600">{t.resetHelp}</p>
+    <p className="mt-4 text-sm text-slate-600">{demo ? t.resetHelp : sent ? t.codeHelp : t.localHelp}</p>
     {!sent ? <>
       <label htmlFor="reset-email">{t.email}</label>
-      <input id="reset-email" type="email" required autoComplete="email" {...register('email')} />
+      <input key="email" id="reset-email" type="email" required autoComplete="email" {...register('email')} />
     </> : <>
-      <label htmlFor="code">{t.otp} · {demo?.otp}</label>
-      <input id="code" required inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" {...register('code')} />
+      <label htmlFor="code">{demo ? t.otp + ' · ' + demo.otp : t.setupCode}</label>
+      <input key="code" id="code" type={demo ? 'text' : 'password'} required inputMode={demo ? 'numeric' : 'text'}
+        pattern={demo ? '[0-9]{6}' : undefined} autoComplete="one-time-code" {...register('code')} />
       <label htmlFor="new-password">{t.newPassword}</label>
       <input id="new-password" required minLength={10} type="password" autoComplete="new-password"
         aria-describedby="password-help" {...register('password')} />
@@ -131,13 +137,13 @@ function Recovery({ email, close }: { email: string; close: (success: boolean) =
 }
 
 function Panel({ role, signup }: { role: UserRole; signup: boolean }) {
-  const [recovery, setRecovery] = useState<string | null>(null)
+  const [recovery, setRecovery] = useState<RecoveryStart | null>(null)
   const [success, setSuccess] = useState(false)
   const registering = role === 'patient' || role === 'doctor'
   return <section className="auth-panel">
     <h1>{recovery !== null ? t.reset : signup ? t.create : `${copy.roles[role]} sign in`}</h1>
     {recovery !== null
-      ? <Recovery email={recovery} close={ok => { setRecovery(null); setSuccess(ok) }} />
+      ? <Recovery {...recovery} close={ok => { setRecovery(null); setSuccess(ok) }} />
       : <>
         <nav className="auth-roles" aria-label={copy.chooseRole}>
           {roles.map(r => <Link key={r} aria-current={r === role ? 'page' : undefined}

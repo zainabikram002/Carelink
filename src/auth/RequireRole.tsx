@@ -4,7 +4,7 @@ import { LogOut, ShieldCheck } from 'lucide-react'
 import { siteRoles, type UserRole } from '../contract/enums'
 import { roleHome } from '../contract/routes'
 import { errorMessages } from '../contract/errors'
-import { site } from '../data'
+import { data, site } from '../data'
 import copy from '../i18n/en.json'
 import { useSession } from './SessionProvider'
 
@@ -64,7 +64,7 @@ export function SignedIn() {
   if (!session) return null
   return <section className="auth-message">
     <p className="mb-4 flex items-center gap-2 text-sm font-semibold">
-      <ShieldCheck aria-hidden className="text-teal" /> {copy.mock} · {t.signedIn}
+      <ShieldCheck aria-hidden className="text-teal" /> {copy[data.mode]} · {t.signedIn}
     </p>
     <h1>{copy.roles[session.active.role]}</h1>
     <p>{t.dashboardPending}</p>
