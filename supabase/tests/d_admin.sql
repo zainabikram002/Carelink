@@ -45,6 +45,31 @@ begin
 end $$;
 insert into role_assignments(user_id,role,status,context_type,context_id)
  values(pg_temp.uid(9),'hospital_admin','active','hospital',pg_temp.uid(31));
+-- Simulate the trusted registration caller without creating an application login.
+insert into doctors(id,user_id,registration_number) values(pg_temp.uid(34),pg_temp.uid(8),'TEST-D');
+do $$
+declare rid uuid; client_role text;
+begin
+ foreach client_role in array array['anon','authenticated','service_role'] loop
+   if has_function_privilege(client_role,'carelink_private.d_enroll_affiliation(uuid,uuid,text)','EXECUTE')
+     then raise exception 'enrollment exposed to %',client_role; end if;
+ end loop;
+ rid := carelink_private.d_enroll_affiliation(pg_temp.uid(34),pg_temp.uid(30),' ENT ');
+ if not exists(select from doctor_hospital_affiliations where id=rid and initiated_by=pg_temp.uid(8)
+   and status='pending' and info->>'department'='ENT') then raise exception 'incorrect enrollment'; end if;
+ if not exists(select from notifications where entity_id=rid and user_id=pg_temp.uid(4))
+   or exists(select from notifications where entity_id=rid and user_id=pg_temp.uid(9))
+   or not exists(select from audit_logs where entity_id=rid and actor_user_id=pg_temp.uid(8))
+   then raise exception 'incorrect registration recipients'; end if;
+ begin
+   perform carelink_private.d_enroll_affiliation(pg_temp.uid(34),pg_temp.uid(30),'ENT');
+   raise exception 'duplicate enrollment';
+ exception when others then if sqlerrm <> 'DUPLICATE_ACTIVE_REQUEST' then raise; end if; end;
+ begin
+   perform carelink_private.d_enroll_affiliation(pg_temp.uid(34),pg_temp.uid(31),' ');
+   raise exception 'empty department';
+ exception when others then if sqlerrm <> 'VALIDATION_FAILED' then raise; end if; end;
+end $$;
 select pg_temp.bind(3,'portal','doctor'),pg_temp.bind(4,'admin','hospital_admin'),
  pg_temp.bind(5,'admin','main_admin'),pg_temp.bind(9,'admin','hospital_admin');
 set local role authenticated;

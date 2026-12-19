@@ -285,3 +285,39 @@ do $$ begin
    alter publication supabase_realtime add table public.d_feed_signal;
  end if;
 end $$;
+
+-- A's trusted registration transaction supplies the newly created doctors.id.
+-- Invoker rights intentionally require the caller to already have owner privileges.
+create function carelink_private.d_enroll_affiliation(doctor_id uuid, hospital_id uuid, department text)
+returns uuid language plpgsql security invoker set search_path = pg_catalog, pg_temp as $$
+declare
+  principal uuid;
+  request_id uuid;
+  recipient uuid;
+begin
+  if coalesce(length(btrim($3)),0) not between 1 and 120 then
+    raise exception 'VALIDATION_FAILED';
+  end if;
+  select d.user_id into principal from public.doctors d
+    join public.profiles p on p.id=d.user_id
+    where d.id=$1 and p.account_status='active' for share;
+  if principal is null then raise exception 'VALIDATION_FAILED'; end if;
+  perform 1 from public.hospitals h
+    where h.id=$2 and h.account_status='active' and h.verification_status='approved' for share;
+  if not found then raise exception 'VALIDATION_FAILED'; end if;
+  insert into public.doctor_hospital_affiliations(doctor_id,hospital_id,initiated_by,status,info)
+    values ($1,$2,principal,'pending',jsonb_build_object('department',btrim($3)))
+    on conflict do nothing returning id into request_id;
+  if request_id is null then raise exception 'DUPLICATE_ACTIVE_REQUEST'; end if;
+  perform public.log_audit('affiliation.submit','affiliation',request_id,
+    jsonb_build_object('status','pending'),principal,'doctor');
+  for recipient in select r.user_id from public.role_assignments r
+      where r.role='hospital_admin' and r.status='active' and r.context_id=$2
+  loop
+    perform public.notify(recipient,'affiliation','Request submitted','Pending affiliation',
+      'affiliation',request_id,'affiliation.submit.'||request_id);
+  end loop;
+  return request_id;
+end $$;
+revoke all on function carelink_private.d_enroll_affiliation(uuid,uuid,text)
+  from public,anon,authenticated,service_role;
