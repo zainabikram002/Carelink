@@ -1,4 +1,12 @@
-# Zayan · Module A · Day 5 standalone verification
+# Zayan · Module A · A2 local build
+
+On `feature/core-security` from `1e1314d0d537f126305fc4802bdd247843ae03fb`. Local commits `62a0e82` (B mock factory), `fcc5d75` (four-module runner) and `daf4f47` (trusted enrollment, provider and chart bridges) are ready for code review. Integration remains blocked. No push, shared merge or hosted changes. Both local sites remain in mock mode.
+
+The [A2 handoff and draft PR](A2_HANDOFF.md) lists the proposed 121000 A slot, remaining evidence and hospital onboarding requirements, owner actions and deployment procedure. The hosted ledger has not been verified. The team must resolve B’s purge function return type and pending factory, C’s strict errors, and B/D version collisions. Do not deploy the SQL or expose enrollment grants. Recheck the new B/C/D commits and approved contracts before integration.
+
+See [verification results](SECURITY_TESTS.md) for local checks and [team runner](TEAM_INTEGRATION.md) for reproduction. Earlier phases below are historical.
+
+## Day 5 standalone verification
 
 GitHub accepted the 20 local commits through `3f69f27` on `feature/core-security`. Main stayed at `3051ad1`. Follow-up commits `03f29a3` and `4db403e` add production browser checks, a same-origin asset fix and a repeatable [mock demo recording](DEMO.md). No teammate branch, hosted database or deployment was changed.
 

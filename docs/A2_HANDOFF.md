@@ -1,0 +1,45 @@
+# A2 review and deployment handoff
+
+Local work on `feature/core-security` for baseline `1e1314d0d537f126305fc4802bdd247843ae03fb`. No push, PR, hosted migration or live account creation. Use fictional data only.
+
+## Phase 3 PR description draft
+
+**Title** — Bind Module B mocks to active sessions and authorize doctor enrollment and chart access
+
+**Proposed base** — `integration/team`. Ayesha reviews the A changes.
+
+- Connect the optional B factory behind the existing role and workplace checks. Retain the previous B entry point until its factory lands. No private mock helper enters the public API.
+- Build a temporary copy of current A/B/C/D files. Report overlapping changes, duplicate migration versions, test and strict type failures. Run C Node suites separately and include TSX tests.
+- Add `20261219121000_a_team_access.sql` in the reserved A1 helper interval. Existing migration filenames and shared TypeScript contracts stay unchanged. The new SQL restricts provider listing, enrollment and chart audit helpers to trusted callers.
+- Review the proposed server handoffs below. Hold hosted deployment until the team resolves migration collisions, B's purge signature, the professional evidence requirements and D's signup affiliation workflow.
+
+**Checks** — See [A2 results](SECURITY_TESTS.md). The shared validation gate is still red. A standalone and A+C+D database tests used disposable PostgreSQL and simulated services.
+
+## Member handoffs
+
+**Zainab** — Export `createModuleBMock(): ModuleB` from `src/data/mock/b.ts`. Return the contract-only subset from a fresh instance using the same underlying fictional state as the B workspace. Keep extras private. The guarded API returns `UNAUTHENTICATED` before calling protected methods when logged out. Update the pending-profile assertion. Preserve the rejection of cross-patient and cross-lab calls.
+
+For unapplied files, move B patient/lab to `20261219090500`. PostgreSQL 15 rejected the replacement of `b_reports_due_for_purge()` at line 239 of `20261219120000_b_report_storage_lifecycle.sql` with SQLSTATE 42P13. Its original two output fields become four. Coordinate a compatible declaration or an explicit dependency-reviewed replacement with service-only grants. Verify the purge consumer and run the B SQL suite again. B must supply authorized record helpers, including `c_doctor_shared_details`, and enforce the active session and privacy filters at each read.
+
+**Fatima** — Review the [strict typing proposal](review/module-c-strict.patch) against current code. Use the approved timestamp sequence for registration, appointments, clinical and patient read. Rescheduling and demo safety stay on hold. C's doctor registration draft rejects raw registration numbers and files. PRD F5 requires a professional registration number, licence, degree and photo. Keep raw uploads out of C's RPC and agree on trusted collection and verification before enabling signup. Do not accept photo-only professional verification.
+
+**Ayesha** — Move the unapplied D migration to `20261219120500`. Coordinate the signup-only affiliation helper described below. Existing authenticated affiliation submission requires an established login. Keep both admin flows metadata-only. Coordinate the public router and guarded B/C imports with A.
+
+## Trusted signup and chart contracts for review
+
+The server must authenticate and verify the fictional user, check duplicate identities, apply rate limits, validate upload ownership, content and quarantine state, and record consent before issuing a short-lived, one-use enrollment. An owner-only insert is exercised by SQL tests. No public grant issuer exists. Do not grant table access to the client or install a test issuer on hosted Supabase.
+
+A's private enrollment row binds the verified email, user, E.164 phone, full name, normalized registration number, three private evidence paths, professional fields, workplace and consent version. The proposed path format is a user UUID followed by a slash and an opaque filename. The professional evidence and file upload contract still needs team approval. Preserve expiry cleanup and compensation for orphaned Auth or Storage objects as deployment gates.
+
+C's trusted service calls `register_doctor` with enrollmentId, qualification, specialty, numeric yearsExperience, verificationConsent=true, workplace and, for hospital enrollment, hospitalId and department. No raw file, password, status or identity override. A consumes the matching grant transactionally, inserts the unscoped role and pending verification, audits and notifies. Independent enrollment grants no clinical privilege. For hospital requests A expects the proposed owner-only `public.d_enroll_affiliation(doctor_id uuid, hospital_id uuid, department text) returns uuid`. The caller verifies the returned pending affiliation. Missing or invalid affiliation rolls back the transaction.
+
+C's `c_bookable_providers()` uses active assignment and approved licence and workplace checks. Older doctors without an enrollment specialty show “Unspecified”. Chart and report reads require an active appointment with the same patient, login, workplace and session. C must match the supplied session against the context. Emergency access stays separate. A's audit helper excludes free text. B remains responsible for row-level visibility. Summary operations still require C's own export gates.
+
+## Deployment procedure for a later approved phase
+
+1. Confirm the exact candidate SHA, shared project reference, backup and rollback owner. Review the actual hosted migration ledger and any drift before assigning versions. Never renumber applied files. Confirm A's new 121000 slot with all owners.
+2. Use an isolated Supabase test stack first. Apply core, A's existing migrations, B's corrected chain, D, then A's 121000 bridge and the approved remaining helpers before C. Ensure each version is unique. Validate the clean installation and upgrade path. Do not include temporary bootstrap SQL, clinician fixtures, scheduler stubs or plain PostgreSQL seed scripts in a hosted deployment.
+3. Check RLS, RPC grants and private Storage with real test JWTs for all five roles. Verify each Auth identity has a matching profile and approved assignment. Check wrong-site sign-in, suspended accounts, unverified doctors, workplace changes, private attachments, QR-only denial, emergency expiration and the audit chain.
+4. Configure CARELINK_PORTAL_ORIGIN and CARELINK_ADMIN_ORIGIN for the two approved origins and public client settings. Keep privileged credentials in server secrets. Deploy reviewed Edge Functions with the correct pre-login and authenticated gateway settings. Keep local Mailpit disabled on hosted projects. Follow [account and scheduler instructions](ACCOUNT_SETUP.md). Confirm actual reaper execution and session closure. Verify notifications and authorized Realtime recipients.
+5. After explicit approval, preview the hosted migration plan against the verified ledger and apply only reviewed changes. Stop on drift or a failed precondition. Use a corrective migration for database issues. Keep the last working frontend and function versions available for rollback.
+6. Only after live verification, switch the test environment to Supabase mode. Confirm both sites use the same project and distinct auth storage. Run the complete fictional journey, collect the four owner reports at one SHA, and have the team decide release readiness.
