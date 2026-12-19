@@ -1,0 +1,59 @@
+import { test, expect, type Page } from '@playwright/test'
+
+async function login(page: Page,role: string) {
+  await page.goto('http://127.0.0.1:5174/signin?role='+role)
+  await page.getByRole('button',{name:/Use demo details/}).click()
+  await page.getByRole('button',{name:'Sign in',exact:true}).click()
+  await expect(page.getByText('Mock mode · Signed in')).toBeVisible()
+}
+
+async function widths(page: Page) {
+  for(const width of [1280,1024,768,390]) {
+    await page.setViewportSize({width,height:850})
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+}
+
+test('portal landing opens public sign in',async ({page})=>{
+  await page.goto('http://127.0.0.1:5173')
+  await expect(page.getByRole('heading',{level:1})).toContainText('One medical history')
+  await widths(page)
+  await page.getByRole('link',{name:/Sign in or create account/}).click()
+  await expect(page).toHaveURL(/signin/)
+})
+
+test('hospital approval and restricted main admin route',async ({page})=>{
+  await login(page,'hospital_admin')
+  await page.getByRole('link',{name:'Doctor affiliations'}).click()
+  const row = page.getByRole('row').filter({hasText:'Dr. Noor Aziz'})
+  await row.getByRole('button',{name:'Review'}).click()
+  await page.getByRole('button',{name:'Approve',exact:true}).click()
+  await expect(row).toContainText('Approved')
+  await widths(page)
+  await page.goto('http://127.0.0.1:5174/admin/audit')
+  await expect(page.getByText('403 · Access denied')).toBeVisible()
+})
+
+test('mock emergency and audit integrity demonstration',async ({page})=>{
+  await login(page,'main_admin')
+  await page.getByRole('link',{name:'Audit and emergency review'}).click()
+  await page.getByText('Demo tools').click()
+  await expect(page.getByText('Log Verified')).toHaveCount(2)
+  await page.getByRole('button',{name:'Test Log Integrity'}).click()
+  await expect(page.getByText(/Log Integrity Failed/)).toBeVisible()
+  await page.getByRole('button',{name:'Reset',exact:true}).click()
+  await expect(page.getByText('Log Verified')).toHaveCount(2)
+  await page.getByRole('button',{name:'Simulate emergency alert'}).click()
+  await expect(page.getByText(/Emergency access opened by Dr/)).toBeVisible()
+  await widths(page)
+})
+
+test('verification queue approves a fictional licence',async({page})=>{
+  await login(page,'main_admin')
+  await page.getByRole('link',{name:'Verification queue'}).click()
+  const row=page.getByRole('row').filter({hasText:'Dr. Adeel Abbas'})
+  await row.getByRole('button',{name:'Review'}).click()
+  await page.getByRole('button',{name:'Approve',exact:true}).click()
+  await expect(row).toContainText('Approved')
+  await widths(page)
+})
