@@ -11,14 +11,14 @@ const formSchema = z.object({
   identityType: z.enum(['cnic','b_form','passport']), identityNumber: z.string().trim().min(4),
   phone: z.string().trim().min(7), email: z.email(), password: z.string().min(10), address: z.string().trim().min(4),
   emergencyName: z.string().trim().min(2), emergencyRelation: z.string().trim().min(2), emergencyPhone: z.string().trim().min(7),
-  guardianName: z.string().trim(), guardianRelation: z.string().trim(), guardianIdentityNumber: z.string().trim(),
+  guardianName: z.string().trim(), guardianRelation: z.string().trim(), guardianPhone: z.string().trim(), guardianIdentityNumber: z.string().trim(),
   terms: z.literal(true), privacy: z.literal(true), emergencyConsent: z.literal(true),
 })
 
 type Values = z.infer<typeof formSchema>
 const initial: Values = {
   fullName:'', dateOfBirth:'', gender:'', identityType:'cnic', identityNumber:'', phone:'', email:'', password:'', address:'',
-  emergencyName:'', emergencyRelation:'', emergencyPhone:'', guardianName:'', guardianRelation:'', guardianIdentityNumber:'',
+  emergencyName:'', emergencyRelation:'', emergencyPhone:'', guardianName:'', guardianRelation:'', guardianPhone:'', guardianIdentityNumber:'',
   terms:false as unknown as true, privacy:false as unknown as true, emergencyConsent:false as unknown as true,
 }
 
@@ -47,8 +47,8 @@ export function PatientRegistration() {
       setErrors(result.error.issues.map(issue => `${String(issue.path[0])}: ${issue.message}`))
       return
     }
-    if (minor && (!values.guardianName.trim() || !values.guardianRelation.trim() || values.identityType !== 'b_form' || !values.guardianIdentityNumber.trim())) {
-      setErrors(['A minor needs a B-Form and a guardian name, relationship and identity number.'])
+    if (minor && (!values.guardianName.trim() || !values.guardianRelation.trim() || !values.guardianPhone.trim() || values.identityType !== 'b_form' || !values.guardianIdentityNumber.trim())) {
+      setErrors(['A minor needs a B-Form and a guardian name, relationship, phone and identity number.'])
       return
     }
     if (!minor && values.identityType === 'b_form') {
@@ -64,7 +64,7 @@ export function PatientRegistration() {
       consents: { terms: true, privacy: true, emergency: true },
     }
     const guardian: (Contact & { identityNumber: string }) | undefined = minor ? {
-      name: values.guardianName.trim(), relation: values.guardianRelation.trim(), phone: values.emergencyPhone.trim(),
+      name: values.guardianName.trim(), relation: values.guardianRelation.trim(), phone: values.guardianPhone.trim(),
       identityNumber: values.guardianIdentityNumber.trim(),
     } : undefined
     try {
@@ -87,7 +87,7 @@ export function PatientRegistration() {
     <label className="b-field"><span>Identity type *</span><select className="b-input" required value={values.identityType} onChange={e => setValues(v => ({...v,identityType:e.target.value as Values['identityType']}))}><option value="cnic">CNIC (adult)</option><option value="b_form">B-Form (minor)</option><option value="passport">Passport (overseas)</option></select></label>
     {input('identityNumber', values.identityType === 'cnic' ? 'CNIC number' : values.identityType === 'b_form' ? 'B-Form number' : 'Passport number')}{input('phone','Phone','tel')}{input('email','Email','email')}{input('password','Password (minimum 10 characters)','password')}
     <label className="b-field sm:col-span-2"><span>Address *</span><textarea className="b-input min-h-20" required value={values.address} onChange={e => setValues(v => ({...v,address:e.target.value}))}/></label>
-    {minor && <fieldset className="grid gap-4 rounded-control border border-line bg-paper p-4 sm:col-span-2 sm:grid-cols-2"><legend className="px-1 font-display font-bold text-navy">Guardian information for a minor</legend>{input('guardianName','Guardian full name')}{input('guardianRelation','Relationship to patient')}{input('guardianIdentityNumber','Guardian CNIC')}</fieldset>}
+    {minor && <fieldset className="grid gap-4 rounded-control border border-line bg-paper p-4 sm:col-span-2 sm:grid-cols-2"><legend className="px-1 font-display font-bold text-navy">Guardian information for a minor</legend>{input('guardianName','Guardian full name')}{input('guardianRelation','Relationship to patient')}{input('guardianPhone','Guardian phone','tel')}{input('guardianIdentityNumber','Guardian CNIC')}</fieldset>}
     <h2 className="font-display font-bold text-navy sm:col-span-2">Emergency contact</h2>{input('emergencyName','Contact name')}{input('emergencyRelation','Relationship')}{input('emergencyPhone','Contact phone','tel')}
     <fieldset className="space-y-3 border-t border-line pt-4 sm:col-span-2"><legend className="mb-2 font-display font-bold text-navy">Consents</legend>{([['terms','I agree to the demo terms.'],['privacy','I have read the privacy notice.'],['emergencyConsent','I understand emergency disclosures are logged.']] as const).map(([key,label])=><label className="flex items-start gap-3 text-sm" key={key}><input type="checkbox" checked={values[key]} onChange={e => setValues(v => ({...v,[key]:e.target.checked as true}))}/><span>{label}</span></label>)}</fieldset>
     {errors.length > 0 && <ul className="list-inside list-disc text-sm text-danger sm:col-span-2" role="alert">{errors.map(e=><li key={e}>{e}</li>)}</ul>}{failure && <p role="alert" className="text-sm text-danger sm:col-span-2">{failure}</p>}

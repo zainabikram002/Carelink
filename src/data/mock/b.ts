@@ -4,7 +4,7 @@ import type {
   AccessActivity, HealthProfile, LabSubmission, MedicalRecord, Notification, PatientOverview,
   PatientProfile, PatientRegistration, Contact, RecordType, TimelineFilters, TimelineItem, UUID,
 } from '../../contract/types'
-import type { LabStatus, RecordSource, Visibility } from '../../contract/enums'
+import type { ContextType, LabStatus, RecordSource, Visibility } from '../../contract/enums'
 import { pendingB } from '../pending'
 import { createFixtures } from './fixtures'
 import { validateReportFile } from './report-file'
@@ -22,9 +22,25 @@ export interface LabSubmissionDetail extends LabSubmission {
   decidedAt: string | null
 }
 
+export interface TimelineFilterOptions {
+  doctors: { id: UUID; label: string }[]
+  hospitals: { id: UUID; label: string }[]
+  labs: { id: UUID; label: string }[]
+  episodes: { id: UUID; label: string }[]
+  bodyRegions: string[]
+}
+
+export interface PatientConsentItem {
+  consentType: 'terms' | 'privacy' | 'emergency'
+  policyVersion: string
+  grantedAt: string
+}
+
 export interface ModuleBMockExtras {
   patient: {
     registerMinor: (payload: PatientRegistration & { guardian: Contact & { identityNumber: string } }) => Promise<{ id: UUID; carelinkId: string }>
+    getGuardianContact: (patientId: UUID) => Promise<Contact | null>
+    listConsentHistory: () => Promise<PatientConsentItem[]>
   }
   inbox: {
     list: () => Promise<Notification[]>
@@ -35,7 +51,13 @@ export interface ModuleBMockExtras {
     listIncoming: () => Promise<LabSubmissionDetail[]>
     listOwnSubmissions: () => Promise<LabSubmissionDetail[]>
     getWorkspace: () => Promise<{ name: string; location: string }>
+    listNotifications: () => Promise<Notification[]>
+    markNotificationRead: (id: UUID) => Promise<void>
+    markAllNotificationsRead: () => Promise<void>
+    runQuarantineReaper: (at?: string) => Promise<void>
+    getSubmissionFileState: (id: UUID) => 'quarantined' | 'stored' | 'scheduled_for_purge' | 'purged' | 'missing'
   }
+  timelineFilterOptions: { list: () => Promise<TimelineFilterOptions> }
   patientHealthCard: {
     issueToken: (patientId: UUID) => Promise<{ tokenId: UUID; token: string }>
     revokeToken: (tokenId: UUID) => Promise<void>
@@ -44,14 +66,24 @@ export interface ModuleBMockExtras {
 
 export type ModuleBMock = ModuleB & ModuleBMockExtras
 
-let currentMock: ModuleBMock | undefined
+let currentModuleBMock: ModuleBMock | undefined
 
 export function getModuleBMock(): ModuleBMock | undefined {
-  return currentMock
+  return currentModuleBMock
 }
 
 function now() {
   return new Date().toISOString()
+}
+
+function registeredProfile(payload: PatientRegistration): PatientProfile {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const code = Array.from({ length: 8 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
+  return {
+    id: crypto.randomUUID(), carelinkId: `CL-${code.slice(0,4)}-${code.slice(4)}`,
+    fullName: payload.fullName, dateOfBirth: payload.dateOfBirth, phone: payload.phone,
+    email: payload.email, address: payload.address,
+  }
 }
 
 function makeRecord(input: {
@@ -65,7 +97,10 @@ function makeRecord(input: {
   provider: string
   payload?: Record<string, string>
   authorUserId?: UUID
+  orgType?: ContextType | null
   orgId?: UUID | null
+  episodeId?: UUID | null
+  bodyRegion?: string | null
 }): MedicalRecord {
   return {
     ...input,
@@ -74,16 +109,17 @@ function makeRecord(input: {
     visibility: input.visibility ?? 'shared',
     payload: input.payload ?? { summary: 'Fictional demo content for this patient record.' },
     authorUserId: input.authorUserId ?? '00000000-0000-4000-8000-000600000001',
-    orgType: input.recordSource === 'clinic_verified' ? 'clinic' : input.orgId ? 'hospital' : null,
+    orgType: input.orgType !== undefined ? input.orgType : input.recordSource === 'clinic_verified' ? 'clinic' : input.orgId ? 'hospital' : null,
     orgId: input.orgId ?? null,
-    episodeId: null,
-    bodyRegion: null,
+    episodeId: input.episodeId ?? null,
+    bodyRegion: input.bodyRegion ?? null,
     currentVersion: 1,
     createdAt: `${input.eventDate}T09:00:00.000Z`,
   }
 }
 
-function sampleRecords(patientId: UUID, ids: UUID[], cityId: UUID, centralId: UUID, clinicId: UUID) {
+function sampleRecords(patientId: UUID, patientUserId: UUID, doctorUserId: UUID, ids: UUID[], cityId: UUID,
+  centralId: UUID, clinicId: UUID, cityLabId: UUID, northsideLabId: UUID) {
   const seed = [
     ['consultation', 'Annual follow-up', 'City General', '2026-12-15', 'shared', 'hospital_verified'],
     ['prescription', 'Vitamin D supplement', 'City General', '2026-12-15', 'shared', 'hospital_verified'],
@@ -100,11 +136,18 @@ function sampleRecords(patientId: UUID, ids: UUID[], cityId: UUID, centralId: UU
   ] as const
 
   return seed.map(([recordType, title, provider, eventDate, visibility, recordSource], i) => {
-    const orgId = provider === 'Central Hospital' ? centralId : provider === 'West End Clinic' ? clinicId : cityId
+    const isLab = provider === 'City General Laboratory' || provider === 'Northside Diagnostic Lab'
+    const isClinic = provider === 'West End Clinic'
+    const patientUploaded = title === 'Knee X-ray'
+    const orgId = provider === 'Central Hospital' ? centralId : isClinic ? clinicId
+      : provider === 'City General Laboratory' ? cityLabId : provider === 'Northside Diagnostic Lab' ? northsideLabId : cityId
     return makeRecord({
       id: ids[i]!, patientId, recordType, title, provider, eventDate,
       visibility, recordSource,
-      orgId: recordSource === 'lab_submitted' || recordSource === 'patient_uploaded' ? null : orgId,
+      orgType: isLab && !patientUploaded ? 'laboratory' : isClinic ? 'clinic' : patientUploaded ? null : 'hospital',
+      orgId: patientUploaded ? null : orgId,
+      authorUserId: patientUploaded ? patientUserId : doctorUserId,
+      bodyRegion: title === 'Knee X-ray' ? 'Knee' : title === 'Complete blood count' || title === 'Lipid profile' ? 'Systemic' : null,
       payload: { summary: `Fictional ${String(recordType)} information from ${provider}.` },
     })
   })
@@ -120,9 +163,11 @@ function statusFor(s: LabSubmissionDetail): LabStatus {
   return s.status
 }
 
-export function mockB(): ModuleBMock {
+export function mockB(): ModuleB {
   const fixtures = createFixtures()
   const patientId = fixtures.amina.id
+  const patientUserId = fixtures.amina.userId
+  const doctorUserId = fixtures.samira.userId
   const carelinkId = fixtures.amina.carelinkId
   const dob = '1998-05-14'
   const baselineProfile: PatientProfile = {
@@ -134,7 +179,8 @@ export function mockB(): ModuleBMock {
     email: 'amina@carelink.invalid',
     address: 'Gulberg, Lahore',
   }
-  const records = sampleRecords(patientId, fixtures.recordIds, fixtures.city.id, fixtures.central.id, fixtures.clinic.id)
+  const records = sampleRecords(patientId, patientUserId, doctorUserId, fixtures.recordIds, fixtures.city.id,
+    fixtures.central.id, fixtures.clinic.id, fixtures.labs[0]!.id, fixtures.labs[1]!.id)
   const healthProfile: HealthProfile = {
     bloodGroup: 'O-negative',
     allergies: [{ name: 'Penicillin', severity: 'severe', reaction: 'Hives and breathing difficulty' }],
@@ -149,8 +195,15 @@ export function mockB(): ModuleBMock {
   let profile = structuredClone(baselineProfile)
   let health = structuredClone(healthProfile)
   let currentRecords = records
+  const guardianContacts = new Map<UUID, Contact>()
+  let consentHistory: PatientConsentItem[] = (['terms', 'privacy', 'emergency'] as const).map(consentType => ({
+    consentType, policyVersion: 'demo-v1', grantedAt: fixtures.now,
+  }))
   const patientNotifications: Notification[] = [
-    ...fixtures.notificationIds.map((id, i) => ({
+    ...fixtures.notificationIds.map((id, i) => {
+      const activityIndex = (i - 1 + fixtures.pendingLabSubmissionIds.length) % fixtures.pendingLabSubmissionIds.length
+      const activityId = `00000000-0000-4000-8000-0022${String(activityIndex + 1).padStart(8, '0')}`
+      return {
       id, title: [
         'A lab report is waiting for your decision', 'Your record was shared with Dr. Samira Khan',
         'Health profile updated', 'Appointment reminder', 'Welcome to CareLink',
@@ -163,10 +216,11 @@ export function mockB(): ModuleBMock {
         'This is a fictional demo workspace. No real patient data is used.',
       ][i]!,
       entityType: i === 0 ? 'lab_submission' : 'patient_activity',
-      entityId: fixtures.pendingLabSubmissionIds[i % fixtures.pendingLabSubmissionIds.length]!,
+      entityId: i === 0 ? fixtures.pendingLabSubmissionIds[0]! : activityId,
       createdAt: `2026-12-${18 - i}T08:00:00.000Z`,
       readAt: i > 1 ? `2026-12-${18 - i}T08:10:00.000Z` : null,
-    })),
+      }
+    }),
   ]
   const incoming: LabSubmissionDetail[] = [
     submission({ id: fixtures.pendingLabSubmissionIds[0]!, patientId, carelinkId,
@@ -183,6 +237,7 @@ export function mockB(): ModuleBMock {
       fileName: 'lipid-profile.jpg', status: 'pending_patient', submittedAt: '2026-12-16T10:15:00.000Z' }),
   ]
   const ownSubmissions: LabSubmissionDetail[] = []
+  const labNotifications: Notification[] = []
   const accessActivity: AccessActivity[] = [
     { id: '00000000-0000-4000-8000-002200000001', doctor: 'Dr. Samira Khan', organization: 'City General',
       type: 'appointment', startedAt: '2026-12-15T09:30:00.000Z', endedAt: '2026-12-15T10:00:00.000Z', openedCount: 3 },
@@ -195,6 +250,9 @@ export function mockB(): ModuleBMock {
   let cardToken: { tokenId: UUID; token: string } | null = null
   const lookupFailures: number[] = []
   const submissionTimes: number[] = []
+  const quarantinedFiles = new Map<UUID, { file: File; purgeAt: number | null }>()
+  const medicalFiles = new Map<UUID, File>()
+  const purgedFiles = new Set<UUID>()
 
   function log(action: string, entityId?: UUID) {
     audit.push({ action, entityId, at: now() })
@@ -206,16 +264,59 @@ export function mockB(): ModuleBMock {
     return item
   }
 
+  function patientNotification(title: string, body: string, submissionId: UUID) {
+    patientNotifications.unshift({ id: crypto.randomUUID(), title, body, entityType: 'lab_submission',
+      entityId: submissionId, createdAt: now(), readAt: null })
+  }
+
+  function labNotification(title: string, body: string, submissionId: UUID) {
+    labNotifications.unshift({ id: crypto.randomUUID(), title, body, entityType: 'lab_submission',
+      entityId: submissionId, createdAt: now(), readAt: null })
+  }
+
+  function expireSubmission(item: LabSubmissionDetail, at: number) {
+    if (item.status !== 'pending_patient' || Date.parse(item.submittedAt) + 7 * 24 * 60 * 60_000 > at) return
+    setSubmissionStatus(item, 'expired')
+    const file = quarantinedFiles.get(item.id)
+    if (file) file.purgeAt = at
+    log('lab.submission_expired', item.id)
+    patientNotification('Report expired', `The response window for ${item.title} has ended.`, item.id)
+    labNotification('Report expired', `The patient response window for ${item.title} has ended.`, item.id)
+  }
+
+  function runQuarantineReaper(at: number) {
+    for (const item of incoming) expireSubmission(item, at)
+    for (const [id, entry] of quarantinedFiles) {
+      if (entry.purgeAt !== null && entry.purgeAt <= at) {
+        quarantinedFiles.delete(id)
+        purgedFiles.add(id)
+        log('lab.quarantined_file_purged', id)
+      }
+    }
+  }
+
+  function timelineFilterOptions(): TimelineFilterOptions {
+    return {
+      doctors: currentRecords.some(record => record.authorUserId === doctorUserId)
+        ? [{ id: doctorUserId, label: 'Dr. Samira Khan' }] : [],
+      hospitals: [fixtures.city, fixtures.central].map(({ id, name }) => ({ id, label: name })),
+      labs: fixtures.labs.map(({ id, name }) => ({ id, label: name })),
+      episodes: [...new Set(currentRecords.flatMap(record => record.episodeId ? [record.episodeId] : []))]
+        .map(id => ({ id, label: 'Care episode' })),
+      bodyRegions: [...new Set(currentRecords.flatMap(record => record.bodyRegion ? [record.bodyRegion] : []))].sort(),
+    }
+  }
+
   const api: ModuleB = {
     patient: {
       ...pendingB.patient,
       async registerPatient(payload) {
         if (payload.identityNumber.replace(/\s/g, '') === 'DEMO-0042') throw new ApiError('VALIDATION_FAILED')
-        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-        const code = Array.from({ length: 8 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
-        profile = { id: crypto.randomUUID(), carelinkId: `CL-${code.slice(0,4)}-${code.slice(4)}`,
-          fullName: payload.fullName, dateOfBirth: payload.dateOfBirth, phone: payload.phone,
-          email: payload.email, address: payload.address }
+        profile = registeredProfile(payload)
+        health = { ...health, emergencyContact: structuredClone(payload.emergencyContact) }
+        consentHistory = (['terms', 'privacy', 'emergency'] as const).map(consentType => ({
+          consentType, policyVersion: 'demo-v1', grantedAt: now(),
+        }))
         log('patient.registered', profile.id)
         return { id: profile.id, carelinkId: profile.carelinkId }
       },
@@ -285,7 +386,12 @@ export function mockB(): ModuleBMock {
         const filtered = currentRecords.filter(r => r.status === 'active' &&
           (!filters.type || r.recordType === filters.type) &&
           (!filters.from || r.eventDate >= filters.from) && (!filters.to || r.eventDate <= filters.to) &&
+          (!filters.doctorId || r.authorUserId === filters.doctorId) &&
+          (!filters.hospitalId || (r.orgType === 'hospital' && r.orgId === filters.hospitalId)) &&
+          (!filters.labId || (r.orgType === 'laboratory' && r.orgId === filters.labId)) &&
+          (!filters.episodeId || r.episodeId === filters.episodeId) &&
           (!filters.bodyRegion || r.bodyRegion === filters.bodyRegion))
+        filtered.sort((a, b) => b.eventDate.localeCompare(a.eventDate))
         const items: TimelineItem[] = filtered.slice(Math.max(0, page - 1) * pageSize, page * pageSize)
         return { items: structuredClone(items), total: filtered.length }
       },
@@ -295,7 +401,8 @@ export function mockB(): ModuleBMock {
         return structuredClone(record)
       },
       async getSignedFileUrl(attachmentId) {
-        const url = URL.createObjectURL(new Blob(['Fictional CareLink mock report preview.'], { type: 'text/plain' }))
+        const file = medicalFiles.get(attachmentId)
+        const url = URL.createObjectURL(file ?? new Blob(['Fictional CareLink mock report preview.'], { type: 'text/plain' }))
         log('file.url_issued', attachmentId)
         return { url, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }
       },
@@ -306,6 +413,7 @@ export function mockB(): ModuleBMock {
           recordSource: 'patient_uploaded', visibility: 'private_until_shared', eventDate: payload.testDate,
           title: payload.title, provider: payload.labName, payload: { testName: payload.testName, description: payload.description } })
         currentRecords = [record, ...currentRecords]
+        medicalFiles.set(id, payload.file)
         log('record.external_upload', id)
         return { id }
       },
@@ -333,6 +441,13 @@ export function mockB(): ModuleBMock {
       async submit(payload) {
         const recent = submissionTimes.filter(time => time > Date.now() - 60 * 60_000)
         if (recent.length >= 30) throw new ApiError('RATE_LIMITED')
+        const normalizedPatient = payload.carelinkId.trim().toUpperCase()
+        const normalizedTest = payload.testName.trim().replace(/\s+/g, ' ').toLowerCase()
+        if (ownSubmissions.some(item => item.status === 'declined' &&
+          item.carelinkId.trim().toUpperCase() === normalizedPatient &&
+          item.testName.trim().replace(/\s+/g, ' ').toLowerCase() === normalizedTest && item.testDate === payload.testDate)) {
+          throw new ApiError('SUBMISSION_ALREADY_DECIDED')
+        }
         await validateReportFile(payload.file)
         submissionTimes.push(Date.now())
         const item = submission({ id: crypto.randomUUID(), patientId, carelinkId: payload.carelinkId,
@@ -341,18 +456,19 @@ export function mockB(): ModuleBMock {
           status: 'pending_patient', submittedAt: now() })
         ownSubmissions.unshift(item)
         incoming.unshift(item)
+        quarantinedFiles.set(item.id, { file: payload.file, purgeAt: null })
         log('lab.submission_created', item.id)
-        patientNotifications.unshift({ id: crypto.randomUUID(), title: 'A lab report is waiting for your decision',
-          body: 'A new report from City General Laboratory is ready for you to review.', entityType: 'lab_submission',
-          entityId: item.id, createdAt: item.submittedAt, readAt: null })
+        patientNotification('A lab report is waiting for your decision',
+          'A new report from City General Laboratory is ready for you to review.', item.id)
+        labNotification('Report submitted', `${item.testName} is waiting for the patient to decide.`, item.id)
         return { id: item.id, status: statusFor(item), submittedAt: item.submittedAt }
       },
       async decideLabSubmission(id, decision, reason) {
         const item = incoming.find(s => s.id === id)
         if (!item) throw new ApiError('VALIDATION_FAILED')
         if (item.status === 'pending_patient' && Date.now() >= Date.parse(item.submittedAt) + 7 * 24 * 60 * 60_000) {
-          setSubmissionStatus(item, 'expired')
-          log('lab.submission_expired', item.id)
+          expireSubmission(item, Date.now())
+          runQuarantineReaper(Date.now())
           throw new ApiError('SUBMISSION_EXPIRED')
         }
         if (item.status !== 'pending_patient') {
@@ -361,16 +477,23 @@ export function mockB(): ModuleBMock {
         }
         if (decision === 'decline' && reason?.trim().length && reason.trim().length < 3) throw new ApiError('VALIDATION_FAILED')
         setSubmissionStatus(item, decision === 'accept' ? 'accepted' : 'declined')
+        const quarantinedFile = quarantinedFiles.get(item.id)
+        if (decision === 'accept' && quarantinedFile) {
+          medicalFiles.set(item.id, quarantinedFile.file)
+          quarantinedFiles.delete(item.id)
+        } else if (decision === 'decline' && quarantinedFile) {
+          quarantinedFile.purgeAt = Date.now() + 24 * 60 * 60_000
+        }
         if (decision === 'accept' && !currentRecords.some(r => r.id === item.id)) {
           currentRecords = [makeRecord({ id: item.id, patientId, recordType: item.type,
             recordSource: 'lab_submitted', visibility: 'private_until_shared', eventDate: item.testDate,
             title: item.title, provider: item.labName, payload: { testName: item.testName, notes: item.notes } }), ...currentRecords]
         }
         log(decision === 'accept' ? 'lab.report_accepted' : 'lab.report_declined', item.id)
-        const notificationId = crypto.randomUUID()
-        patientNotifications.unshift({ id: notificationId, title: decision === 'accept' ? 'Report accepted' : 'Report declined',
-          body: decision === 'accept' ? 'The report is now in your private timeline.' : 'The lab has been notified of your decision.',
-          entityType: 'lab_submission', entityId: item.id, createdAt: now(), readAt: null })
+        const title = decision === 'accept' ? 'Report accepted' : 'Report declined'
+        const body = decision === 'accept' ? 'The report is now in your private timeline.' : 'The report will not appear in your timeline.'
+        patientNotification(title, body, item.id)
+        labNotification(title, `The patient ${decision === 'accept' ? 'accepted' : 'declined'} ${item.testName}.`, item.id)
         return structuredClone(item)
       },
       async cancelLabSubmission(id) {
@@ -378,6 +501,9 @@ export function mockB(): ModuleBMock {
         if (!item) throw new ApiError('FORBIDDEN')
         if (item.status !== 'pending_patient') throw new ApiError('SUBMISSION_ALREADY_DECIDED')
         setSubmissionStatus(item, 'cancelled')
+        const quarantinedFile = quarantinedFiles.get(id)
+        if (quarantinedFile) quarantinedFile.purgeAt = Date.now()
+        runQuarantineReaper(Date.now())
         log('lab.submission_cancelled', id)
       },
     },
@@ -387,12 +513,19 @@ export function mockB(): ModuleBMock {
     patient: {
       async registerMinor(payload) {
         if (payload.identityNumber.replace(/\s/g, '') === 'DEMO-0042') throw new ApiError('VALIDATION_FAILED')
-        profile = { ...profile, fullName: payload.fullName, dateOfBirth: payload.dateOfBirth,
-          phone: payload.phone, email: payload.email, address: payload.address }
-        // Guardian identity details are deliberately not retained by the mock.
+        profile = registeredProfile(payload)
+        health = { ...health, emergencyContact: structuredClone(payload.emergencyContact) }
+        guardianContacts.set(profile.id, {
+          name: payload.guardian.name, relation: payload.guardian.relation, phone: payload.guardian.phone,
+        })
+        consentHistory = (['terms', 'privacy', 'emergency'] as const).map(consentType => ({
+          consentType, policyVersion: 'demo-v1', grantedAt: now(),
+        }))
         log('patient.minor_registered_with_guardian', profile.id)
         return { id: profile.id, carelinkId: profile.carelinkId }
       },
+      async getGuardianContact(id) { return structuredClone(guardianContacts.get(id) ?? null) },
+      async listConsentHistory() { return structuredClone(consentHistory) },
     },
     inbox: {
       async list() { return structuredClone(patientNotifications) },
@@ -405,15 +538,32 @@ export function mockB(): ModuleBMock {
     },
     lab: {
       async listIncoming() {
-        const cutoff = Date.now() - 7 * 24 * 60 * 60_000
-        for (const item of incoming) if (item.status === 'pending_patient' && Date.parse(item.submittedAt) <= cutoff) {
-          setSubmissionStatus(item, 'expired')
-          log('lab.submission_expired', item.id)
-        }
+        runQuarantineReaper(Date.now())
         return structuredClone(incoming)
       },
       async listOwnSubmissions() { return structuredClone(ownSubmissions) },
       async getWorkspace() { return { name: 'City General Laboratory', location: 'Gulberg, Lahore' } },
+      async listNotifications() { return structuredClone(labNotifications) },
+      async markNotificationRead(id) {
+        const item = labNotifications.find(notification => notification.id === id)
+        if (!item) throw new ApiError('VALIDATION_FAILED')
+        item.readAt = now(); log('lab.notification_read', id)
+      },
+      async markAllNotificationsRead() {
+        labNotifications.forEach(item => { item.readAt ??= now() })
+        log('lab.notifications_read_all')
+      },
+      async runQuarantineReaper(at) {
+        const timestamp = at === undefined ? Date.now() : Date.parse(at)
+        if (!Number.isFinite(timestamp)) throw new ApiError('VALIDATION_FAILED')
+        runQuarantineReaper(timestamp)
+      },
+      getSubmissionFileState(id) {
+        if (medicalFiles.has(id)) return 'stored'
+        const file = quarantinedFiles.get(id)
+        if (file) return file.purgeAt === null ? 'quarantined' : 'scheduled_for_purge'
+        return purgedFiles.has(id) ? 'purged' : 'missing'
+      },
     },
     patientHealthCard: {
       async issueToken(id) {
@@ -428,11 +578,17 @@ export function mockB(): ModuleBMock {
         log('health_card.mock_token_revoked', id)
       },
     },
+    timelineFilterOptions: { async list() { return structuredClone(timelineFilterOptions()) } },
   }
-  currentMock = Object.assign(api, {
-    ...extras,
+  currentModuleBMock = {
+    ...api,
     patient: { ...api.patient, ...extras.patient },
     lab: { ...api.lab, ...extras.lab },
-  })
-  return currentMock
+    inbox: extras.inbox,
+    timelineFilterOptions: extras.timelineFilterOptions,
+    patientHealthCard: extras.patientHealthCard,
+  }
+  // Keep the shared createMockApi() surface pending until the team freezes and
+  // implements the live B contract. B screens use the private adapter above.
+  return pendingB
 }

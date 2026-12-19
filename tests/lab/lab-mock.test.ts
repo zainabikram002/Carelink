@@ -1,13 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { mockB } from '../../src/data/mock/b'
+import { mockB, getModuleBMock, type LabSubmissionDetail, type ModuleBMock } from '../../src/data/mock/b'
+import { validateReportFile } from '../../src/data/mock/report-file'
+import { isDuplicateReport, isPreviouslyDeclinedReport } from '../../src/areas/lab/report-workflow'
 
-function pdfFile(name = 'report.pdf') {
-  return new File([Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])], name, { type: 'application/pdf' })
+function pdfFile(name = 'report.pdf', size = 6) {
+  const bytes = new Uint8Array(size)
+  bytes.set([0x25, 0x50, 0x44, 0x46, 0x2d])
+  return new File([bytes], name, { type: 'application/pdf' })
+}
+
+function mockBForTests(): ModuleBMock {
+  mockB()
+  const api = getModuleBMock()
+  if (!api) throw new Error('B mock helpers were not initialized')
+  return api
+}
+
+async function submitDemoReport(api: ModuleBMock) {
+  const profile = await api.patient.getProfile()
+  await api.lab.labVerifyPatient(profile.carelinkId, '0042')
+  return api.lab.submit({
+    carelinkId: profile.carelinkId, type: 'lab', testName: 'Mock chemistry panel',
+    testDate: '2026-12-19', file: pdfFile(), notes: 'Fictional test report',
+  })
+}
+
+function historyItem(submittedAt: string, overrides: Partial<LabSubmissionDetail> = {}) {
+  return {
+    id: '00000000-0000-4000-8000-000000000001', status: 'accepted' as const, submittedAt,
+    patientId: '00000000-0000-4000-8000-000000000002', carelinkId: 'CL-DEMO-0042',
+    title: 'Chemistry panel', testName: 'Chemistry panel', type: 'lab' as const, testDate: '2026-12-19',
+    labName: 'City General Laboratory', notes: '', fileName: 'report.pdf', decidedAt: submittedAt,
+    ...overrides,
+  }
 }
 
 describe('Module B laboratory mock', () => {
   it('verifies a patient using the demo CareLink ID and DOB', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const profile = await api.patient.getProfile()
 
     await expect(api.lab.labVerifyPatient(profile.carelinkId, '1998-05-14'))
@@ -15,7 +45,7 @@ describe('Module B laboratory mock', () => {
   })
 
   it('rejects mismatched identity and rate limits repeated failed lookups', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     for (let attempt = 0; attempt < 5; attempt++) {
       await expect(api.lab.labVerifyPatient('CL-WRONG', '1990-01-01'))
         .rejects.toMatchObject({ code: 'IDENTITY_MISMATCH' })
@@ -25,22 +55,90 @@ describe('Module B laboratory mock', () => {
   })
 
   it('submits a valid report into the pending queue, then allows cancellation', async () => {
-    const api = mockB()
-    const profile = await api.patient.getProfile()
-    await api.lab.labVerifyPatient(profile.carelinkId, '0042')
-    const submitted = await api.lab.submit({
-      carelinkId: profile.carelinkId, type: 'lab', testName: 'Mock chemistry panel',
-      testDate: '2026-12-19', file: pdfFile(), notes: 'Fictional test report',
-    })
+    const api = mockBForTests()
+    const submitted = await submitDemoReport(api)
 
     expect(submitted.status).toBe('pending_patient')
     expect((await api.lab.listOwnSubmissions()).map(item => item.id)).toContain(submitted.id)
     await api.lab.cancelLabSubmission(submitted.id)
     expect((await api.lab.listOwnSubmissions()).find(item => item.id === submitted.id)?.status).toBe('cancelled')
+    expect(api.lab.getSubmissionFileState(submitted.id)).toBe('purged')
+  })
+
+  it('warns on a matching submission up to 24 hours old, but not after the window', () => {
+    const now = Date.parse('2026-12-19T12:00:00.000Z')
+    const exactBoundary = historyItem(new Date(now - 24 * 60 * 60_000).toISOString())
+    const tooOld = historyItem(new Date(now - 24 * 60 * 60_000 - 1).toISOString())
+    const candidate = { carelinkId: ' cl-demo-0042 ', testName: '  CHEMISTRY   PANEL ', testDate: '2026-12-19' }
+
+    expect(isDuplicateReport([exactBoundary], candidate, now)).toBe(true)
+    expect(isDuplicateReport([tooOld], candidate, now)).toBe(false)
+    expect(isDuplicateReport([historyItem(new Date(now + 1).toISOString())], candidate, now)).toBe(false)
+    expect(isPreviouslyDeclinedReport([historyItem('2020-01-01T00:00:00.000Z', { status:'declined' })], candidate)).toBe(true)
+  })
+
+  it('blocks the lab from resubmitting a previously declined report', async () => {
+    const api = mockBForTests()
+    const first = await submitDemoReport(api)
+    await api.lab.decideLabSubmission(first.id, 'decline', 'Incorrect report')
+    const profile = await api.patient.getProfile()
+
+    await expect(api.lab.submit({
+      carelinkId: profile.carelinkId, type: 'lab', testName: 'Mock chemistry panel',
+      testDate: '2026-12-19', file: pdfFile('retry.pdf'),
+    })).rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' })
+  })
+
+  it('moves an accepted file out of quarantine and notifies both parties', async () => {
+    const api = mockBForTests()
+    const submitted = await submitDemoReport(api)
+    expect(api.lab.getSubmissionFileState(submitted.id)).toBe('quarantined')
+
+    await api.lab.decideLabSubmission(submitted.id, 'accept')
+
+    expect(api.lab.getSubmissionFileState(submitted.id)).toBe('stored')
+    expect((await api.inbox.list()).some(item => item.entityId === submitted.id && item.title === 'Report accepted')).toBe(true)
+    const laboratoryInbox = await api.lab.listNotifications()
+    expect(laboratoryInbox.some(item => item.entityId === submitted.id && item.title === 'Report accepted')).toBe(true)
+    const acceptedNotice = laboratoryInbox.find(item => item.entityId === submitted.id && item.title === 'Report accepted')!
+    await api.lab.markNotificationRead(acceptedNotice.id)
+    await api.lab.markAllNotificationsRead()
+    expect((await api.lab.listNotifications()).every(item => item.readAt !== null)).toBe(true)
+  })
+
+  it('schedules declined files for purge at 24 hours and purges at the boundary', async () => {
+    const api = mockBForTests()
+    const submitted = await submitDemoReport(api)
+    const report = (await api.lab.listOwnSubmissions()).find(item => item.id === submitted.id)!
+    const submittedAt = Date.parse(report.submittedAt)
+
+    await api.lab.decideLabSubmission(submitted.id, 'decline', 'Incorrect report')
+    expect(api.lab.getSubmissionFileState(submitted.id)).toBe('scheduled_for_purge')
+    expect((await api.inbox.list()).some(item => item.entityId === submitted.id && item.title === 'Report declined')).toBe(true)
+    expect((await api.lab.listNotifications()).some(item => item.entityId === submitted.id && item.title === 'Report declined')).toBe(true)
+
+    await api.lab.runQuarantineReaper(new Date(submittedAt + 24 * 60 * 60_000 - 1).toISOString())
+    expect(api.lab.getSubmissionFileState(submitted.id)).toBe('scheduled_for_purge')
+    await api.lab.runQuarantineReaper(new Date(submittedAt + 24 * 60 * 60_000 + 2_000).toISOString())
+    expect(api.lab.getSubmissionFileState(submitted.id)).toBe('purged')
+  })
+
+  it('expires an undecided report after seven days, purges it, and notifies both parties', async () => {
+    const api = mockBForTests()
+    const submitted = await submitDemoReport(api)
+    const report = (await api.lab.listOwnSubmissions()).find(item => item.id === submitted.id)!
+    const expiry = Date.parse(report.submittedAt) + 7 * 24 * 60 * 60_000
+
+    await api.lab.runQuarantineReaper(new Date(expiry).toISOString())
+
+    expect((await api.lab.listOwnSubmissions()).find(item => item.id === submitted.id)?.status).toBe('expired')
+    expect(api.lab.getSubmissionFileState(submitted.id)).toBe('purged')
+    expect((await api.inbox.list()).some(item => item.entityId === submitted.id && item.title === 'Report expired')).toBe(true)
+    expect((await api.lab.listNotifications()).some(item => item.entityId === submitted.id && item.title === 'Report expired')).toBe(true)
   })
 
   it('rejects a file whose extension does not match its signature', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const profile = await api.patient.getProfile()
 
     await expect(api.lab.submit({
@@ -50,7 +148,7 @@ describe('Module B laboratory mock', () => {
   })
 
   it('rejects unsupported report file types', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const profile = await api.patient.getProfile()
 
     await expect(api.lab.submit({
@@ -59,8 +157,23 @@ describe('Module B laboratory mock', () => {
     })).rejects.toMatchObject({ code: 'FILE_TYPE_NOT_ALLOWED' })
   })
 
+  it('accepts the exact 10 MB limit and rejects one byte over', async () => {
+    await expect(validateReportFile(pdfFile('exact-limit.pdf', 10 * 1024 * 1024))).resolves.toBeUndefined()
+    await expect(validateReportFile(pdfFile('over-limit.pdf', 10 * 1024 * 1024 + 1)))
+      .rejects.toMatchObject({ code: 'FILE_TOO_LARGE' })
+  })
+
+  it.each([
+    ['report.pdf', [0x25, 0x50, 0x44, 0x46, 0x2d]],
+    ['report.jpg', [0xff, 0xd8, 0xff]],
+    ['report.jpeg', [0xff, 0xd8, 0xff]],
+    ['report.png', [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+  ])('accepts a matching file signature for %s', async (name, signature) => {
+    await expect(validateReportFile(new File([Uint8Array.from(signature)], name))).resolves.toBeUndefined()
+  })
+
   it('does not expose patient uploads as laboratory-owned submissions', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const profile = await api.patient.getProfile()
     await api.records.uploadExternal({
       title: 'Patient supplied report', labName: 'External provider', testName: 'Blood test',

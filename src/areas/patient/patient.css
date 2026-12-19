@@ -1,6 +1,9 @@
 .b-shell { min-height: 100vh; background: #F8FAFC; color: #142C40; }
 .b-sidebar { display: flex; flex-direction: column; border-right: 1px solid #D5E1EB; background: #FFFFFF; padding: 1.25rem; }
 .b-main { min-width: 0; padding: 1.25rem; }
+.b-sidebar-label { margin: 0 0 .5rem; color: #64748B; font-size: .68rem; font-weight: 750; letter-spacing: .13em; }
+.b-privacy-note { display: flex; align-items: center; gap: .55rem; border: 1px solid #D5E1EB; border-radius: 12px; background: #F8FAFC; padding: .75rem; color: #334155; font-size: .8rem; font-weight: 650; }
+.b-workspace-header { display: flex; min-height: 58px; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1.5rem; border-bottom: 1px solid #D5E1EB; padding-bottom: .85rem; }
 .b-card { min-width: 0; border: 1px solid #D5E1EB; border-radius: 12px; background: #FFFFFF; padding: 1.25rem; }
 .b-nav-item { display: flex; min-height: 42px; align-items: center; gap: .7rem; border-radius: 7px; padding: .6rem .75rem; color: #334155; font-size: .875rem; font-weight: 600; text-decoration: none; }
 .b-nav-item:hover { background: #F1F5F9; }
@@ -30,5 +33,5 @@
 .b-table td { border-top: 1px solid #D5E1EB; padding: .85rem .75rem; vertical-align: middle; }
 .b-registration { min-height: 100vh; background: #F8FAFC; padding: 1.5rem; }
 @media (min-width: 768px) { .b-shell { display: grid; grid-template-columns: 250px minmax(0,1fr); } .b-sidebar { position: sticky; top: 0; height: 100vh; } .b-main { padding: 2rem clamp(1.5rem,4vw,3.5rem); } .b-registration { padding: 3rem 1.5rem; } }
-@media (max-width: 767px) { .b-sidebar nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem; } .b-nav-item { padding: .55rem .5rem; font-size: .78rem; } }
+@media (max-width: 767px) { .b-sidebar nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .25rem; } .b-nav-item { padding: .55rem .5rem; font-size: .78rem; } .b-workspace-header { align-items: flex-start; } }
 @media print { .b-sidebar, .b-main > header, .b-main > footer, .b-main > button, .b-button { display: none !important; } .b-card { border: 1px solid #D5E1EB; box-shadow: none; } }

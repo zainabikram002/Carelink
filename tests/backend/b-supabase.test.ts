@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { GetClient } from '../../src/data/supabase/client'
+import { createSupabaseB } from '../../src/data/supabase/b'
+
+describe('Module B Supabase adapter', () => {
+  it('sends patient decisions through the B-owned atomic RPC', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { id: 'submission-1', status: 'accepted', submittedAt: '2026-12-19T10:00:00Z' },
+      error: null,
+    })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.lab.decideLabSubmission('submission-1', 'accept')).resolves.toEqual({
+      id: 'submission-1', status: 'accepted', submittedAt: '2026-12-19T10:00:00Z',
+    })
+    expect(rpc).toHaveBeenCalledWith('b_decide_lab_submission', {
+      p_id: 'submission-1', p_decision: 'accept', p_reason: null,
+    })
+  })
+
+  it('surfaces server authorization and integration failures', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE' } })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.lab.decideLabSubmission('submission-1', 'decline', 'Incorrect patient'))
+      .rejects.toThrow('AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE')
+  })
+
+  it('rejects malformed RPC responses instead of claiming a decision succeeded', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: 'submission-1' }, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.lab.decideLabSubmission('submission-1', 'accept'))
+      .rejects.toThrow('invalid response')
+  })
+
+  it('routes profile and health operations through self-scoped B RPCs', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: { id: 'patient-1', carelinkId: 'CL-42' }, error: null })
+      .mockResolvedValueOnce({ data: { bloodGroup: 'O-negative', allergies: [] }, error: null })
+      .mockResolvedValueOnce({ data: { bloodGroup: 'A-positive', allergies: [] }, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.patient.getProfile()).resolves.toMatchObject({ carelinkId: 'CL-42' })
+    await expect(adapter.patient.getHealthProfile()).resolves.toMatchObject({ bloodGroup: 'O-negative' })
+    await expect(adapter.patient.upsertEmergencyProfile({
+      bloodGroup: 'A-positive', allergies: [], chronicConditions: [], medications: [], devices: [],
+      organDonor: false, emergencyContact: { name: 'Demo', relation: 'sibling', phone: '000' },
+    })).resolves.toMatchObject({ bloodGroup: 'A-positive' })
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'b_get_my_profile', 'b_get_my_health_profile', 'b_upsert_my_health_profile',
+    ])
+  })
+
+  it('passes timeline filters and pagination to the patient-scoped query', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { items: [], total: 0 }, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+    const filters = { type: 'lab' as const, from: '2026-01-01', to: '2026-12-31' }
+
+    await expect(adapter.records.listTimeline(filters, 3)).resolves.toEqual({ items: [], total: 0 })
+    expect(rpc).toHaveBeenCalledWith('b_list_my_timeline', { p_filters: filters, p_page: 3 })
+  })
+
+  it('does not hide mutation failures and maps correction requests to the B endpoint', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: null, error: { message: 'AUDIT_SERVICE_UNAVAILABLE' } })
+      .mockResolvedValueOnce({ data: { id: 'correction-1', status: 'pending' }, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+
+    await expect(adapter.records.setRecordVisibility('record-1', 'shared'))
+      .rejects.toThrow('AUDIT_SERVICE_UNAVAILABLE')
+    await expect(adapter.records.submitCorrectionRequest('record-1', { title: 'Corrected' }))
+      .resolves.toEqual({ id: 'correction-1', status: 'pending' })
+    expect(rpc).toHaveBeenLastCalledWith('b_submit_my_correction_request', {
+      p_record_id: 'record-1', p_payload: { title: 'Corrected' },
+    })
+  })
+
+  it('uses authenticated B Edge Functions for private download and external upload', async () => {
+    const file = new File(['%PDF-1.7'], 'report.pdf', { type: 'application/pdf' })
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ data: { url: 'https://private.example/signed', expiresAt: '2026-12-19T10:01:00Z' }, error: null })
+      .mockResolvedValueOnce({ data: { id: 'record-1' }, error: null })
+    const adapter = createSupabaseB((() => ({ functions: { invoke } })) as unknown as GetClient)
+
+    await expect(adapter.records.getSignedFileUrl('attachment-1')).resolves.toMatchObject({
+      url: 'https://private.example/signed',
+    })
+    await expect(adapter.records.uploadExternal({
+      testName: 'CBC', testDate: '2026-12-19', file,
+      title: 'Blood test', labName: 'External laboratory', description: 'Patient provided',
+    })).resolves.toEqual({ id: 'record-1' })
+    expect(invoke.mock.calls[0]).toEqual(['b-report-download', {
+      body: JSON.stringify({ attachmentId: 'attachment-1' }),
+      headers: { 'Content-Type': 'application/json' },
+    }])
+    const form = invoke.mock.calls[1]![1].body as FormData
+    expect(invoke.mock.calls[1]![0]).toBe('b-external-upload')
+    expect(form.get('file')).toBe(file)
+    expect(form.get('testName')).toBe('CBC')
+  })
+})

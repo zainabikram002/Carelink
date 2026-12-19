@@ -1,9 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { mockB } from '../../src/data/mock/b'
+import { createMockApi } from '../../src/data/mock'
+import { createSupabaseApi } from '../../src/data/supabase'
+import { mockB, getModuleBMock, type ModuleBMock } from '../../src/data/mock/b'
+import { createFixtures } from '../../src/data/mock/fixtures'
+import { AdapterPendingError } from '../../src/data/pending'
+import { patientNotificationTarget } from '../../src/areas/patient/service'
+
+function mockBForTests(): ModuleBMock {
+  mockB()
+  const api = getModuleBMock()
+  if (!api) throw new Error('B mock helpers were not initialized')
+  return api
+}
 
 describe('Module B patient mock', () => {
+  it('keeps B-only mock helpers outside the shared API object', () => {
+    expect(Object.keys(createMockApi())).toEqual(Object.keys(createSupabaseApi('portal')))
+    expect(createMockApi().patient).not.toHaveProperty('listConsentHistory')
+    expect(createMockApi()).not.toHaveProperty('inbox')
+  })
+
+  it('keeps the shared mock contract pending while its B adapter remains functional', async () => {
+    const shared = createMockApi()
+    await expect(shared.patient.getProfile()).rejects.toThrow(AdapterPendingError)
+
+    const bMock = mockBForTests()
+    await expect(bMock.patient.getProfile()).resolves.toMatchObject({ carelinkId: 'CL-DEMO-0042' })
+  })
+
   it('keeps pending lab submissions outside the patient timeline', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const timeline = await api.records.listTimeline({}, 1)
     const pending = await api.lab.listIncoming()
 
@@ -11,8 +37,53 @@ describe('Module B patient mock', () => {
     expect(pending.filter(report => report.status === 'pending_patient')).toHaveLength(3)
   })
 
+  it('supports the B-owned timeline filter fields and returns fixture choices', async () => {
+    const api = mockBForTests()
+    const choices = await api.timelineFilterOptions.list()
+    const labId = choices.labs[0]!.id
+    const hospitalId = choices.hospitals[0]!.id
+
+    const byLab = await api.records.listTimeline({ labId }, 1)
+    const byHospital = await api.records.listTimeline({ hospitalId }, 1)
+    const byRegion = await api.records.listTimeline({ bodyRegion: 'Knee' }, 1)
+    const byDoctor = await api.records.listTimeline({ doctorId: choices.doctors[0]!.id }, 1)
+    const byTypeAndDate = await api.records.listTimeline({ type:'lab', from:'2026-12-01', to:'2026-12-31' }, 1)
+
+    expect(choices.episodes).toEqual([])
+    expect(byLab.items.length).toBeGreaterThan(0)
+    expect(byHospital.items.every(item => item.recordSource === 'hospital_verified')).toBe(true)
+    expect(byRegion.items.map(item => item.title)).toEqual(['Knee X-ray'])
+    expect(byDoctor.items.every(item => item.recordSource !== 'patient_uploaded')).toBe(true)
+    expect(byTypeAndDate.items.every(item => item.recordType === 'lab' && item.eventDate >= '2026-12-01' && item.eventDate <= '2026-12-31')).toBe(true)
+  })
+
+  it('paginates the patient timeline at 25 records', async () => {
+    const api = mockBForTests()
+    const fixtures = createFixtures()
+    const patientId = fixtures.amina.id
+    let linkedRecordId = ''
+    for (let index = 0; index < 26; index++) {
+      const created = await api.records.createMedicalRecord(patientId, 'consultation', {
+        title: `Mock visit ${index}`, eventDate: index === 25 ? '2020-01-01' : `2026-12-${String(19 - (index % 18)).padStart(2, '0')}`,
+      }, { type: 'hospital', id: fixtures.city.id })
+      if (index === 25) linkedRecordId = created.id
+    }
+
+    const first = await api.records.listTimeline({}, 1)
+    const second = await api.records.listTimeline({}, 2)
+
+    expect(first.items).toHaveLength(25)
+    expect(second.items.length).toBeGreaterThan(0)
+    expect(first.total).toBe(38)
+    expect(new Set([...first.items, ...second.items].map(item => item.id)).size).toBe(first.total)
+    expect(first.items.some(item => item.id === linkedRecordId)).toBe(false)
+    expect((await api.records.getRecord(linkedRecordId)).id).toBe(linkedRecordId)
+    expect(patientNotificationTarget({ id:'n3', title:'Record ready', body:'Open it', entityType:'medical_record',
+      entityId:linkedRecordId, createdAt:'2026-12-19T00:00:00Z', readAt:null })).toBe(`/app/patient/records#${linkedRecordId}`)
+  })
+
   it('accepts a report once and creates one private timeline record', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const report = (await api.lab.listIncoming())[0]!
 
     await api.lab.decideLabSubmission(report.id, 'accept')
@@ -24,7 +95,7 @@ describe('Module B patient mock', () => {
   })
 
   it('declines a report without adding it to the timeline', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const report = (await api.lab.listIncoming())[0]!
 
     await api.lab.decideLabSubmission(report.id, 'decline', 'Incorrect patient')
@@ -34,7 +105,7 @@ describe('Module B patient mock', () => {
   })
 
   it('updates patient record sharing visibility', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const timeline = await api.records.listTimeline({}, 1)
     const record = timeline.items[0]!
 
@@ -44,7 +115,7 @@ describe('Module B patient mock', () => {
   })
 
   it('registers a fictional patient and returns a CareLink ID', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const result = await api.patient.registerPatient({
       fullName: 'Demo Patient', dateOfBirth: '2000-02-02', gender: 'female',
       identityType: 'cnic', identityNumber: '12345-1234567-1', phone: '+92 300 555 0101',
@@ -55,10 +126,34 @@ describe('Module B patient mock', () => {
 
     expect(result.carelinkId).toMatch(/^CL-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/)
     expect((await api.patient.getProfile()).fullName).toBe('Demo Patient')
+    expect(await api.patient.getHealthProfile()).toMatchObject({
+      emergencyContact: { name: 'Demo Contact', relation: 'Parent', phone: '+92 300 555 0102' },
+    })
+  })
+
+  it('registers a minor with a separate fictional identity and stores no guardian identity number', async () => {
+    const api = mockBForTests()
+    const result = await api.patient.registerMinor({
+      fullName: 'Demo Minor', dateOfBirth: '2015-02-02', gender: 'female',
+      identityType: 'b_form', identityNumber: 'B-FORM-DEMO-15', phone: '+92 300 555 0101',
+      email: 'minor@carelink.invalid', password: 'demo-password-123', address: 'Demo address',
+      emergencyContact: { name: 'Emergency Contact', relation: 'Aunt', phone: '+92 300 555 0103' },
+      consents: { terms: true, privacy: true, emergency: true },
+      guardian: { name: 'Demo Guardian', relation: 'Parent', phone: '+92 300 555 0102', identityNumber: 'GUARDIAN-DEMO-ID' },
+    })
+
+    expect(result.id).not.toBe(createFixtures().amina.id)
+    expect(result.carelinkId).toMatch(/^CL-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/)
+    expect(await api.patient.getGuardianContact(result.id)).toEqual({
+      name: 'Demo Guardian', relation: 'Parent', phone: '+92 300 555 0102',
+    })
+    expect(await api.patient.getHealthProfile()).toMatchObject({
+      emergencyContact: { name: 'Emergency Contact', relation: 'Aunt', phone: '+92 300 555 0103' },
+    })
   })
 
   it('keeps an external report private when it enters the timeline', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const result = await api.records.uploadExternal({
       title: 'Patient supplied report', labName: 'External provider', testName: 'Blood test',
       testDate: '2026-12-19', description: 'Fictional',
@@ -69,11 +164,17 @@ describe('Module B patient mock', () => {
   })
 
   it('updates the emergency profile and unread notifications', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const health = await api.patient.getHealthProfile()
     health.emergencyContact = { name: 'Demo Contact', relation: 'Parent', phone: '+92 300 555 0000' }
+    health.pregnant = true
+    health.devices = ['Cardiac device']
+    health.chronicConditions = ['Seasonal rhinitis', 'Asthma']
     await api.patient.upsertEmergencyProfile(health)
-    expect((await api.patient.getHealthProfile()).emergencyContact?.name).toBe('Demo Contact')
+    expect(await api.patient.getHealthProfile()).toMatchObject({
+      emergencyContact: { name: 'Demo Contact' }, pregnant: true,
+      devices: ['Cardiac device'], chronicConditions: ['Seasonal rhinitis', 'Asthma'],
+    })
 
     const inbox = api.inbox
     const notifications = await inbox.list()
@@ -83,7 +184,7 @@ describe('Module B patient mock', () => {
   })
 
   it('issues opaque mock health-card tokens and permits revocation', async () => {
-    const api = mockB()
+    const api = mockBForTests()
     const profile = await api.patient.getProfile()
     const token = await api.patientHealthCard.issueToken(profile.id)
 
@@ -92,5 +193,24 @@ describe('Module B patient mock', () => {
     await api.patientHealthCard.revokeToken(token.tokenId)
     const replacement = await api.patientHealthCard.issueToken(profile.id)
     expect(replacement.tokenId).not.toBe(token.tokenId)
+  })
+
+  it('keeps version and timestamp with mock consent history', async () => {
+    const api = mockBForTests()
+    const history = await api.patient.listConsentHistory()
+    expect(history.map(item => item.consentType).sort()).toEqual(['emergency', 'privacy', 'terms'])
+    expect(history.every(item => item.policyVersion === 'demo-v1' && Number.isFinite(Date.parse(item.grantedAt)))).toBe(true)
+    const notifications = await api.inbox.list()
+    const activityItems = await api.patient.getAccessActivity()
+    expect(notifications.filter(item => item.entityType === 'patient_activity').every(item => activityItems.some(activity => activity.id === item.entityId))).toBe(true)
+  })
+
+  it('deep-links report and activity notifications to their owning patient screens', () => {
+    expect(patientNotificationTarget({ id:'n1', title:'New report', body:'Review it', entityType:'lab_submission',
+      entityId:'00000000-0000-4000-8000-000000000001', createdAt:'2026-12-19T00:00:00Z', readAt:null }))
+      .toBe('/app/patient/incoming#00000000-0000-4000-8000-000000000001')
+    expect(patientNotificationTarget({ id:'n2', title:'Accessed', body:'Activity', entityType:'patient_activity',
+      entityId:'00000000-0000-4000-8000-000000000002', createdAt:'2026-12-19T00:00:00Z', readAt:null }))
+      .toBe('/app/patient/activity#00000000-0000-4000-8000-000000000002')
   })
 })
