@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -97,9 +97,10 @@ function LoginForm({ role, recover, success }: { role: UserRole; recover: (start
 
 function Recovery({ email, hasCode, close }: RecoveryStart & { close: (success: boolean) => void }) {
   const [sent, setSent] = useState(hasCode)
-  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
+  const { register, handleSubmit, setError, setFocus, formState: { errors, isSubmitting } } = useForm({
     defaultValues: { email, code: '', password: '' },
   })
+  useEffect(() => { setFocus(sent ? 'code' : 'email') }, [sent, setFocus])
   const submit = handleSubmit(async values => {
     try {
       if (!sent) {
@@ -117,10 +118,10 @@ function Recovery({ email, hasCode, close }: RecoveryStart & { close: (success: 
     <p className="mt-4 text-sm text-slate-600">{demo ? t.resetHelp : sent ? t.codeHelp : t.localHelp}</p>
     {!sent ? <>
       <label htmlFor="reset-email">{t.email}</label>
-      <input id="reset-email" type="email" required autoComplete="email" {...register('email')} />
+      <input key="email" id="reset-email" type="email" required autoComplete="email" {...register('email')} />
     </> : <>
       <label htmlFor="code">{demo ? t.otp + ' · ' + demo.otp : t.setupCode}</label>
-      <input id="code" type={demo ? 'text' : 'password'} required inputMode={demo ? 'numeric' : 'text'}
+      <input key="code" id="code" type={demo ? 'text' : 'password'} required inputMode={demo ? 'numeric' : 'text'}
         pattern={demo ? '[0-9]{6}' : undefined} autoComplete="one-time-code" {...register('code')} />
       <label htmlFor="new-password">{t.newPassword}</label>
       <input id="new-password" required minLength={10} type="password" autoComplete="new-password"
