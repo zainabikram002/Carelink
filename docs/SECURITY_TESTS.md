@@ -1,5 +1,14 @@
 # Local checks · 19 December 2026 (Asia/Karachi)
 
+## Module A Day 4 · local
+
+With Node 24 and Chrome, `npm ls --depth=0` and `npm run check` passed, including 44 Vitest tests and two build artifact checks. Set `PLAYWRIGHT_CHANNEL=chrome` for both browser suites.
+
+- `npm run test:e2e -- --workers=2` passed 13 mock tests. Recovery and the idle dialog were exercised at 320 × 568. Focus follows the recovery step, the code field starts empty, and Escape cannot dismiss the expiry warning.
+- `npm run test:setup -- --workers=1` passed four tests on both sites with intercepted HTTP. Two tabs share synthetic login storage. A same-user token update keeps the screen, while removal or replacement with another user returns the protected tab to sign-in. The storage listener only clears state. It cannot issue a session.
+
+Repeat with real test accounts against hosted Auth before release. Verify server revocation separately. The intercepted tests do not establish hosted behavior.
+
 ## Module A Day 2 · local
 
 The dependency tree resolved and npm audit reported zero vulnerabilities in the earlier Day 2 run. Deno checked all four function entry points. Strict TypeScript, ESLint, 40 Vitest tests, both production builds and both artifact checks passed after the account setup changes. The 13 Chrome tests passed against local mock servers with `CARELINK_REUSE_SERVERS=1` and `PLAYWRIGHT_CHANNEL=chrome`. Edge tests use simulated HTTP responses. No hosted Auth, gateway, scheduler, Realtime or end-to-end clinical data flow was exercised.

@@ -1,4 +1,10 @@
-# Zayan · Module A · Day 3 integration
+# Zayan · Module A · Day 4 local QA
+
+On `feature/core-security`, `57d2e89` clears protected screens when another tab removes or replaces the site's login. Same-user token renewal preserves the current screen. `2ece9ae` improves mobile controls and keyboard focus during recovery. No shared interfaces, deployments or remote branches changed.
+
+Dependency tree, TypeScript, ESLint, 44 unit tests, two builds, two artifact checks and 17 local Chrome tests passed. See [security checks](SECURITY_TESTS.md). No hosted credentials were configured. The prior [team integration blockers](TEAM_INTEGRATION.md) remain open. Next, verify against reviewed C and D branches and a configured shared test environment before final rehearsal.
+
+## Day 3 integration
 
 ## Local integration and security checks
 
