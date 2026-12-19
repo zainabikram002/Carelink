@@ -3,6 +3,7 @@ import type { Site } from '../contract/enums'
 import type { OrgType } from '../contract/types'
 import { ApiError } from '../contract/errors'
 import { dataConfig } from './config'
+import { doctorEmergencyActions } from './doctor-emergency'
 
 const url = import.meta.env.VITE_SUPABASE_URL
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -32,6 +33,10 @@ export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin
 
 // Proposed A/C helpers. Mock and admin workspaces do not offer clinical access.
 export const emergencyAccess = site === 'portal' ? live?.emergency : undefined
+export function createDoctorEmergencyActions(requestPassword: () => Promise<string | null>) {
+  if (!emergencyAccess) throw new ApiError('FORBIDDEN')
+  return doctorEmergencyActions(api, emergencyAccess, requestPassword)
+}
 
 // Proposed A/D integration helper. Never persist or forward the password to the status RPC.
 export async function suspendAccount(userId: string, reason: string, password: string) {
