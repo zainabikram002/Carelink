@@ -100,3 +100,8 @@ records, and reuses the override flow. The base migration serializes safety
 recheck/save per patient to prevent concurrent duplicate bypass. Do not deploy
 on real patient data. No actual clinical safety assurance is implied by an
 empty warning list. B must provide authoritative current visible-record checks.
+
+### Optional P1 patient-specific summary/read contract
+Step 21 replaces the client-only snapshot download with the actual scoped C
+SQL read/export RPCs. See PATIENT_READ_INTEGRATION.md for the implementation,
+migration order, server bridge contract, security checks and remaining gates.

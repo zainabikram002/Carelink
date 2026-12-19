@@ -254,3 +254,31 @@ clearly labeled simulated notification.
 - Independently tested: 75 Node tests and 22 isolated PostgreSQL test groups. Tests exercise competing reschedules, rollback of both events and closure, identity and role scope, stop/visibility, concurrent prescription warning.
 - Remaining shared integration: A's real auth/session/notification/emergency adapters (including timed access and notifications for the replacement booking), B canonical record visibility/writes/versioning and report download, D approval/onboarding and hospital slot interface. Real PostgreSQL/Supabase test against team's target version still pending. Do not merge or run migrations on live shared data without team review.
 - Optional PRD items held: lookup/corrections/episodes/handover need shared access and record contracts. The full clinical formulary/ICD data, P2 body map and advanced safety rules are not claimed complete. Prioritize one coherent P0 journey rather than expanding scope.
+
+## Step 20 — affiliation UX, chart/report viewer, and patient-specific medical summary (P1)
+- Affiliation form opens immediately below its trigger and filters active or suspended affiliations by stable workplace ID (name fallback for legacy DTOs). Empty choices have an explicit status. Server approval remains authoritative.
+- Both My patients and Clinical records offer an explicit patient-record action in the active workplace. Shared records and reports appear first, with authorized source-labelled inline detail when provided; clinical write forms are a separate tab.
+- Medical summary uses a structured, patient/session/workplace-scoped snapshot of shared active records and authorized details. Exact recorded facts are placed in named sections without AI, inferred diagnoses, or guessed medication status. Missing information is explicit. The preview and real PDF use the same summary structure; download re-fetches records and requires a new preview if content changed. No original records or files are written.
+- Independent tests cover two distinct patients, wrong patient/session/workplace, expired/closed sessions, private and pending records, malformed record responses, explicit missing data, original data immutability and change detection.
+- The local combined preview uses patient-specific **fictional** records; the lab report viewer shows authorized record details, not original attached binaries. It now preserves typed fictional consultation facts and medication active/stopped facts. Connecting actual B records/files requires the approved shared read service; no real medical record access is claimed here. English PDF export uses jsPDF already in the team's package; unsupported scripts fail explicitly until a multilingual font is installed.
+- Production gate: A/B must supply authoritative filtered record details, audited export creation, revalidation on current session/visibility, and short-lived authorized original report file previews (no generic getRecord bypass); D remains responsible for hospital approval.
+- Prioritize the complete P0 journey (approval, access, appointment, shared lab report, consultation, notification and closure) over speculative P2 features. No AI-generated clinical assumptions.
+
+## Step 21 — scoped patient read and export backend
+- Actual C PostgreSQL read RPCs, complete authorized snapshot requirement,
+  explicit field projection and source/date attribution. Server generates
+  summary content, never AI-inferred medical facts.
+- Short-lived doctor/session/patient/workplace-bound preview metadata; export
+  revalidates role, expiry and complete snapshot digest under row lock;
+  single-use and transactional metadata-only audit. No emergency export.
+- Existing patient/lab mock records used in the separate combined rehearsal,
+  rather than unrelated C sample reports. Accepting a lab report alone keeps
+  it hidden; explicit sharing makes it visible. Revoking sharing invalidates
+  an existing summary. Original record contents unchanged.
+- C read adapter and GUI fail closed on invalid/mismatched/stale response.
+  The step 20 affiliation UI and record-detail viewer remain available.
+- Standalone Node tests 85 passed; standalone PostgreSQL 27 groups passed,
+  combined PostgreSQL 29 groups passed with shared core schema and test
+  bridges. Production integrations remain gated: A/B approved and complete
+  read/session/audit bridges and D affiliation approval. Attachment viewing
+  requires B's protected file service. See PATIENT_READ_INTEGRATION.md.

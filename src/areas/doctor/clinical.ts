@@ -34,3 +34,20 @@ export const recordGroups = [
   ["Laboratory reports & imaging", ["lab"]],
   ["Patient uploads", ["upload"]]
 ] as const;
+
+// Structured, authorized facts supplied by the record service, never inferred by the UI.
+export const summarySections = [
+  ["history","Medical history"],["conditions","Diagnoses and health conditions"],
+  ["currentMedications","Current medications"],["previousMedications","Previous medications"],
+  ["allergies","Known allergies"],["consultations","Previous consultations"],
+  ["laboratory","Laboratory reports and results"],["notes","Clinical notes"],["uploads","Patient uploads"]
+] as const;
+export type SummarySection = typeof summarySections[number][0];
+export type RecordFact = {section:SummarySection;text:string};
+export type RecordDetail = {record:SharedRecord;facts:readonly RecordFact[]};
+export type SummarySnapshot = {route:CareRoute;records:readonly SharedRecord[];details:readonly RecordDetail[]};
+export function authorizedDetail(detail:RecordDetail,record:SharedRecord,route:CareRoute,workplaceId:string,now:number){
+  const r=detail.record;
+  return visibleRecords([record,r],route,workplaceId,now).length===2 &&
+    r.id===record.id&&r.title===record.title&&r.date===record.date&&r.kind===record.kind&&r.source===record.source;
+}

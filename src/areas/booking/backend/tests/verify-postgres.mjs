@@ -48,8 +48,9 @@ try {
  console.log((await owner.query('select version()')).rows[0].version);
  const sql=async path=>owner.query(await readFile(new URL(path,import.meta.url),'utf8'));
  await check('booking migration fails closed without bridges',async()=>{await denies(()=>sql('../c_appointments.sql'),/approved identity/);await owner.query('rollback');});
+ await check('patient read migration fails closed without bridges',async()=>{await denies(()=>sql('../../../doctor/backend/c_patient_read.sql'),/Approved A\/B patient read bridges required/);await owner.query('rollback');});
  await sql('./fixture.sql');
- await check('all five real SQL migrations apply',async()=>{await sql('../c_appointments.sql');await sql('../c_reschedule.sql');await sql('../../../doctor/backend/c_doctor_registration.sql');await sql('../../../doctor/backend/c_clinical.sql');await sql('../../../doctor/backend/c_demo_safety_p1.sql');});
+ await check('all six real SQL migrations apply',async()=>{await sql('../c_appointments.sql');await sql('../c_reschedule.sql');await sql('../../../doctor/backend/c_doctor_registration.sql');await sql('../../../doctor/backend/c_clinical.sql');await sql('../../../doctor/backend/c_demo_safety_p1.sql');await sql('../../../doctor/backend/c_patient_read.sql');});
  for(const p of [provider(doc,hospital,'hospital'),provider(doc,clinic,'clinic'),provider(otherDoc,otherHospital,'hospital',false)])await owner.query('insert into c_test.providers values($1)',[p]);
  await check('anon and authenticated cannot read/write tables or call helpers',async()=>{
   for(const role of ['anon','authenticated']){const c=await connect(role,patient(p1));try{
@@ -237,6 +238,65 @@ try {
   assert.deepEqual(row.content,body);assert.equal(row.reviewed,review.recordId);assert.notEqual(review.recordId,source);
   await denies(()=>rpc(doctor(),'create_report_review',[source,'Demo duplicate']),'INVALID_TRANSITION');
  });
+
+ const readDoctor=(extra={})=>({...doctor(),routeType:'appointment',expiresAt:new Date(Date.now()+600_000).toISOString(),patientLabel:'Fictional patient one',maskedRef:'CL-**01',visit:'Follow-up',...extra});
+ const chart=actor=>rpc(actor,'c_get_patient_chart',[p1,uid(8)]);
+ const prepare=actor=>rpc(actor,'c_prepare_medical_summary',[p1,uid(8)]);
+ const download=(actor,id,fail=false)=>rpc(actor,'c_authorize_medical_summary_download',[id],'authenticated',fail);
+ const lab=uid(101),consult=uid(102),privateId=uid(103);
+ await check('patient read rejects unauthorized actors, expired and emergency routes; private helpers inaccessible',async()=>{
+  for(const a of [patient(p1),admin(),readDoctor({active:false}),readDoctor({readAllowed:false}),readDoctor({routeType:'emergency'}),readDoctor({expiresAt:'2000-01-01'}),readDoctor({patientId:p2}),readDoctor({sessionId:uid(9)}),readDoctor({workplaceId:clinic})])await denies(()=>chart(a),'FORBIDDEN');
+  await denies(()=>rpc(readDoctor(),'c_get_patient_chart',[p1,uid(8)],'anon'),/permission denied/);
+  const c=await connect('authenticated',readDoctor());try{
+   await denies(()=>c.query('select * from public.c_summary_previews'),/permission denied/);
+   await denies(()=>c.query("select public.c_patient_read_snapshot($1,$2,'chart_read')",[p1,uid(8)]),/permission denied/);
+  }finally{await close(c);}
+ });
+ await check('patient-specific chart, reports, summary, provenance and missing fields; no original mutation',async()=>{
+  for(const [id,p,shared,status,kind,source,title,facts] of [
+   [lab,p1,true,'active','lab','lab_submitted','Fictional lab one',[{section:'laboratory',text:'Recorded fictional result one'}]],
+   [consult,p1,true,'active','consultation','hospital_verified','Hospital visit one',[{section:'notes',text:'Recorded clinical note one'}]],
+   [privateId,p1,false,'active','lab','patient_uploaded','PRIVATE_SENTINEL',[]],
+   [uid(104),p1,true,'quarantined','lab','lab_submitted','QUARANTINE_SENTINEL',[]],
+   [uid(105),p2,true,'active','lab','lab_submitted','OTHER_PATIENT_SENTINEL',[]],
+  ])await owner.query("insert into c_test.read_records values($1,$2,$3,$4,$5,$6,$7,'2030-01-01',$8)",[id,p,shared,status,kind,source,title,JSON.stringify(facts)]);
+  const before=(await owner.query('select * from c_test.read_records order by id')).rows;
+  const actor=readDoctor(),result=await chart(actor);assert.equal(result.records.length,2);
+  assert.equal(result.route.patientId,p1);assert(!JSON.stringify(result).includes('MUST_NOT_RETURN'));
+  assert(!JSON.stringify(result).includes('SENTINEL'));
+  const detail=await rpc(actor,'c_get_record_detail',[p1,uid(8),lab]);assert.equal(detail.facts[0].text,'Recorded fictional result one');
+  for(const id of [privateId,uid(104),uid(105)])await denies(()=>rpc(actor,'c_get_record_detail',[p1,uid(8),id]),'FORBIDDEN');
+  const preview=await prepare(actor),doc=preview.summary;
+  assert.equal(doc.patientName,'Fictional patient one');assert(Number.isFinite(Date.parse(doc.generatedAt)));
+  assert.equal(doc.sections.length,9);assert.deepEqual(doc.sections.find(s=>s.key==='allergies').entries,[]);
+  assert(doc.sections.find(s=>s.key==='laboratory').entries.some(e=>e.source==='Lab submitted'&&e.text==='Recorded fictional result one'));
+  assert(doc.sections.find(s=>s.key==='notes').entries.some(e=>e.source==='Hospital verified'));
+  assert(!JSON.stringify(doc).includes('SENTINEL'));
+  const result2=await download(actor,preview.previewId);assert.deepEqual(result2.summary,doc);
+  await denies(()=>download(actor,preview.previewId),'FORBIDDEN');
+  assert.deepEqual((await owner.query('select * from c_test.read_records order by id')).rows,before);
+ });
+ await check('summary export rechecks role, actor, expiry, sharing and exact preview contents',async()=>{
+  const actor=readDoctor(),preview=await prepare(actor);
+  await denies(()=>download(readDoctor({userId:otherDoc,doctorId:otherDoc}),preview.previewId),'FORBIDDEN');
+  await denies(()=>download(readDoctor({exportAllowed:false}),preview.previewId),'FORBIDDEN');
+  await owner.query('update c_test.read_records set shared=false where id=$1',[lab]);
+  await denies(()=>download(actor,preview.previewId),'SUMMARY_CHANGED');
+  await owner.query('update c_test.read_records set shared=true where id=$1',[lab]);
+  await owner.query("update public.c_summary_previews set generated_at=now()-interval '10 minutes',expires_at=now()-interval '5 minutes' where id=$1",[preview.previewId]);
+  await denies(()=>download(actor,preview.previewId),'FORBIDDEN');
+  await denies(()=>chart(readDoctor({badProjection:true})),'RECORDS_UNAVAILABLE');
+ });
+ await check('summary export is atomic and single-use; audit failure rolls back',async()=>{
+  const actor=readDoctor(),preview=await prepare(actor);
+  await denies(()=>download(actor,preview.previewId,true),'TEST_EVENT_FAILURE');
+  assert.equal(await count('select count(*) from public.c_summary_previews where id=$1 and exported_at is not null',[preview.previewId]),0);
+  const results=await Promise.allSettled([download(actor,preview.previewId),download(actor,preview.previewId)]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(await count("select count(*) from c_test.events where action='patient.summary_export_authorized' and payload->>'previewId'=$1",[preview.previewId]),1);
+  assert.equal(await count("select count(*) from c_test.events where action like 'patient.%' and payload::text like '%Recorded fictional%'"),0);
+ });
+
  console.log('PASS '+passed+' PostgreSQL integration groups; temporary database will be deleted.');
 }catch(e){console.error('FAIL',e);process.exitCode=1;}
 finally{

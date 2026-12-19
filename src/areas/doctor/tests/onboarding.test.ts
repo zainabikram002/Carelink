@@ -76,3 +76,13 @@ test("private clinic navigation appears only for the current doctor's existing c
   for(const status of ["pending","info_requested","approved","suspended"] as const)assert.equal(hasClinicRegistration([{...clinic,status}]),true);
   for(const status of ["rejected","withdrawn","ended"] as const)assert.equal(hasClinicRegistration([{...clinic,status}]),false);
 });
+
+
+import { eligibleAffiliationHospitals } from "../onboarding.ts";
+test("affiliation choices exclude approved, pending, info-requested and suspended workplaces",()=>{
+  const h=[{id:"a",name:"City"},{id:"b",name:"Central"},{id:"c",name:"District"}];
+  const statuses=["approved","pending","info_requested","suspended"] as const;
+  for(const status of statuses)assert.deepEqual(eligibleAffiliationHospitals(h,[{id:"request",kind:"affiliation",locationName:"renamed",workplaceId:"a",status}]).map(v=>v.id),["b","c"]);
+  assert.deepEqual(eligibleAffiliationHospitals(h,[{id:"request",kind:"affiliation",locationName:"CITY",status:"approved"}]).map(v=>v.id),["b","c"]);
+  assert.equal(eligibleAffiliationHospitals(h,[{id:"request",kind:"affiliation",locationName:"City",status:"withdrawn"}]).length,3);
+});

@@ -18,6 +18,7 @@ export type LicenceStatus="pending"|"approved"|"rejected"|"info_requested"|"susp
 export type WorkplaceStatus = "pending"|"approved"|"rejected"|"info_requested"|"withdrawn"|"suspended"|"ended";
 export type WorkplaceRequest = {
   id:string; kind:"affiliation"|"clinic"; locationName:string; status:WorkplaceStatus;
+  workplaceId?:string;
   requestedBy?:"doctor"|"hospital"; inviteAccepted?:boolean; note?:string;
 };
 export type DoctorProfile = {
@@ -66,4 +67,12 @@ export function validClinic(c:ClinicApplication){
  * A pending application is not an approval or active workplace. */
 export function hasClinicRegistration(requests:readonly WorkplaceRequest[]){
   return requests.some(r=>r.kind==="clinic"&&["pending","info_requested","approved","suspended"].includes(r.status));
+}
+
+
+// Display filter only: the server still decides whether an affiliation can be requested.
+export function eligibleAffiliationHospitals(hospitals:readonly HospitalChoice[],requests:readonly WorkplaceRequest[]){
+  return hospitals.filter(h=>!requests.some(r=>r.kind==="affiliation"&&
+    (r.workplaceId?r.workplaceId===h.id:r.locationName.trim().toLowerCase()===h.name.trim().toLowerCase())&&
+    ["pending","info_requested","approved","suspended"].includes(r.status)));
 }

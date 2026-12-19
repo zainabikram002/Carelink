@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { ClinicApplication, DoctorProfile as Profile, HospitalChoice, WorkplaceRequest } from "../onboarding";
-import { hasClinicRegistration, requestActions, validClinic } from "../onboarding";
+import { eligibleAffiliationHospitals, hasClinicRegistration, requestActions, validClinic } from "../onboarding";
 import type { DoctorProfilePort } from "../backend/onboarding-port";
 import { ProfileRequestError } from "../backend/onboarding-port";
 
@@ -49,12 +49,15 @@ function Workspace({api,mode,view,onStatusChanged,clinicAppointmentTimes}:Props)
     lock.current=true;setBusy(true);setNotice("");setError("");
     try{
       await run();if(!live.current)return;
-      reset();setNotice("Request submitted. Refreshing the current status…");setRefresh(n=>n+1);onStatusChanged?.();
+      reset();setNotice("Request submitted. Check its status in the list below.");setRefresh(n=>n+1);onStatusChanged?.();
     }catch(e){
       if(!live.current)return;
       reset();setError(e instanceof ProfileRequestError?e.message:"Could not confirm the request. Review current status before retrying.");setRefresh(n=>n+1);onStatusChanged?.();
     }finally{lock.current=false;if(live.current)setBusy(false);}
   }
+  const availableHospitals=eligibleAffiliationHospitals(hospitals??[],profile?.requests??[]);
+  const formHeading=React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(()=>{if(form==="affiliation")formHeading.current?.focus();},[form]);
   const filtered=profile?.requests.filter(r=>view==="clinic"?r.kind==="clinic":true)??[];
   return <section className="space-y-5 text-[#142C40]">
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -71,8 +74,15 @@ function Workspace({api,mode,view,onStatusChanged,clinicAppointmentTimes}:Props)
       ].map(([k,v])=><div key={k} className="rounded-lg bg-[#F8FAFC] p-3"><dt className="text-xs text-[#64748B]">{k}</dt><dd className="mt-1 break-words font-semibold">{v}</dd></div>)}</dl></section>}
       <section className={panel}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-bold">{view==="clinic"?"Clinic applications":"Workplace affiliations and applications"}</h2>
-          <button className={primary} disabled={busy||!profile.accountActive} onClick={()=>{reset();setForm(view==="clinic"?"clinic":"affiliation");setError("");setNotice("");}}>{view==="clinic"?"+ Register a clinic":"+ Request affiliation"}</button>
+          <button className={primary} disabled={busy||!profile.accountActive} aria-expanded={form===(view==="clinic"?"clinic":"affiliation")} onClick={()=>{reset();setForm(view==="clinic"?"clinic":"affiliation");setError("");setNotice("");}}>{view==="clinic"?"+ Register a clinic":"+ Request affiliation"}</button>
         </div>
+        {form==="affiliation"&&<section className="mb-4 space-y-3 rounded-xl border border-[#D5E1EB] bg-[#F8FAFC] p-4" aria-label="Request hospital affiliation">
+          <h3 ref={formHeading} tabIndex={-1} className="font-bold focus:outline-none">Request hospital affiliation</h3>
+          <p className="text-sm text-[#526679]">Select a hospital and its department. Your request stays pending until that hospital reviews it.</p>
+          {directoryFailed?<p role="alert">Hospital directory unavailable. <button className={button} onClick={()=>setDirectoryRefresh(n=>n+1)}>Retry</button></p>:!hospitals?<p role="status">Loading hospitals…</p>:availableHospitals.length?<label className="block text-sm font-semibold">Hospital<select aria-label="Hospital" className={field} value={hospital} onChange={e=>setHospital(e.target.value)} disabled={busy}><option value="">Choose hospital</option>{availableHospitals.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label>:<p role="status">No additional eligible hospitals are available. Check your existing requests.</p>}
+          {availableHospitals.length>0&&<label className="block text-sm font-semibold">Department<input className={field} disabled={busy} maxLength={120} value={department} onChange={e=>setDepartment(e.target.value)}/></label>}
+          <div className="flex flex-wrap gap-2"><button className={button} disabled={busy} onClick={reset}>Close</button><button className={primary} disabled={busy||!profile.accountActive||!availableHospitals.some(h=>h.id===hospital)||!department.trim()} onClick={()=>void mutate(()=>api.submitAffiliation(hospital,department))}>{busy?"Submitting…":"Submit request"}</button></div>
+        </section>}
         {view==="profile"&&!hasClinicRegistration(profile.requests)&&<div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D5E1EB] bg-[#F8FAFC] p-4">
           <div><strong>Private clinic (optional)</strong><p className="mt-1 text-sm text-[#64748B]">Apply only if you operate an independent practice.</p></div>
           <button className={button} disabled={busy||!profile.accountActive} onClick={()=>{reset();setForm("clinic");setError("");setNotice("");}}>Register private clinic</button>
@@ -85,11 +95,6 @@ function Workspace({api,mode,view,onStatusChanged,clinicAppointmentTimes}:Props)
         <p className="mt-2 text-sm text-[#64748B]">An approved workplace does not replace manual professional verification. Access is determined by the current server-authorized workplace.</p>
       </section>
       {view==="clinic"&&profile.accountActive&&profile.licenceStatus==="approved"&&filtered.some(r=>r.kind==="clinic"&&r.status==="approved")&&clinicAppointmentTimes}
-      {form==="affiliation"&&<section className={panel+" space-y-3"}><h2 className="font-bold">Request hospital affiliation</h2>
-        {directoryFailed?<p role="alert">Hospital directory unavailable. <button className={button} onClick={()=>setDirectoryRefresh(n=>n+1)}>Retry</button></p>:!hospitals?<p role="status">Loading hospitals…</p>:<label className="block text-sm font-semibold">Hospital<select className={field} value={hospital} onChange={e=>setHospital(e.target.value)} disabled={busy}><option value="">Choose hospital</option>{hospitals.map(h=><option key={h.id} value={h.id}>{h.name}</option>)}</select></label>}
-        <label className="block text-sm font-semibold">Department<input className={field} disabled={busy} maxLength={120} value={department} onChange={e=>setDepartment(e.target.value)}/></label>
-        <div className="flex gap-2"><button className={button} disabled={busy} onClick={reset}>Close</button><button className={primary} disabled={busy||!profile.accountActive||!hospitals?.some(h=>h.id===hospital)||!department.trim()} onClick={()=>void mutate(()=>api.submitAffiliation(hospital,department))}>{busy?"Submitting…":"Submit request"}</button></div>
-      </section>}
       {form==="clinic"&&<section className={panel+" space-y-3"}><h2 className="font-bold">Register a private clinic</h2>
         <p className="text-sm">The clinic will require CareLink Admin approval. No clinical or booking privileges are granted by this form.</p>
         {(["name","address","phone"] as const).map(k=><label key={k} className="block text-sm font-semibold">{k==="name"?"Clinic name":k==="address"?"Clinic address":"Clinic phone"}<input className={field} disabled={busy} value={clinic[k]} maxLength={k==="address"?500:k==="name"?150:24} onChange={e=>setClinic(old=>({...old,[k]:e.target.value}))}/></label>)}

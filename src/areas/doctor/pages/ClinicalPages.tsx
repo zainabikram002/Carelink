@@ -1,7 +1,9 @@
 import * as React from "react";
-import { findRoutes, recordGroups, remainingSeconds, visibleRecords } from "../clinical";
-import type { CareRoute, SharedRecord } from "../clinical";
+import { authorizedDetail, findRoutes, recordGroups, remainingSeconds, visibleRecords } from "../clinical";
+import type { CareRoute, SharedRecord, RecordDetail } from "../clinical";
 import { reportReviewDraft } from "../workflows";
+import type { SummaryReadPort } from "../backend/patient-read-port";
+import { MedicalSummary } from "./MedicalSummary";
 import { ClinicalActions } from "./ClinicalActions";
 import type { ClinicalActionProps } from "./ClinicalActions";
 
@@ -28,23 +30,23 @@ function Feedback({kind,base}:{kind:string; base:Base}) {
     <button className={button} onClick={denied?base.switchAccess:base.retry}>{denied?"Switch access":"Retry"}</button>
   </section>;
 }
-export function MyPatients(props:Base & { routes:Load<readonly CareRoute[]>; open:(routeId:string)=>void }) {
+export function MyPatients(props:Base & { routes:Load<readonly CareRoute[]>; open:(routeId:string)=>void; accessLabel?:string; heading?:string }) {
   const [query,setQuery]=React.useState("");
   const now=useClock();
   if(props.routes.kind!=="ready") return <Feedback kind={props.routes.kind} base={props}/>;
   const rows=findRoutes(props.routes.data,props.workplaceId,now,query);
   return <section className="space-y-4 text-[#0F2744]">
-    <h1 className="text-2xl font-bold">My patients</h1>
-    <p>Active appointment access at {props.workplace}</p>
+    <h1 className="text-2xl font-bold">{props.heading??"My patients"}</h1>
+    <p>{props.accessLabel??"Active appointment access"} at {props.workplace}</p>
     <div className={card}>
-      <h2 className="mb-3 text-lg font-bold">Recent patient work</h2>
+      <h2 className="mb-3 text-lg font-bold">Patients with authorized records</h2>
       <label>Search by name or masked reference
         <input type="search" className={input} value={query} onChange={e=>setQuery(e.target.value)}/>
       </label>
-      {!rows.length && <p className="mt-4" role="status">{query?"No matching patients.":"No active visits."} <button className={button} onClick={query?()=>setQuery(""):props.retry}>{query?"Clear search":"Refresh"}</button></p>}
+      {!rows.length && <p className="mt-4" role="status">{query?"No matching patients.":"No active patient access at this workplace. Select the appropriate workplace or check the appointment window."} <button className={button} onClick={query?()=>setQuery(""):props.retry}>{query?"Clear search":"Refresh"}</button></p>}
       {rows.map(row=><div key={row.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#D5E1EB] pt-3">
         <div><strong>{row.label}</strong><small className="block">{row.maskedRef} · {row.visit}</small></div>
-        <button className={button} onClick={()=>remainingSeconds(row,props.workplaceId,Date.now())?props.open(row.id):props.retry()}>Open route</button>
+        <button className={button} onClick={()=>remainingSeconds(row,props.workplaceId,Date.now())?props.open(row.id):props.retry()}>View patient records</button>
       </div>)}
     </div>
   </section>;
@@ -52,9 +54,9 @@ export function MyPatients(props:Base & { routes:Load<readonly CareRoute[]>; ope
 type Chart = { route:CareRoute; records:readonly SharedRecord[]; severeAllergy:string|null };
 type ChartProps = Base & {
   chart:Load<Chart>; expectedPatientId:string; expectedSessionId:string;
-  openRecord:(id:string)=>void; endSession:(id:string)=>Promise<void>;
+  openRecord?:(id:string)=>void; loadRecordDetail?:(id:string)=>Promise<RecordDetail>; summaryPort?:SummaryReadPort; mode?:"mock"|"supabase"; endSession:(id:string)=>Promise<void>;
   review:(recordId:string,remarks:string)=>Promise<void>;
-  prescribe?:()=>void; emergency?:()=>void;
+  prescribe?:()=>void; emergency?:()=>void; accessLabel?:string;
   clinicalActions?:Omit<ClinicalActionProps,"route"|"workplaceId"|"records"|"onRefresh">;
 };
 export function ClinicalRecords(props:ChartProps) {
@@ -71,6 +73,7 @@ export function ClinicalRecords(props:ChartProps) {
 function ActiveChart({actions,route,seconds,allergy,records}:{
   actions:ChartProps;route:CareRoute;seconds:number;allergy:string|null;records:SharedRecord[]
 }) {
+  const [tab,setTab]=React.useState<"records"|"actions">("records");
   const [closing,setClosing]=React.useState(false);
   const [ended,setEnded]=React.useState(false);
   const [error,setError]=React.useState(false);
@@ -83,23 +86,25 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
   if(ended || closing) return <p role="status">{ended?"Session ended.":"Ending access…"}</p>;
   if(error) return <Feedback kind="error" base={actions}/>;
   return <section className="space-y-4 text-[#0F2744]">
-    <h1 className="text-2xl font-bold">Clinical records</h1>
+    <h1 className="text-2xl font-bold">{route.label} · Clinical records</h1>
     {allergy && <p role="alert" className="rounded-xl bg-red-50 p-3 font-bold text-red-800">Severe allergy · {allergy}</p>}
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#DBEAFE] p-4">
       <div>{route.label} · {route.maskedRef} · {actions.workplace}<br/>
-        Appointment access · <span role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</span></div>
+        {actions.accessLabel??"Appointment access"} · <span role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</span></div>
       <button className={button} onClick={()=>void close()}>End access</button>
     </div>
-    {actions.clinicalActions?<ClinicalActions {...actions.clinicalActions} route={route} workplaceId={actions.workplaceId} records={records} onRefresh={actions.retry}/>:actions.prescribe&&<button className={button} onClick={actions.prescribe}>Add prescription</button>}
-    {recordGroups.map(([heading,kinds])=>{
+    {actions.summaryPort&&<MedicalSummary key={JSON.stringify(records.map(r=>[r.id,r.title,r.date,r.source,r.reviewed]))} route={route} workplaceId={actions.workplaceId} port={actions.summaryPort} mode={actions.mode??"supabase"}/>}
+    <div className="flex flex-wrap gap-2"><button className={button+(tab==="records"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="records"} onClick={()=>setTab("records")}>Shared records and reports ({records.length})</button>{actions.clinicalActions&&<button className={button+(tab==="actions"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="actions"} onClick={()=>setTab("actions")}>Clinical actions</button>}</div>
+    {tab==="actions"&&actions.clinicalActions?<ClinicalActions {...actions.clinicalActions} route={route} workplaceId={actions.workplaceId} records={records} onRefresh={actions.retry}/>:!actions.clinicalActions&&actions.prescribe&&<button className={button} onClick={actions.prescribe}>Add prescription</button>}
+    {tab==="records"&&[recordGroups[2],recordGroups[3],recordGroups[0],recordGroups[1]].map(([heading,kinds])=>{
       const items=records.filter(r=>kinds.some(k=>k===r.kind));
-      return <details key={heading} className={card}>
+      return <details key={heading} className={card} open>
         <summary className="cursor-pointer font-bold">{heading} ({items.length})</summary>
         {!items.length && <p className="pt-3">No shared records in this group.</p>}
         {items.map(r=><article key={r.id} className="mt-4 space-y-2 border-t border-[#D5E1EB] pt-3">
           <strong>{r.title}</strong>
           <p className="text-sm">{r.date} · {sources[r.source]} {r.reviewed?"· Reviewed by doctor":""}</p>
-          <button className={button} onClick={()=>actions.openRecord(r.id)}>View</button>
+          {actions.loadRecordDetail?<RecordViewer record={r} route={route} workplaceId={actions.workplaceId} load={actions.loadRecordDetail}/>:actions.openRecord&&<button className={button} onClick={()=>actions.openRecord?.(r.id)}>{r.kind==="lab"||r.kind==="upload"?"View report":"View record"}</button>}
           {(r.kind==="lab" || r.kind==="upload") && !r.reviewed &&
             <Review recordId={r.id} save={actions.review} refresh={actions.retry}/>}
         </article>)}
@@ -108,6 +113,29 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
     {actions.emergency && <button className={button} onClick={actions.emergency}>Emergency access</button>}
   </section>;
 }
+function RecordViewer({record,route,workplaceId,load}:{record:SharedRecord;route:CareRoute;workplaceId:string;load:(id:string)=>Promise<RecordDetail>}){
+  const [detail,setDetail]=React.useState<RecordDetail>();
+  const [busy,setBusy]=React.useState(false);
+  const [failed,setFailed]=React.useState(false);
+  const live=React.useRef(true),lock=React.useRef(false);
+  React.useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
+  async function view(){
+    if(lock.current||!remainingSeconds(route,workplaceId,Date.now()))return;
+    lock.current=true;setBusy(true);setFailed(false);setDetail(undefined);
+    try{
+      const result=await load(record.id);
+      if(!authorizedDetail(result,record,route,workplaceId,Date.now()))throw Error("Record access unavailable");
+      if(live.current)setDetail(result);
+    }catch{if(live.current)setFailed(true);}
+    finally{lock.current=false;if(live.current)setBusy(false);}
+  }
+  const safe=detail&&authorizedDetail(detail,record,route,workplaceId,Date.now());
+  return <div className="space-y-2">
+    <button className={button} disabled={busy} aria-expanded={!!safe} onClick={()=>safe?setDetail(undefined):void view()}>{busy?"Checking access…":safe?"Close record":record.kind==="lab"||record.kind==="upload"?"View report":"View record"}</button>
+    {failed&&<p role="alert">Report unavailable or access expired. Refresh the patient chart.</p>}
+    {safe&&detail&&<section className="rounded-lg border border-[#D5E1EB] bg-[#F8FAFC] p-4 space-y-2" aria-label="Record preview"><h3 className="font-bold">{detail.record.title}</h3><p className="text-sm">{sources[detail.record.source]} · {detail.record.date}</p>{detail.facts.length?detail.facts.map((f,i)=><p key={i} className="text-sm whitespace-pre-wrap break-words">{f.text}</p>):<p className="text-sm">No information available for the record content.</p>}</section>}
+  </div>;
+}
 function Review({recordId,save,refresh}:{recordId:string;save:ChartProps["review"];refresh:()=>void}) {
   const [text,setText]=React.useState("");
   const [state,setState]=React.useState<"idle"|"saving"|"saved"|"error">("idle");
@@ -115,9 +143,8 @@ function Review({recordId,save,refresh}:{recordId:string;save:ChartProps["review
     <form className="mt-2 space-y-2" onSubmit={async e=>{
       e.preventDefault();
       if(!text.trim() || state!=="idle") return;
-      const draft=reportReviewDraft(recordId,text);
       setState("saving");
-      try {await save(draft.recordId,draft.remarks);setText("");setState("saved");}
+      try {const draft=reportReviewDraft(recordId,text);await save(draft.recordId,draft.remarks);setText("");setState("saved");}
       catch {setState("error");}
     }}>
       <label>Interpretation and remarks<textarea className={input} value={text} required maxLength={4000}

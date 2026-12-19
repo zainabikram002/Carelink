@@ -52,3 +52,5 @@ service; actual shared bridge delivery still needs integration testing.
 P1 test coverage also includes competing reschedule transactions, rollback
 after the replacement event fails, replacement-history FK, same-workplace
 and cutoff rules, and sample-only medication warning isolation/concurrency.
+
+Step 21 adds c_patient_read.sql to this disposable integration suite, with test-only A/B bridges for scoped reports, summary, revocation, audit rollback and concurrency. Never install fixture.sql on Supabase.
