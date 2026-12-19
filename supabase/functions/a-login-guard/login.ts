@@ -10,8 +10,7 @@ interface Settings {
 const roles = { portal: ['patient', 'doctor', 'lab_staff'], admin: ['hospital_admin', 'main_admin'] }
 const denied = { code: 'UNAUTHENTICATED' }
 
-// Only inspect a token returned directly by the configured Supabase password endpoint.
-// The SQL finalizer independently verifies its session ID, subject and normalized email.
+// Parse tokens only after the password endpoint or authenticated state RPC verifies them.
 function sessionId(token: string) {
   const payload = token.split('.')[1]
   if (!payload) throw new Error('Missing token payload')
@@ -59,6 +58,16 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
           !roles[website].includes(input.role) || input.site !== website) return reply(denied)
       const email = input.email.trim().toLowerCase()
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) return reply(denied)
+      let currentLogin: string | undefined
+      if (input.confirmSuspension !== undefined) {
+        const bearer = request.headers.get('authorization')
+        if (website !== 'admin' || input.role !== 'main_admin' || !bearer?.startsWith('Bearer ') ||
+          typeof input.confirmSuspension !== 'string' || !input.confirmSuspension) return reply(denied)
+        const current = bearer.slice(7)
+        const state = await post('/rest/v1/rpc/a_session_state', { website }, config.publicKey, current)
+        if (!state.ok || (await state.json())?.active?.role !== 'main_admin') return reply(denied)
+        currentLogin = sessionId(current)
+      }
       const reservation = await rpc('a_begin_login', { email, website, wanted: input.role })
       if (!reservation.attempt) return reply(reservation.code === 'RATE_LIMITED' ? { code: 'RATE_LIMITED' } : denied)
 
@@ -79,6 +88,13 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
       })
       if (checked.ok !== true || !discard || !tokens?.refresh_token) {
         return reply(checked.code === 'ACCOUNT_SUSPENDED' ? { code: checked.code } : denied)
+      }
+      if (currentLogin) {
+        const confirmed = await post('/rest/v1/rpc/a_confirm_suspension', {
+          current_login: currentLogin, fresh_login: sessionId(discard), target: input.confirmSuspension,
+        }, config.serviceKey)
+        // The temporary login is always discarded in finally, including on success.
+        return reply(confirmed.ok ? { confirmed: true } : { code: 'REAUTH_REQUIRED' })
       }
       const approved = { access_token: discard, refresh_token: tokens.refresh_token }
       discard = undefined

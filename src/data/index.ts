@@ -1,5 +1,6 @@
 import type { Api } from '../contract/api'
 import type { Site } from '../contract/enums'
+import { ApiError } from '../contract/errors'
 import { dataConfig } from './config'
 
 const url = import.meta.env.VITE_SUPABASE_URL
@@ -21,3 +22,11 @@ export const demo = workspace?.demo
 export const api: Api = workspace?.api ?? live!.api
 // Login activity never renews a doctor's separate patient-access session.
 export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()
+
+// Proposed A/D integration helper. Never persist or forward the password to the status RPC.
+export async function suspendAccount(userId: string, reason: string, password: string) {
+  if (!live || site !== 'admin') throw new ApiError('FORBIDDEN')
+  if (!reason.trim() || reason.length > 1000) throw new ApiError('VALIDATION_FAILED')
+  await live.confirmSuspension(userId, password)
+  await api.verification.setAccountStatus(userId, 'suspended', reason)
+}

@@ -75,7 +75,8 @@ export function supabaseA(client: GetClient, site: Site) {
   const api: ModuleA = {
     auth,
     verification: {
-      ...pendingA.verification,
+      provisionOrgUser: (org_type, org_id, email) => rpc('provision_org_user', { org_type, org_id, email }),
+      setAccountStatus: (user_id, status, reason) => rpc('set_account_status', { user_id, status, reason }),
       reviewVerification: (kind, id, decision, note) => rpc('review_verification', { kind, id, decision, note }),
     },
     access: {
@@ -112,5 +113,17 @@ export function supabaseA(client: GetClient, site: Site) {
       markAllNotificationsRead: () => rpc('mark_all_notifications_read'),
     },
   }
-  return { api, refreshLogin: () => session(true) }
+  async function confirmSuspension(target: string, password: string) {
+    if (site !== 'admin' || !target || !password) throw new ApiError('REAUTH_REQUIRED')
+    const db = client()
+    const email = (await db.auth.getSession()).data.session?.user.email
+    if (!email) throw new ApiError('UNAUTHENTICATED')
+    const { error, data } = await db.functions.invoke('a-login-guard', {
+      body: { site, role: 'main_admin', email, password, confirmSuspension: target },
+    })
+    if (error || data?.confirmed !== true) {
+      throw new ApiError(data?.code === 'RATE_LIMITED' ? 'RATE_LIMITED' : 'REAUTH_REQUIRED')
+    }
+  }
+  return { api, refreshLogin: () => session(true), confirmSuspension }
 }

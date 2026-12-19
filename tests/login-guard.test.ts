@@ -20,6 +20,30 @@ function scenario(...responses: object[]) {
 }
 
 describe('server login guard', () => {
+  function confirmation() {
+    const req = request({ site: 'admin', role: 'main_admin', confirmSuspension: 'target' }, config.admin)
+    req.headers.set('authorization', 'Bearer header.' + btoa(JSON.stringify({ session_id: 'original' })) + '.sig')
+    return req
+  }
+
+  it('checks the original admin context before exchanging a confirmation password', async () => {
+    const { send, handle } = scenario({ active: { role: 'hospital_admin' } })
+    expect(await (await handle(confirmation())).json()).toEqual({ code: 'UNAUTHENTICATED' })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ website: 'admin' }))
+  })
+
+  it('binds confirmation to the original login and discards the temporary Auth token', async () => {
+    const { send, handle } = scenario({ active: { role: 'main_admin' } }, { attempt: 'a' }, issued, { ok: true }, {})
+    expect(await (await handle(confirmation())).json()).toEqual({ confirmed: true })
+    expect(send.mock.calls[4]?.[0]).toBe(config.url + '/rest/v1/rpc/a_confirm_suspension')
+    expect(send.mock.calls[4]?.[1]?.body).toBe(JSON.stringify({
+      current_login: 'original', fresh_login: 'session1', target: 'target',
+    }))
+    expect(send.mock.calls[5]?.[0]).toBe(config.url + '/auth/v1/logout?scope=local')
+    expect(send.mock.calls[5]?.[1]?.headers).toMatchObject({ Authorization: 'Bearer ' + token })
+  })
+
   it('separates the two origins and role lists before contacting Auth', async () => {
     const { send, handle } = scenario()
     expect((await handle(request({}, 'https://untrusted.invalid'))).status).toBe(403)
