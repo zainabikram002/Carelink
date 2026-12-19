@@ -288,6 +288,68 @@ begin
   assert exists(select from public.security_flags where kind='emergency_review' and entity_id=event_id);
 end $$;
 
+-- A confirmed main admin may provision only a verified account at an approved workplace.
+insert into auth.users(id,email,email_confirmed_at) values
+  (pg_temp.uid(80),'staff@example.invalid',now()),(pg_temp.uid(81),'pending@example.invalid',null);
+insert into auth.sessions(id,user_id) values(pg_temp.uid(205),pg_temp.uid(5));
+set local role authenticated;
+do $$ begin
+  perform pg_temp.claims(4);
+  begin
+    perform public.provision_org_user('hospital',pg_temp.uid(30),'staff@example.invalid');
+    raise exception 'Hospital admin provisioned staff';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(5);
+  assert not has_function_privilege('authenticated','public.a_confirm_suspension(uuid,uuid,uuid)','EXECUTE');
+  begin
+    perform public.provision_org_user('hospital',pg_temp.uid(30),'pending@example.invalid');
+    raise exception 'Unconfirmed identity';
+  exception when raise_exception then assert sqlerrm='NOT_VERIFIED',sqlerrm; end;
+  begin
+    perform public.provision_org_user('laboratory',pg_temp.uid(72),'staff@example.invalid');
+    raise exception 'Suspended lab';
+  exception when raise_exception then assert sqlerrm='NOT_VERIFIED',sqlerrm; end;
+  assert public.provision_org_user('hospital',pg_temp.uid(30),' STAFF@example.invalid ')->>'id'=pg_temp.uid(80)::text;
+  perform public.provision_org_user('laboratory',pg_temp.uid(32),'staff@example.invalid');
+  begin
+    perform public.provision_org_user('laboratory',pg_temp.uid(32),'staff@example.invalid');
+    raise exception 'Duplicate assignment';
+  exception when raise_exception then assert sqlerrm='DUPLICATE_ACTIVE_REQUEST',sqlerrm; end;
+  begin
+    perform public.set_account_status(pg_temp.uid(2),'suspended','Test');
+    raise exception 'Suspension without confirmation';
+  exception when raise_exception then assert sqlerrm='REAUTH_REQUIRED',sqlerrm; end;
+end $$;
+reset role;
+do $$ begin
+  assert exists(select from role_assignments where user_id=pg_temp.uid(80) and role='hospital_admin' and hospital_id=pg_temp.uid(30));
+  assert exists(select from role_assignments where user_id=pg_temp.uid(80) and role='lab_staff' and laboratory_id=pg_temp.uid(32));
+end $$;
+set local role service_role;
+do $$ declare a jsonb;
+begin
+  a := public.a_begin_login('demo5@carelink.invalid','admin','main_admin');
+  assert public.a_finish_login((a->>'attempt')::uuid,pg_temp.uid(5),pg_temp.uid(205))->>'ok'='true';
+  perform public.a_confirm_suspension(pg_temp.uid(105),pg_temp.uid(205),pg_temp.uid(2));
+end $$;
+reset role;
+set local role authenticated;
+do $$ begin
+  perform pg_temp.claims(5);
+  begin
+    perform public.set_account_status(pg_temp.uid(1),'suspended','Wrong target');
+    raise exception 'Changed target';
+  exception when raise_exception then assert sqlerrm='REAUTH_REQUIRED',sqlerrm; end;
+  perform public.set_account_status(pg_temp.uid(2),'suspended','Test');
+  perform public.set_account_status(pg_temp.uid(2),'active','Restored');
+  begin
+    perform public.set_account_status(pg_temp.uid(2),'suspended','Replay');
+    raise exception 'Reused confirmation';
+  exception when raise_exception then assert sqlerrm='REAUTH_REQUIRED',sqlerrm; end;
+  perform pg_temp.claims(2);
+  assert (select count(*) from public.profiles)=0, 'Reactivated old login';
+end $$;
+reset role;
 update public.doctor_hospital_affiliations set status='suspended' where doctor_id=pg_temp.uid(33);
 update carelink_private.logins set expires_at=now()-interval '1 second' where user_id=pg_temp.uid(1);
 update public.profiles set account_status='suspended' where id=pg_temp.uid(2);
