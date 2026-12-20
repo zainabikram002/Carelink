@@ -78,3 +78,32 @@ Review only active shared eligible reports. Pending, rejected, hidden and
 unrelated records must fail closed. Agree the exact upload eligibility and
 protected attachment transport before enabling them. Keep the initial B
 version and purge correction on hold until applied history is verified.
+
+## Phase 2.6 integration handoff
+
+A proposes 20261219121700_a_enrollment_service.sql before B's proposed
+122000 and C's 123000 reservations. Confirm ordering before deployment.
+The SQL issuer is restricted to trusted service callers. Only a verified
+private upload processor may call a_stage_doctor_enrollment. It must bind
+the Auth identity, verified phone, consent revision and evidence, inspect
+content in quarantine, reject unsafe files, enforce rate limits and arrange
+orphan cleanup. Path validation is supplementary. No such processor or
+storage policy is deployed. Do not wire client input directly to this RPC.
+
+The resulting single-use UUID expires in ten minutes. Complete through
+completeDoctorEnrollment on the Portal. The a-doctor-enrollment function
+uses the verified Auth user as owner and checks the receipt against the
+selected workplace. Use a_complete_doctor_enrollment, never call C's
+register_doctor directly from a browser. Keep CARELINK_DOCTOR_ENROLLMENT_ENABLED
+unset until trusted ingestion and C registration are available, the Portal
+origin is configured and the team has reviewed the workflow. This function
+requires HTTPS and the server-side Supabase configuration. Do not expose
+service credentials to Vite.
+
+For D use mockBooking from src/data in mock mode. In live mode supply
+bookingRpc to C's createBookingBackend. Pass the resulting backend with
+api.auth, current administrator user ID and hospital context ID to C's
+createHospitalSchedule. Recreate on identity or workplace change. Preserve
+D's admin-only exports and site restrictions during PR review. The temporary
+runner recognizes only the reviewed D export additions. It still rejects
+unreviewed overlaps and duplicate migration numbers.

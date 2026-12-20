@@ -153,3 +153,26 @@ booking race passed. All 30 public tables had RLS enabled. Live verification
 is BLOCKED by the trusted evidence service, B clinical helpers and protected
 files, unknown applied history, the duplicate 090000 version and B 42P13.
 Hold all four drafts and both P1 reservations. See the handoff for details.
+
+## Phase 2.6 | Local review
+
+6cca1bb adds service-only grant staging and owner-bound completion. The
+Edge Function is disabled by default. Trusted evidence processing, private
+storage controls and cleanup remain prerequisites. 3bfd650 composes the
+booking adapters, preserves the shared mock store and checks admin privacy.
+See docs/A2_HANDOFF.md. A typecheck, ESLint, 48 tests, both builds and
+Deno check for a-doctor-enrollment passed.
+
+Combined A 3bfd650, C d0c2344, B dfcb539 and D d3e06a7 in an isolated
+snapshot using matching cached dependencies. Preserved the reviewed D
+administration exports alongside A's data composition. Strict TypeScript,
+232 Vitest tests in 33 files and both production builds including two
+isolation checks passed. This was a manual snapshot. No hosted operations,
+PR merges, full clean-install runner or browser run in this pass.
+
+Local PostgreSQL 15 passed A/D migrations, four C P0 drafts, registration,
+hospital scoping and masking, security, job, seed and booking race checks.
+All 30 tested public tables had RLS enabled. B clinical helpers were test
+fixtures. B's version collision, purge repair and real clinical helpers
+remain open at dfcb539. The reported empty public schema and missing ledger
+do not establish manual migration history. Hold deployment and P1.
