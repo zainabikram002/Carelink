@@ -194,6 +194,7 @@ begin
    elsif section='queue' then
      return coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'name',p.full_name,
        'kind','affiliation','status',a.status,'invitation',a.initiated_by<>d.user_id,
+       'doctorId',d.id,'department',left(a.info->>'department',120),
        'registration',d.registration_number,'licence',v.status,'createdAt',a.created_at) order by a.created_at desc)
        from doctor_hospital_affiliations a join doctors d on d.id=a.doctor_id
        join profiles p on p.id=d.user_id left join doctor_verifications v on v.doctor_id=d.id

@@ -1,3 +1,4 @@
+import { useSession } from '../../auth/SessionProvider'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, listDirectory, suspendAccount, type Section, type DirectoryEntry } from '../../data'
@@ -6,6 +7,7 @@ import { Button, Input } from '../../ui/components'
 function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
   const client = useQueryClient()
   const people = section==='people'
+  const self = useSession().session?.active.userId === row.id
   const suspend = people && row.status==='active'
   const organization = section==='hospital'||section==='laboratory'
   const [value,setValue] = useState('')
@@ -25,7 +27,7 @@ function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
     },
   })
   const label = people ? 'Reason' : organization ? 'Existing staff email' : 'Investigation note'
-  const enabled = organization ? row.verification==='approved' && row.status==='active' : row.status!=='inactive'
+  const enabled = organization ? row.verification==='approved' && row.status==='active' : people ? !self && ['active','suspended'].includes(row.status) : row.status!=='closed'
   return <article className="space-y-3 rounded-card border border-line bg-white p-4">
     <h2 className="font-bold">{row.name} · {row.status} {row.verification}</h2>
     {enabled && <form className="flex flex-wrap items-end gap-3" onSubmit={e=>{
@@ -54,6 +56,6 @@ export function Directory({section,scope}:{section:Section;scope:string}) {
     {list.isLoading && <p>Loading…</p>}
     {list.error && <p role="alert">{list.error.message}</p>}
     {rows?.length===0 && <p>No matches.</p>}
-    {rows?.map(row=><Entry key={row.id} row={row} section={section}/>)}
+    {!list.error && rows?.map(row=><Entry key={row.id+row.status} row={row} section={section}/>)}
   </>
 }

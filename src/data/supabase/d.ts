@@ -9,6 +9,8 @@ export interface QueueRow {
   name: string
   kind: 'affiliation' | 'clinic' | 'doctor' | 'hospital' | 'laboratory'
   status: RequestStatus
+  doctorId?: string
+  department?: string | null
   registration?: string
   licence?: string
   invitation?: boolean

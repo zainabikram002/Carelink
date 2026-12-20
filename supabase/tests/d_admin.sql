@@ -47,16 +47,30 @@ insert into role_assignments(user_id,role,status,context_type,context_id)
  values(pg_temp.uid(9),'hospital_admin','active','hospital',pg_temp.uid(31));
 -- Simulate the trusted registration caller without creating an application login.
 insert into doctors(id,user_id,registration_number) values(pg_temp.uid(34),pg_temp.uid(8),'TEST-D');
+insert into role_assignments(user_id,role,status) values(pg_temp.uid(8),'doctor','active');
+insert into doctor_verifications(doctor_id,status,licence_path,degree_path)
+ values(pg_temp.uid(34),'approved','demo','demo');
+insert into hospitals(id,name,verification_status,account_status) values
+ (pg_temp.uid(35),'Unverified','pending','active'), (pg_temp.uid(36),'Inactive','approved','inactive');
 do $$
-declare rid uuid; client_role text;
+declare rid uuid; n int; client_role text;
 begin
  foreach client_role in array array['anon','authenticated','service_role'] loop
    if has_function_privilege(client_role,'carelink_private.d_enroll_affiliation(uuid,uuid,text)','EXECUTE')
      then raise exception 'enrollment exposed to %',client_role; end if;
  end loop;
+ foreach n in array array[35,36,37] loop
+   begin
+     perform carelink_private.d_enroll_affiliation(pg_temp.uid(34),pg_temp.uid(n),'ENT');
+     raise exception 'ineligible hospital accepted';
+   exception when others then if sqlerrm <> 'VALIDATION_FAILED' then raise; end if; end;
+ end loop;
  rid := carelink_private.d_enroll_affiliation(pg_temp.uid(34),pg_temp.uid(30),' ENT ');
  if not exists(select from doctor_hospital_affiliations where id=rid and initiated_by=pg_temp.uid(8)
    and status='pending' and info->>'department'='ENT') then raise exception 'incorrect enrollment'; end if;
+ if public.has_doctor_privilege(pg_temp.uid(34),'hospital',pg_temp.uid(30)) then
+   raise exception 'pending enrollment granted clinical privileges';
+ end if;
  if not exists(select from notifications where entity_id=rid and user_id=pg_temp.uid(4))
    or exists(select from notifications where entity_id=rid and user_id=pg_temp.uid(9))
    or not exists(select from audit_logs where entity_id=rid and actor_user_id=pg_temp.uid(8))
@@ -84,6 +98,8 @@ begin
  exception when others then if sqlerrm <> 'DUPLICATE_ACTIVE_REQUEST' then raise; end if; end;
  c := (submit_clinic_application('{"name":"Demo clinic"}')->>'id')::uuid;
  perform pg_temp.claims(4);
+ if not exists(select from jsonb_array_elements(d_dashboard('queue')) q where q->>'doctorId'=pg_temp.uid(34)::text and q->>'department'='ENT' and q->>'status'='pending') then raise exception 'missing scheduling metadata'; end if;
+ if exists(select from jsonb_array_elements(d_dashboard('queue')) q where q ?| array['info','payload','licence_path','degree_path','patientId']) then raise exception 'private fields exposed'; end if;
  begin
   perform d_directory('people'); raise exception 'account directory leaked';
  exception when others then if sqlerrm <> 'FORBIDDEN' then raise; end if; end;
