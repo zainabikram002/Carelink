@@ -6,7 +6,7 @@ import { emergencyDeclaration, signInSchema, utcTimestamp, uuid, visibilityChang
 import { dataConfig } from '../src/data/config'
 import { createMockApi } from '../src/data/mock'
 import { createFixtures } from '../src/data/mock/fixtures'
-import { AdapterPendingError } from '../src/data/pending'
+import { AdapterPendingError, pendingC, pendingD } from '../src/data/pending'
 import { createSupabaseApi } from '../src/data/supabase'
 
 describe('shared contract', () => {
@@ -74,9 +74,19 @@ describe('fixtures and adapters', () => {
     await expect(live.patient.getProfile()).rejects.toThrow(AdapterPendingError)
     for (const api of [mock, live]) {
       await expect(api.access.reviewLookupRequest(createFixtures().amina.id, 'reject', 'test')).rejects.toThrow(AdapterPendingError)
-      await expect(api.booking.searchProviders({})).rejects.toThrow(AdapterPendingError)
-      await expect(api.admin.getPlatformStats()).rejects.toThrow(AdapterPendingError)
     }
+    // The foundation stubs reject as pending. Installed mock adapters must check auth first.
+    for (const [operation, stub] of [
+      [mock.booking.searchProviders, pendingC.booking.searchProviders],
+      [mock.admin.getPlatformStats, pendingD.admin.getPlatformStats],
+    ] as const) {
+      if (operation === stub) await expect(operation({})).rejects.toThrow(AdapterPendingError)
+      else await expect(operation({})).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
+    }
+    await expect(live.booking.searchProviders({})).rejects.toThrow(
+      live.booking.searchProviders === pendingC.booking.searchProviders ? AdapterPendingError : 'The operation could not be confirmed')
+    await expect(live.admin.getPlatformStats()).rejects.toThrow(
+      live.admin.getPlatformStats === pendingD.admin.getPlatformStats ? AdapterPendingError : 'Supabase configuration is incomplete')
   })
 
   it('disallows production mocks, unknown modes and non-public keys', () => {

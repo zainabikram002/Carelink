@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createMockWorkspace } from '../src/data/mock'
+import { pendingB } from '../src/data/pending'
 import { createFixtures } from '../src/data/mock/fixtures'
 import { doctorEmergencyActions } from '../src/data/doctor-emergency'
 import type { EmergencyDeclaration } from '../src/contract/types'
@@ -15,6 +16,25 @@ async function asDoctor() {
 }
 
 describe('cross-module role and emergency boundaries', () => {
+  it('binds the B factory to the active session and never exports private helpers', async () => {
+    const getProfile = vi.fn(pendingB.patient.getProfile)
+    const create = vi.fn(() => ({
+      ...pendingB, inbox: {}, patient: { ...pendingB.patient, getProfile, privateHelper: vi.fn() },
+    }))
+    const { api } = createMockWorkspace('portal', undefined, create)
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(api).not.toHaveProperty('inbox')
+    expect(api.patient).not.toHaveProperty('privateHelper')
+    const read = api.patient.getProfile
+    await expect(read()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
+    expect(getProfile).not.toHaveBeenCalled()
+    await api.auth.signIn('amina@carelink.invalid', f.mockPassword, 'patient')
+    await expect(read()).rejects.toThrow('foundation preview')
+    await api.auth.signOut()
+    await expect(read()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
+    expect(getProfile).toHaveBeenCalledTimes(1)
+  })
+
   it('rejects unauthenticated, unrelated patient and wrong-workplace calls before the mock', async () => {
     const { api } = createMockWorkspace('portal')
     const read = api.patient.getProfile
