@@ -51,3 +51,7 @@ export async function suspendAccount(userId: string, reason: string, password: s
   await live.confirmSuspension(userId, password)
   await api.verification.setAccountStatus(userId, 'suspended', reason)
 }
+export const listAdminQueue = live?.adminQueue
+export const listDirectory = live?.directory
+export type { QueueRow, DirectoryEntry, Section } from './supabase/d'
+export const watchEmergencies = live?.watchEmergencies

@@ -17,7 +17,7 @@ for (const site of sites) {
     const errors: string[] = []
     page.on('pageerror', e => errors.push(e.message))
     await page.setViewportSize({ width: site.width, height: 800 })
-    await page.goto(url)
+    await page.goto(url + '/signin')
     await expect(page).toHaveTitle(site.name)
     await expect(page.getByText('Demo workspace · fictional data')).toBeVisible()
     await expect(page.getByText(/Mock sign-in/)).toBeVisible()

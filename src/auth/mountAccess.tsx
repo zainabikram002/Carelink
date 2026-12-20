@@ -10,8 +10,33 @@ import copy from '../i18n/en.json'
 import { SessionProvider } from './SessionProvider'
 import { SignIn, Unavailable } from './SignIn'
 import { RequireRole, SignedIn } from './RequireRole'
+import { portalRoutes, type PortalScreens } from '../areas/shared/PortalRoutes'
+import { Dashboard } from '../areas/shared/Dashboard'
+import { Landing } from '../areas/public/Landing'
+import { Gallery } from '../ui/Gallery'
+import { ToastProvider } from '../ui/components'
+import { Outlet } from 'react-router-dom'
 import '../base.css'
 import './auth.css'
+
+// Replace these elements as each owner's screens become available.
+// SignedIn keeps A's session switcher and logout available on pending routes.
+const pending = <SignedIn />
+const portalScreens: PortalScreens = {
+  patientRegistration: <SignIn signup="patient" />,
+  doctorRegistration: <SignIn signup="doctor" />,
+  patient: pending,
+  appointments: pending,
+  booking: pending,
+  laboratory: pending,
+  doctor: pending,
+  schedule: pending,
+  patients: pending,
+  clinical: pending,
+  emergency: pending,
+  profile: pending,
+  clinic: pending,
+}
 
 export function mountAccess(expected: Site) {
   const root = document.getElementById('root')
@@ -21,6 +46,13 @@ export function mountAccess(expected: Site) {
   createRoot(root).render(<StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        <SessionProvider>
+          <Routes>
+            {site === 'portal' && <Route path="/" element={<Landing />} />}
+            {import.meta.env.DEV && site === 'portal' && <Route path="/ui/gallery" element={<ToastProvider><Gallery /></ToastProvider>} />}
+            {site === 'admin' && siteRoles[site].map(role => <Route key={role} path={roleHome[role] + '/*'}
+              element={<RequireRole roles={[role]}><Dashboard /></RequireRole>} />)}
+            <Route element={
         <div className="auth-page">
           <header className="auth-header">
             <Link to="/" className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-tight">
@@ -30,22 +62,16 @@ export function mountAccess(expected: Site) {
             <span className="text-xs font-medium text-slate-600">{copy.demo}</span>
           </header>
           <main>
-            <SessionProvider>
-              <Routes>
-                <Route path="/" element={<SignIn />} />
-                <Route path="/signin" element={<SignIn />} />
-                {site === 'portal' && <>
-                  <Route path="/signup/patient" element={<SignIn signup="patient" />} />
-                  <Route path="/signup/doctor" element={<SignIn signup="doctor" />} />
-                  <Route path="/app/book/*" element={<RequireRole roles={['patient']}><SignedIn /></RequireRole>} />
-                </>}
-                {siteRoles[site].map(role => <Route key={role} path={roleHome[role] + '/*'}
-                  element={<RequireRole roles={[role]}><SignedIn /></RequireRole>} />)}
-                <Route path="*" element={<Unavailable />} />
-              </Routes>
-            </SessionProvider>
+            <Outlet />
           </main>
-        </div>
+        </div>}>
+                {site === 'admin' && <Route path="/" element={<SignIn />} />}
+                <Route path="/signin" element={<SignIn />} />
+                {site === 'portal' && portalRoutes(portalScreens)}
+                <Route path="*" element={<Unavailable />} />
+            </Route>
+          </Routes>
+        </SessionProvider>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>)
