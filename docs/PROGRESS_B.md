@@ -44,3 +44,30 @@ PRD v6 is the functional/security reference and HTML v6 is the UI reference. The
 ## Change and release state
 
 Uncommitted Phase 2.6 changes are limited to B's migration/test, B Supabase adapter test, and this progress document. No shared adapter composition or other module source was changed. No commit or push has yet been made for this phase; after SQL review and final status checks, only these reviewed B files may be committed/pushed to `feature/patient-lab`.
+
+## Phase 2.7 | Integration review
+
+c7470c5 corrects the declared audit signature checks, verifies the doctor's
+server login workplace and permits an active global doctor assignment only
+with valid current privileges. The public record writer accepts only a
+workplace, never actor or session claims. Shared imaging now reaches C.
+The lab suite checks zero lab filters before acceptance and one after,
+service-only begin/abort/finalize, duplicate acceptance, cross-patient
+denial, purge, stale move recovery and cancellation. 5cfa778 fixes preview
+mounting and restores submit focus after closing dialogs. PDF preview
+can be reopened after dismissal. Existing B SQL edits assume unapplied
+history as reported. Never replay edits over an applied migration.
+
+The isolated snapshot used A 96f0dae, B 5cfa778, C eea8cfe and D d3e06a7.
+With cached lockfile-matched dependencies, strict TypeScript, ESLint,
+233 Vitest tests, 110 Node tests, Portal and Admin builds, two build
+isolation checks, 20 mock browser tests and two separate B dialog tests
+passed. This was a local combined snapshot, not a hosted or clean-install run.
+
+PostgreSQL 15 passed the ordered A/B/D migrations and four C P0 drafts
+with real B clinical helpers. The B lab test, D admin test, enrollment,
+security, repeated jobs and seeds, and three-connection booking race passed.
+All 40 public tables had RLS enabled. Supabase Auth and Storage metadata
+were simulated locally. No actual file transfer or hosted deployment.
+Ready for PR review. Require review of shared exports, migration history
+and C draft promotion before any shared deployment.
