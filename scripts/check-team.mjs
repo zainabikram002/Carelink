@@ -32,6 +32,13 @@ if (!candidate) {
       if (!git('ls-tree', sha, '--', file)) throw new Error('Review deletion before combining: ' + file)
       const other = owners.get(file) ?? (ours.has(file) ? head : null)
       if (other && git('diff', '--name-only', other, sha, '--', file)) {
+        // Reviewed B factory and D site binding are composed by A. Stop on any newer variant.
+        const reviewed = new Map([
+          ['admin-portals', 'd69166d129c572fca8551ad1b7a8ebe6f67202c3'],
+          ['patient-lab', '28049d074ac967d36bd4ecdb93575a54842b7e5c'],
+        ])
+        if (other === head && file === 'src/data/mock/index.ts' &&
+            reviewed.get(branch) === git('rev-parse', sha + ':' + file)) return false
         throw new Error('Overlapping edits require review: ' + file)
       }
       owners.set(file, sha)

@@ -1,4 +1,4 @@
-import type { Api } from '../../contract/api'
+import type { Api, ModuleC, ModuleD } from '../../contract/api'
 import type { Site } from '../../contract/enums'
 import { createMockAuth } from './auth'
 import { mockA } from './a'
@@ -18,7 +18,9 @@ function patientLabFactory(): ModuleB {
 
 export function createMockWorkspace(site: Site, storage?: Storage, createB = patientLabFactory) {
   const { auth, demo } = createMockAuth(site, storage)
-  const api: Api = { ...mockA(auth), ...sessionBoundB(auth, createB(), site === 'portal'), ...mockC(), ...mockD() }
+  const bindC: (session: Api["auth"]) => ModuleC = mockC
+  const bindD: (session: Api["auth"], target: Site) => ModuleD = mockD
+  const api: Api = { ...mockA(auth), ...sessionBoundB(auth, createB(), site === 'portal'), ...bindC(auth), ...bindD(auth, site) }
   return { api, demo }
 }
 
