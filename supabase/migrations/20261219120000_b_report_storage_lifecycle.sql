@@ -236,7 +236,12 @@ $$;
 revoke all on function public.b_get_my_attachment_location(uuid) from public,anon;
 grant execute on function public.b_get_my_attachment_location(uuid) to authenticated;
 
-create or replace function public.b_reports_due_for_purge()
+-- PostgreSQL cannot use CREATE OR REPLACE to change a table-returning function's
+-- OUT row type. This migration follows the initial two-column definition. Drop
+-- without CASCADE so any unreviewed SQL dependency stops the migration safely;
+-- the Edge Function consumer calls the same zero-argument function by name.
+drop function public.b_reports_due_for_purge();
+create function public.b_reports_due_for_purge()
 returns table(id uuid,object_path text,storage_bucket text,action text)
 language plpgsql stable security definer set search_path=pg_catalog,public as $$
 begin

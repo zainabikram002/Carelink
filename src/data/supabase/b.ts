@@ -72,6 +72,12 @@ export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[
     },
     records: {
       ...base.records,
+      createMedicalRecord: (patientId, type, payload, ctx) => call('create_medical_record', {
+        patient_id: patientId, type, payload, ctx,
+      }),
+      listDoctorTimeline: (patientId, filters, page) => call<{ items: TimelineItem[]; total: number }>(
+        'b_list_doctor_timeline', { p_patient_id: patientId, p_filters: filters, p_page: page },
+      ),
       listTimeline: (filters: TimelineFilters, page: number) => call<{ items: TimelineItem[]; total: number }>(
         'b_list_my_timeline', { p_filters: filters, p_page: page },
       ),

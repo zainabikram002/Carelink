@@ -195,6 +195,24 @@ describe('Module B Supabase adapter', () => {
     expect(rpc).toHaveBeenCalledWith('b_list_my_timeline', { p_filters: filters, p_page: 3 })
   })
 
+  it('uses the approved scoped B record RPCs for doctor record writes and timeline reads', async () => {
+    const rpc = vi.fn()
+      .mockResolvedValueOnce({ data: { id: 'record-1' }, error: null })
+      .mockResolvedValueOnce({ data: { items: [], total: 0 }, error: null })
+    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+    const patientId = 'patient-1'
+    const context = { type: 'hospital' as const, id: 'hospital-1' }
+    const payload = { date: '2026-12-20', chiefComplaint: 'Fictional check', findings: '', examination: '', assessment: '', plan: '' }
+    const filters = { type: 'consultation' as const }
+
+    await expect(adapter.records.createMedicalRecord(patientId, 'consultation', payload, context)).resolves.toEqual({ id: 'record-1' })
+    await expect(adapter.records.listDoctorTimeline(patientId, filters, 2)).resolves.toEqual({ items: [], total: 0 })
+    expect(rpc.mock.calls).toEqual([
+      ['create_medical_record', { patient_id: patientId, type: 'consultation', payload, ctx: context }],
+      ['b_list_doctor_timeline', { p_patient_id: patientId, p_filters: filters, p_page: 2 }],
+    ])
+  })
+
   it('looks up B-owned attachment IDs through the patient-scoped RPC', async () => {
     const attachments = [{ id: 'attachment-1', mimeType: 'application/pdf', fileBytes: 12 }]
     const rpc = vi.fn().mockResolvedValue({ data: attachments, error: null })

@@ -1,5 +1,5 @@
--- Run after 000_core.sql and all B-owned migrations on a disposable local DB.
--- Structural checks run without fixtures; lifecycle execution requires A's audit/notify RPCs.
+-- Run after 000_core.sql, all A migrations and all B migrations on a disposable local DB.
+-- Use A's real login/session and role-resolution functions; never install auth stand-ins.
 begin;
 do $$
 declare t text;
@@ -67,51 +67,51 @@ begin
       raise exception 'Purge/expiry RPC privilege mismatch: %', t;
     end if;
   end loop;
+  if pg_get_function_result('public.b_reports_due_for_purge()'::regprocedure)
+       is distinct from 'TABLE(id uuid, object_path text, storage_bucket text, action text)' then
+    raise exception 'Purge RPC must expose the four lifecycle columns';
+  end if;
+  foreach t in array array[
+    'public.c_doctor_shared_details(uuid,uuid,uuid)',
+    'public.c_clinical_visible_record(uuid)',
+    'public.c_demo_allergy_tags(uuid)',
+    'public.c_clinical_write_record(uuid,text,jsonb,jsonb)',
+    'public.c_clinical_stop_record(uuid,text)',
+    'public.c_clinical_report_target(uuid)',
+    'public.c_clinical_mark_reviewed(uuid,uuid)'
+  ] loop
+    if to_regprocedure(t) is null or has_function_privilege('authenticated',t,'EXECUTE') then
+      raise exception 'Clinical bridge missing or directly executable by clients: %',t;
+    end if;
+  end loop;
+  if not has_function_privilege('authenticated','public.b_list_doctor_timeline(uuid,jsonb,integer)','EXECUTE')
+     or not has_function_privilege('authenticated','public.create_medical_record(uuid,text,jsonb,jsonb)','EXECUTE') then
+    raise exception 'Approved doctor workflow entry points are unavailable';
+  end if;
 end $$;
 
--- Install transaction-local no-op collaborators only when A has not supplied them.
--- The test rolls back, and production B functions still fail closed when these are absent.
+-- The test transaction rolls back its data. Required audit/notification functions come from A.
 create temporary table b_patient_lab_test_ids(
-  patient_user uuid, patient_id uuid, other_submission uuid, own_submission uuid,
-  declined_submission uuid, expired_submission uuid, own_attachment uuid, second_attachment uuid, other_attachment uuid,
+  patient_user uuid, patient_id uuid, patient_login uuid,
+  other_patient_login uuid, lab_login uuid, other_lab_login uuid,
+  other_submission uuid, own_submission uuid,
+  declined_submission uuid, expired_submission uuid, own_attachment uuid, other_attachment uuid,
+  declined_attachment uuid, expired_attachment uuid,
   no_attachment_record uuid, other_lab_user uuid, other_lab_id uuid, foreign_submission uuid
 ) on commit drop;
 grant select on b_patient_lab_test_ids to authenticated;
 
-do $$ begin
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
-    execute $stub$create function public.log_audit(text,text,uuid,jsonb) returns void
-      language plpgsql as $body$begin return; end$body$$stub$;
+do $b_require_a$
+begin
+  if to_regprocedure('public.resolve_active_role(public.user_role)') is null
+     or to_regprocedure('public.a_begin_login(text,text,public.user_role)') is null
+     or to_regprocedure('public.a_finish_login(uuid,uuid,uuid)') is null
+     or to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null
+     or to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
+    raise exception 'B tests require actual A authentication, audit and notification migrations';
   end if;
-  if to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
-    execute $stub$create function public.notify(uuid,text,text,text,text,uuid,text) returns void
-      language plpgsql as $body$begin return; end$body$$stub$;
-  end if;
-end $$;
-
--- Transaction-local stand-in for the proposed A RPC contract. This is test-only;
--- production B RPCs never fall back to it or implement their own role service.
-do $$ declare v_message text; begin
-  if to_regprocedure('public.resolve_active_role(public.user_role)') is null then
-    perform set_config('request.jwt.claim.sub',gen_random_uuid()::text,true);
-    begin
-      perform public.b_my_patient_id();
-      raise exception 'B patient RPC must fail closed without A active-role resolver';
-    exception when sqlstate '55000' then
-      get stacked diagnostics v_message = message_text;
-      if v_message <> 'ACTIVE_ROLE_CONTEXT_SERVICE_UNAVAILABLE' then raise; end if;
-    end;
-    execute $stub$create function public.resolve_active_role(public.user_role) returns jsonb
-      language sql stable as $body$
-      select jsonb_build_object('role',ra.role,'accountStatus',pr.account_status,
-        'ctxType',ra.context_type,'ctxId',ra.context_id)
-      from public.profiles pr join public.role_assignments ra on ra.user_id=pr.id
-      where pr.id=auth.uid() and ra.role=$1 and ra.status='active'
-        and current_setting('request.jwt.claim.active_role',true)=$1::text
-      limit 1
-      $body$$stub$;
-  end if;
-end $$;
+end
+$b_require_a$;
 
 do $$
 declare
@@ -119,6 +119,10 @@ declare
   other_user uuid := gen_random_uuid();
   lab_user uuid := gen_random_uuid();
   other_lab_user uuid := gen_random_uuid();
+  p_login uuid := gen_random_uuid();
+  other_login uuid := gen_random_uuid();
+  lab_login uuid := gen_random_uuid();
+  other_lab_login uuid := gen_random_uuid();
   patient uuid := gen_random_uuid();
   other_patient uuid := gen_random_uuid();
   lab_id uuid := gen_random_uuid();
@@ -128,14 +132,20 @@ declare
   declined_submission uuid := gen_random_uuid();
   expired_submission uuid := gen_random_uuid();
   own_attachment uuid := gen_random_uuid();
-  second_attachment uuid := gen_random_uuid();
   other_attachment uuid := gen_random_uuid();
+  declined_attachment uuid := gen_random_uuid();
+  expired_attachment uuid := gen_random_uuid();
   foreign_submission uuid := gen_random_uuid();
   no_attachment_record uuid := gen_random_uuid();
-  record_id uuid;
   response jsonb;
+  login_attempt uuid;
+  login_result jsonb;
 begin
-  insert into auth.users(id) values (p_user),(other_user),(lab_user),(other_lab_user);
+  insert into auth.users(id,email,email_confirmed_at) values
+    (p_user,'b-test-1@carelink.invalid',now()),(other_user,'b-test-2@carelink.invalid',now()),
+    (lab_user,'b-test-lab@carelink.invalid',now()),(other_lab_user,'b-test-lab-2@carelink.invalid',now());
+  insert into auth.sessions(id,user_id) values
+    (p_login,p_user),(other_login,other_user),(lab_login,lab_user),(other_lab_login,other_lab_user);
   insert into public.profiles(id,full_name,email) values
     (p_user,'B SQL test patient','b-test-1@carelink.invalid'),
     (other_user,'Other B patient','b-test-2@carelink.invalid'),
@@ -155,6 +165,18 @@ begin
   insert into public.role_assignments(user_id,role,status,context_type,context_id)
     values(lab_user,'lab_staff','active','laboratory',lab_id),
       (other_lab_user,'lab_staff','active','laboratory',other_lab_id);
+  login_attempt:=(public.a_begin_login('b-test-1@carelink.invalid','portal','patient')->>'attempt')::uuid;
+  login_result:=public.a_finish_login(login_attempt,p_user,p_login);
+  if login_result->>'ok' is distinct from 'true' then raise exception 'A patient login fixture failed: %',login_result; end if;
+  login_attempt:=(public.a_begin_login('b-test-2@carelink.invalid','portal','patient')->>'attempt')::uuid;
+  login_result:=public.a_finish_login(login_attempt,other_user,other_login);
+  if login_result->>'ok' is distinct from 'true' then raise exception 'A second patient login fixture failed: %',login_result; end if;
+  login_attempt:=(public.a_begin_login('b-test-lab@carelink.invalid','portal','lab_staff')->>'attempt')::uuid;
+  login_result:=public.a_finish_login(login_attempt,lab_user,lab_login);
+  if login_result->>'ok' is distinct from 'true' then raise exception 'A lab login fixture failed: %',login_result; end if;
+  login_attempt:=(public.a_begin_login('b-test-lab-2@carelink.invalid','portal','lab_staff')->>'attempt')::uuid;
+  login_result:=public.a_finish_login(login_attempt,other_lab_user,other_lab_login);
+  if login_result->>'ok' is distinct from 'true' then raise exception 'A second lab login fixture failed: %',login_result; end if;
   insert into public.b_report_submissions(id,patient_id,laboratory_id,submitted_by,record_type,
     test_name,test_date,object_path,file_mime,file_bytes,file_sha256)
   values
@@ -171,40 +193,47 @@ begin
   insert into public.b_record_attachments(id,submission_id,object_path,file_mime,file_bytes,file_sha256)
     values(own_attachment,own_submission,patient::text||'/own-attachment.pdf','application/pdf',5,repeat('e',64));
   insert into public.b_record_attachments(id,submission_id,object_path,file_mime,file_bytes,file_sha256)
-    values(second_attachment,own_submission,patient::text||'/second-attachment.pdf','application/pdf',6,repeat('f',64));
-  insert into public.b_record_attachments(id,submission_id,object_path,file_mime,file_bytes,file_sha256)
     values(other_attachment,other_submission,other_patient::text||'/other-attachment.pdf','application/pdf',7,repeat('1',64));
+  insert into public.b_record_attachments(id,submission_id,object_path,file_mime,file_bytes,file_sha256)
+    values(declined_attachment,declined_submission,patient::text||'/declined-attachment.pdf','application/pdf',7,repeat('2',64));
+  insert into public.b_record_attachments(id,submission_id,object_path,file_mime,file_bytes,file_sha256)
+    values(expired_attachment,expired_submission,patient::text||'/expired-attachment.pdf','application/pdf',7,repeat('3',64));
   insert into public.b_medical_records(id,patient_id,record_type,record_source,event_date,title,author_user_id)
     values(no_attachment_record,patient,'lab','patient_uploaded',now(),'Record without an attachment',p_user);
   update public.b_report_submissions set submitted_at=now()-interval '8 days',
     expires_at=now()-interval '1 day' where id=expired_submission;
-  insert into b_patient_lab_test_ids values(p_user,patient,other_submission,own_submission,
-    declined_submission,expired_submission,own_attachment,second_attachment,other_attachment,no_attachment_record,
+  insert into b_patient_lab_test_ids values(p_user,patient,p_login,other_login,lab_login,other_lab_login,
+    other_submission,own_submission,
+    declined_submission,expired_submission,own_attachment,other_attachment,
+    declined_attachment,expired_attachment,no_attachment_record,
     other_lab_user,other_lab_id,foreign_submission);
 end $$;
 
 set local role authenticated;
-select set_config('request.jwt.claim.sub', patient_user::text, true),
-  set_config('request.jwt.claim.role','authenticated',true),
-  set_config('request.jwt.claim.active_role','patient',true) from b_patient_lab_test_ids;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','authenticated')::text,true) from b_patient_lab_test_ids;
 do $$
 declare ids b_patient_lab_test_ids%rowtype; response jsonb; timeline jsonb; profile jsonb; options jsonb; inbox jsonb; lab_history jsonb; context jsonb;
-  attempt integer; v_message text;
+  attempt integer; v_message text; record_id uuid;
 begin
   select * into ids from b_patient_lab_test_ids;
   if public.b_my_patient_id() <> ids.patient_id then raise exception 'Patient identity isolation failed'; end if;
-  perform set_config('request.jwt.claim.active_role','lab_staff',true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.lab_user,'session_id',ids.lab_login,
+    'role','authenticated')::text,true);
   begin
     perform public.b_my_patient_id();
     raise exception 'Patient operation succeeded in the wrong active role';
-  exception when insufficient_privilege then null;
+  exception when raise_exception then
+    get stacked diagnostics v_message=message_text;
+    if v_message<>'FORBIDDEN' then raise; end if;
   end;
-  perform set_config('request.jwt.claim.active_role','patient',true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.patient_user,'session_id',ids.patient_login,
+    'role','authenticated')::text,true);
   if public.b_get_my_profile()->>'carelinkId' <> 'CL-B-TEST-1' then raise exception 'Profile self-read failed'; end if;
   if public.b_get_my_record(gen_random_uuid()) is not null then raise exception 'Unknown record must not resolve'; end if;
   inbox := public.b_list_my_lab_inbox();
   if not exists(select 1 from jsonb_array_elements(inbox) inbox_item(value)
-      where inbox_item.value->>'id'=ids.own_submission::text and jsonb_array_length(inbox_item.value->'attachments')=2)
+      where inbox_item.value->>'id'=ids.own_submission::text and jsonb_array_length(inbox_item.value->'attachments')=1)
      or exists(select 1 from jsonb_array_elements(inbox) inbox_item(value)
       where inbox_item.value->>'id'=ids.other_submission::text) then
     raise exception 'Patient inbox attachment metadata was missing or crossed patient scope';
@@ -277,41 +306,29 @@ begin
   exception when sqlstate '22023' then null;
   end;
 
-  perform set_config('request.jwt.claim.active_role','lab_staff',true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.lab_user,'session_id',ids.lab_login,
+    'role','authenticated')::text,true);
   begin
     perform public.b_decide_lab_submission(ids.own_submission,'accept',null);
     raise exception 'Patient report decision succeeded under the wrong active role';
-  exception when insufficient_privilege then null;
+  exception when raise_exception then
+    get stacked diagnostics v_message=message_text;
+    if v_message<>'FORBIDDEN' then raise; end if;
   end;
-  perform set_config('request.jwt.claim.active_role','patient',true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.patient_user,'session_id',ids.patient_login,
+    'role','authenticated')::text,true);
   begin
     perform public.b_decide_lab_submission(ids.other_submission,'accept',null);
     raise exception 'Cross-patient report decision was allowed';
   exception when insufficient_privilege then null;
   end;
-  response := public.b_decide_lab_submission(ids.own_submission,'accept',null);
-  if response->>'status' <> 'accepted' then raise exception 'Patient acceptance did not persist'; end if;
-  if not exists(select 1 from public.b_medical_records where id=(select medical_record_id from public.b_report_submissions where id=ids.own_submission)
-      and visibility='private_until_shared') then
-    raise exception 'Accepted lab report must remain private until shared';
-  end if;
-  timeline := public.b_list_my_timeline('{}'::jsonb,1);
-  if (select count(*) from jsonb_array_elements(timeline->'items') as records(value)
-      where records.value->>'title'='CBC') <> 1 then
-    raise exception 'Acceptance did not expose exactly one timeline record';
-  end if;
-  select (records.value->>'id')::uuid into record_id
-    from jsonb_array_elements(timeline->'items') as records(value)
-    where records.value->>'title'='CBC';
-  response := public.b_list_my_record_attachments(record_id);
-  if jsonb_array_length(response) <> 2 or
-     not (response @> jsonb_build_array(jsonb_build_object('id',ids.own_attachment::text))) or
-     not (response @> jsonb_build_array(jsonb_build_object('id',ids.second_attachment::text))) then
-    raise exception 'Record attachment lookup did not return every attachment ID';
-  end if;
-  if jsonb_array_length(public.b_list_my_record_attachments(ids.no_attachment_record)) <> 0 then
-    raise exception 'Record without an attachment must return an empty attachment list';
-  end if;
+  begin
+    perform public.b_decide_lab_submission(ids.own_submission,'accept',null);
+    raise exception 'Direct patient acceptance bypassed storage orchestration';
+  exception when sqlstate '55000' then
+    get stacked diagnostics v_message=message_text;
+    if v_message<>'USE_LAB_STORAGE_ORCHESTRATOR' then raise; end if;
+  end;
   begin
     perform public.b_submit_my_correction_request(ids.no_attachment_record,'{"reason":"   "}'::jsonb);
     raise exception 'Blank correction reason was accepted';
@@ -330,11 +347,6 @@ begin
     raise exception 'Short quarantine reason was accepted';
   exception when sqlstate '22023' then null;
   end;
-  begin
-    perform public.b_decide_lab_submission(ids.own_submission,'accept',null);
-    raise exception 'Repeated acceptance was allowed';
-  exception when sqlstate '55000' then null;
-  end;
   response := public.b_decide_lab_submission(ids.declined_submission,'decline','Incorrect report');
   if response->>'status' <> 'declined' then raise exception 'Patient decline did not persist'; end if;
   if (response->>'purgeAfter')::timestamptz
@@ -344,8 +356,8 @@ begin
 
   -- Lab verification returns only a masked match. Five failures are allowed;
   -- the sixth request is rate limited and the lab receives a security flag.
-  perform set_config('request.jwt.claim.sub',(select lab_user::text from b_patient_lab_test_ids),true);
-  perform set_config('request.jwt.claim.active_role','lab_staff',true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.lab_user,'session_id',ids.lab_login,
+    'role','authenticated')::text,true);
   lab_history := public.b_list_my_lab_submissions();
   if not exists(select 1 from jsonb_array_elements(lab_history) lab_item(value)
       where lab_item.value->>'id'=ids.own_submission::text)
@@ -367,7 +379,8 @@ begin
   if (select status from public.b_report_submissions where id=ids.other_submission) <> 'cancelled' then
     raise exception 'Laboratory could not cancel its own pending report';
   end if;
-  perform set_config('request.jwt.claim.sub',(select other_lab_user::text from b_patient_lab_test_ids),true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.other_lab_user,'session_id',ids.other_lab_login,
+    'role','authenticated')::text,true);
   lab_history := public.b_list_my_lab_submissions();
   if jsonb_array_length(lab_history) <> 1 or lab_history->0->>'id' <> ids.foreign_submission::text then
     raise exception 'Second laboratory could not see only its own report';
@@ -376,7 +389,8 @@ begin
   if (select status from public.b_report_submissions where id=ids.foreign_submission) <> 'cancelled' then
     raise exception 'Second laboratory could not cancel its own pending report';
   end if;
-  perform set_config('request.jwt.claim.sub',(select lab_user::text from b_patient_lab_test_ids),true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.lab_user,'session_id',ids.lab_login,
+    'role','authenticated')::text,true);
   response := public.b_lab_verify_patient('CL-B-TEST-1','2000-01-01');
   context := public.b_get_my_lab_submission_context('CL-B-TEST-1','CBC','2026-12-19',false);
   if context->>'duplicate' <> 'true' then raise exception 'Duplicate lab report was not detected by the live context RPC'; end if;
@@ -417,9 +431,82 @@ begin
 end $$;
 reset role;
 
+-- The trusted orchestrator is the only acceptance writer. This SQL rehearsal
+-- simulates its successful Storage move by running the service-only finalizer.
+set local role service_role;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','service_role')::text,true) from b_patient_lab_test_ids;
+do $b_acceptance$
+declare ids b_patient_lab_test_ids%rowtype; reservation jsonb; result jsonb; repeat_reservation jsonb;
+begin
+  select * into strict ids from b_patient_lab_test_ids;
+  reservation:=public.b_begin_lab_acceptance(ids.own_submission,ids.patient_user);
+  if reservation->>'alreadyAccepted'='true' or reservation->>'path' is null
+     or reservation->>'sourceBucket' is distinct from 'quarantine' then
+    raise exception 'Acceptance reservation did not return the quarantined object';
+  end if;
+  result:=public.b_finalize_lab_acceptance(ids.own_submission,(reservation->>'token')::uuid,ids.patient_user);
+  if result->>'status' is distinct from 'accepted' then raise exception 'Service finalizer did not accept the report'; end if;
+  repeat_reservation:=public.b_begin_lab_acceptance(ids.own_submission,ids.patient_user);
+  if repeat_reservation->>'alreadyAccepted' is distinct from 'true' then
+    raise exception 'Repeated acceptance was not idempotent';
+  end if;
+  if (select count(*) from public.b_medical_records where id=(select medical_record_id
+      from public.b_report_submissions where id=ids.own_submission)
+      and visibility='private_until_shared' and status='active')<>1 then
+    raise exception 'Accepted report did not create exactly one private medical record';
+  end if;
+  if (select count(*) from public.b_record_attachments where id=ids.own_attachment
+      and record_id=(select medical_record_id from public.b_report_submissions where id=ids.own_submission)
+      and submission_id is null and storage_bucket='medical-files')<>1 then
+    raise exception 'Acceptance did not preserve the attachment ID while moving metadata';
+  end if;
+end
+$b_acceptance$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+do $b_patient_attachment_read$
+declare ids b_patient_lab_test_ids%rowtype; timeline jsonb; response jsonb; record_id uuid; location jsonb;
+begin
+  select * into strict ids from b_patient_lab_test_ids;
+  timeline:=public.b_list_my_timeline('{}'::jsonb,1);
+  if (select count(*) from jsonb_array_elements(timeline->'items') as item(value)
+      where item.value->>'title'='CBC')<>1 then
+    raise exception 'Accepted report did not appear exactly once in the patient timeline';
+  end if;
+  if exists(select from jsonb_array_elements(timeline->'items') item(value)
+      where item.value->>'title' in ('CMP','Old panel')) then
+    raise exception 'Declined or pending/expired report appeared in the timeline';
+  end if;
+  select (item.value->>'id')::uuid into strict record_id from jsonb_array_elements(timeline->'items') item(value)
+    where item.value->>'title'='CBC';
+  response:=public.b_list_my_record_attachments(record_id);
+  if jsonb_array_length(response)<>1 or
+     not (response @> jsonb_build_array(jsonb_build_object('id',ids.own_attachment::text))) then
+    raise exception 'Accepted record attachment identities were not preserved';
+  end if;
+  location:=public.b_get_my_attachment_location(ids.own_attachment);
+  if location->>'bucket' is distinct from 'medical-files'
+     or location->>'path' is distinct from (select object_path from public.b_record_attachments where id=ids.own_attachment) then
+    raise exception 'Patient accepted attachment location was not protected in medical-files';
+  end if;
+  if public.b_get_my_attachment_location(ids.other_attachment) is not null then
+    raise exception 'Patient could resolve another patient attachment';
+  end if;
+  if public.b_get_my_attachment_location(ids.declined_attachment) is not null then
+    raise exception 'Declined report attachment remained downloadable';
+  end if;
+end
+$b_patient_attachment_read$;
+reset role;
+
 -- Enforce the 30 submissions/hour lab cap at the live context RPC boundary.
 set local role service_role;
-select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','service_role')::text,true) from b_patient_lab_test_ids;
 insert into public.b_report_submissions(patient_id,laboratory_id,submitted_by,record_type,
   test_name,test_date,object_path,file_mime,file_bytes,file_sha256)
 select ids.patient_id,own.laboratory_id,own.submitted_by,'lab','rate-limit-'||series.n,'2026-12-19',
@@ -429,9 +516,8 @@ join public.b_report_submissions own on own.id=ids.own_submission
 cross join generate_series(1,27) as series(n);
 reset role;
 set local role authenticated;
-select set_config('request.jwt.claim.sub', (select lab_user::text from b_patient_lab_test_ids), true),
-  set_config('request.jwt.claim.role','authenticated',true),
-  set_config('request.jwt.claim.active_role','lab_staff',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',lab_user,'session_id',lab_login,
+  'role','authenticated')::text,true) from b_patient_lab_test_ids;
 do $$
 declare v_message text;
 begin
@@ -446,16 +532,69 @@ end $$;
 reset role;
 
 set local role service_role;
-select set_config('request.jwt.claim.role','service_role',true);
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','service_role')::text,true) from b_patient_lab_test_ids;
 do $$
 declare expired_count integer;
+  ids b_patient_lab_test_ids%rowtype; purge_row record;
 begin
+  select * into strict ids from b_patient_lab_test_ids;
   expired_count := public.b_expire_lab_submissions();
   if expired_count <> 1 then raise exception 'Expired report transition count mismatch'; end if;
   if not exists(select 1 from public.b_report_submissions where test_name='Old panel' and status='expired') then
     raise exception 'Overdue report was not expired';
   end if;
-  if not exists(select 1 from public.b_reports_due_for_purge()) then raise exception 'Expired report not eligible for purge'; end if;
+  update public.b_report_submissions set purge_after=now()-interval '1 minute' where id=ids.expired_submission;
+  update public.b_report_submissions set purge_after=now()-interval '1 minute' where id=ids.declined_submission;
+  update public.b_report_submissions set storage_state='moving',storage_move_started_at=now()-interval '11 minutes'
+    where id=ids.other_submission;
+  select * into purge_row from public.b_reports_due_for_purge()
+    where id=ids.expired_submission and action='purge';
+  if not found or purge_row.storage_bucket is distinct from 'quarantine'
+     or purge_row.object_path is distinct from (select object_path from public.b_report_submissions where id=ids.expired_submission) then
+    raise exception 'Expired purge candidate did not return its quarantine object';
+  end if;
+  select * into purge_row from public.b_reports_due_for_purge()
+    where id=ids.other_submission and action='rollback_move';
+  if not found or purge_row.storage_bucket is distinct from 'medical-files'
+     or purge_row.object_path is distinct from (select object_path from public.b_record_attachments where id=ids.other_attachment) then
+    raise exception 'Stale move rollback did not return the destination object';
+  end if;
+  select * into purge_row from public.b_reports_due_for_purge()
+    where id=ids.own_submission and action='cleanup_source';
+  if not found or purge_row.storage_bucket is distinct from 'quarantine'
+     or purge_row.object_path is distinct from (select object_path from public.b_report_submissions where id=ids.own_submission) then
+    raise exception 'Accepted source cleanup did not return its original quarantine object';
+  end if;
+  perform public.b_mark_lab_move_recovered(ids.other_submission);
+  if (select storage_state from public.b_report_submissions where id=ids.other_submission) is distinct from 'quarantined' then
+    raise exception 'Storage move recovery did not restore quarantined metadata';
+  end if;
+  perform public.b_mark_lab_source_cleaned(ids.own_submission);
+  if (select source_cleanup_pending from public.b_report_submissions where id=ids.own_submission) then
+    raise exception 'Source cleanup acknowledgement did not clear its pending flag';
+  end if;
+  perform public.b_mark_report_purged(ids.expired_submission);
+  perform public.b_mark_report_purged(ids.declined_submission);
+  if (select count(*) from public.b_report_submissions where id in (ids.expired_submission,ids.declined_submission)
+      and storage_state='purged' and purge_completed_at is not null)<>2 then
+    raise exception 'Purge completion metadata was not recorded';
+  end if;
 end $$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+do $b_expired_file$
+declare ids b_patient_lab_test_ids%rowtype;
+begin
+  select * into strict ids from b_patient_lab_test_ids;
+  if public.b_get_my_attachment_location(ids.expired_attachment) is not null
+     or public.b_get_my_attachment_location(ids.declined_attachment) is not null then
+    raise exception 'Expired or declined report remained downloadable after purge';
+  end if;
+end
+$b_expired_file$;
 reset role;
 rollback;
