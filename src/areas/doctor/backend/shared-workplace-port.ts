@@ -1,3 +1,4 @@
+import { createPatientReadPort } from './patient-read-port'
 import type { Api } from '../../../contract/api'
 import { ApiError } from '../../../contract/errors'
 import type { AccessSession, Workplace } from '../../../contract/types'
@@ -59,5 +60,23 @@ export function createScopedClinicalPort(api: Pick<Api, 'auth' | 'records'>, rou
     listActive: patientId => checked(() => clinical.listActive(patientId), patientId),
     stop: (id, reason) => checked(() => clinical.stop(id, reason)),
     review: (id, remarks) => checked(() => clinical.review(id, remarks)),
+  }
+}
+
+
+/** Only expose P0 chart and detail reads. Check identity on both sides of the RPC. */
+export function createScopedPatientReads(api: Pick<Api, 'auth'>, route: CareRoute, ctx: Workplace, doctorUserId: string, rpc: RpcTransport, clock = Date.now) {
+  const reads = createPatientReadPort(rpc, route, clock)
+  async function checked<T>(load: () => Promise<T>) {
+    const actor = await doctorAt(api, ctx, clock())
+    if (actor.userId !== doctorUserId || route.accessType !== 'appointment' || !remainingSeconds(route, ctx.id, clock())) throw new ApiError('FORBIDDEN')
+    const data = await load()
+    const current = await doctorAt(api, ctx, clock())
+    if (current.userId !== actor.userId || !remainingSeconds(route, ctx.id, clock())) throw new ApiError('FORBIDDEN')
+    return data
+  }
+  return {
+    chart: () => checked(reads.chart),
+    loadRecordDetail: (id: string) => checked(() => reads.loadRecordDetail(id)),
   }
 }

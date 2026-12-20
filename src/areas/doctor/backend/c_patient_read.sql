@@ -172,5 +172,6 @@ begin
 end $$;
 revoke all on function public.c_patient_read_scope(uuid,uuid,text),public.c_patient_read_snapshot(uuid,uuid,text),public.c_medical_summary_document(jsonb,timestamptz) from public,anon,authenticated,service_role;
 revoke all on function public.c_get_patient_chart(uuid,uuid),public.c_get_record_detail(uuid,uuid,uuid),public.c_prepare_medical_summary(uuid,uuid),public.c_authorize_medical_summary_download(uuid) from public,anon,authenticated,service_role;
-grant execute on function public.c_get_patient_chart(uuid,uuid),public.c_get_record_detail(uuid,uuid,uuid),public.c_prepare_medical_summary(uuid,uuid),public.c_authorize_medical_summary_download(uuid) to authenticated;
+-- P1 summary endpoints remain revoked.
+grant execute on function public.c_get_patient_chart(uuid,uuid),public.c_get_record_detail(uuid,uuid,uuid) to authenticated;
 commit;

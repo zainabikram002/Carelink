@@ -3,7 +3,7 @@ import { createSharedC } from '../src/data/supabase/c'
 import { createMockCWorkspace } from '../src/data/mock/c'
 import { createMockAuth } from '../src/data/mock/auth'
 import { createFixtures } from '../src/data/mock/fixtures'
-import { createScopedClinicalPort, openBookedAppointment } from '../src/areas/doctor/backend/shared-workplace-port'
+import { createScopedPatientReads, createScopedClinicalPort, openBookedAppointment } from '../src/areas/doctor/backend/shared-workplace-port'
 import { pendingA, pendingB, pendingD } from '../src/data/pending'
 import type { AccessSession, Session } from '../src/contract/types'
 import type { CareRoute } from '../src/areas/doctor/clinical'
@@ -168,4 +168,21 @@ test('emergency delegates opening and private reauthentication to A, strips repo
   expect(expandPrivate).not.toHaveBeenCalled()
   await port.expandPrivate(access.id, 'lab', input.reason)
   expect(expandPrivate).toHaveBeenCalledWith(access.id, 'lab', input.reason, 'fictional-reauth')
+})
+
+test('chart binds the exact patient and session and discards results after account changes', async () => {
+  let current = session
+  const api = { auth: { ...pendingA.auth, getSession: async () => current } }
+  const result = { data: { route, records: [] }, error: null }
+  const rpc = vi.fn().mockResolvedValue(result)
+  const reads = createScopedPatientReads(api, route, ctx, session.active.userId, rpc, () => now)
+  expect((await reads.chart()).records).toEqual([])
+  expect(rpc).toHaveBeenCalledWith('c_get_patient_chart', { patient_id: route.patientId, session_id: route.id })
+  rpc.mockImplementationOnce(async () => {
+    current = { ...session, active: { ...session.active, userId: 'other' } }
+    return result
+  })
+  await expect(reads.chart()).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  await expect(reads.loadRecordDetail('record')).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  expect(rpc).toHaveBeenCalledTimes(2)
 })
