@@ -10,6 +10,7 @@ import copy from '../i18n/en.json'
 import { SessionProvider } from './SessionProvider'
 import { SignIn, Unavailable } from './SignIn'
 import { RequireRole, SignedIn } from './RequireRole'
+import { portalRoutes, type PortalScreens } from '../areas/shared/PortalRoutes'
 import { Dashboard } from '../areas/shared/Dashboard'
 import { Landing } from '../areas/public/Landing'
 import { Gallery } from '../ui/Gallery'
@@ -17,6 +18,25 @@ import { ToastProvider } from '../ui/components'
 import { Outlet } from 'react-router-dom'
 import '../base.css'
 import './auth.css'
+
+// Replace these elements as each owner's screens become available.
+// SignedIn keeps A's session switcher and logout available on pending routes.
+const pending = <SignedIn />
+const portalScreens: PortalScreens = {
+  patientRegistration: <SignIn signup="patient" />,
+  doctorRegistration: <SignIn signup="doctor" />,
+  patient: pending,
+  appointments: pending,
+  booking: pending,
+  laboratory: pending,
+  doctor: pending,
+  schedule: pending,
+  patients: pending,
+  clinical: pending,
+  emergency: pending,
+  profile: pending,
+  clinic: pending,
+}
 
 export function mountAccess(expected: Site) {
   const root = document.getElementById('root')
@@ -47,13 +67,7 @@ export function mountAccess(expected: Site) {
         </div>}>
                 {site === 'admin' && <Route path="/" element={<SignIn />} />}
                 <Route path="/signin" element={<SignIn />} />
-                {site === 'portal' && <>
-                  <Route path="/signup/patient" element={<SignIn signup="patient" />} />
-                  <Route path="/signup/doctor" element={<SignIn signup="doctor" />} />
-                  <Route path="/app/book/*" element={<RequireRole roles={['patient']}><SignedIn /></RequireRole>} />
-                </>}
-                {site === 'portal' && siteRoles[site].map(role => <Route key={role} path={roleHome[role] + '/*'}
-                  element={<RequireRole roles={[role]}><SignedIn /></RequireRole>} />)}
+                {site === 'portal' && portalRoutes(portalScreens)}
                 <Route path="*" element={<Unavailable />} />
             </Route>
           </Routes>

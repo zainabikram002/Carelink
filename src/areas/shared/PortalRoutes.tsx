@@ -22,7 +22,7 @@ const paths = {
 
 export type PortalScreens = Record<keyof typeof paths, ReactElement>
 
-// Call under the Portal's existing Routes after the feature PRs replace placeholders.
+// Keep guards outside the injected screens, including while a screen is unavailable.
 export function portalRoutes(screens: PortalScreens) {
   return (Object.keys(paths) as (keyof PortalScreens)[]).map(key=>{
     const [path,role] = paths[key]
