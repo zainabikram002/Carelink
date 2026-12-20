@@ -390,3 +390,30 @@ clearly labeled simulated notification.
   A shared mock composition, current B/D real bridges, shared foundation
   assertion and final live verification remain outstanding. C-only patch
   is ready for local review/commit; no push/merge/deployment/Phase 3.
+
+## Phase 2.5 | Integration corrections
+
+aab30d8 adds professional number, licence, degree and photo requirements,
+typed staged enrollment and strict completion fields. 8083b4b adds guarded
+chart and detail reads, withholds summary grants and tests account changes.
+Use src/areas/doctor/backend/PHASE2_HANDOFF.md for route props and dependencies.
+C typecheck and ESLint passed. All 108 standalone Node tests and 12 adapter
+tests passed. Portal and Admin builds and both isolation checks passed.
+The updated A foundation assertion was tested in the combined snapshot.
+A changes are local to Zayan and must be reviewed separately.
+
+The isolated snapshot used A faf9282, C 8083b4b, D 6337043 and B 29d9404
+(dfcb539 changes only documentation). A's reviewed mock composition was
+retained. The first assembly lacked D's test packages. With D's package
+files, matching cached lockfile dependencies and Tailwind config, strict
+TypeScript, all 207 Vitest tests across 29 files, both production builds
+and two build isolation checks passed. Manual snapshot, not a passing
+migration gate. No hosted changes or integration merges.
+
+Disposable PostgreSQL 15 ran the A and D migrations and all four C P0
+drafts with test-only B clinical helpers. Enrollment, pending hospital
+affiliation, security, D tests, repeated scheduler and seed checks and the
+booking race passed. All 30 public tables had RLS enabled. Live verification
+is BLOCKED by the trusted evidence service, B clinical helpers and protected
+files, unknown applied history, the duplicate 090000 version and B 42P13.
+Hold all four drafts and both P1 reservations. See the handoff for details.
