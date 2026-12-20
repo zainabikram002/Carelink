@@ -155,8 +155,31 @@ export function supabaseA(client: GetClient, site: Site) {
       await rpc<void>('a_submit_emergency_outcome', { event_id, note })
     },
   }
+  async function completeEnrollment(input: {
+    enrollmentId: string; qualification: string; specialty: string; yearsExperience: number
+    verificationConsent: true; workplace: 'independent' | 'hospital'; hospitalId?: string; department?: string
+  }) {
+    if (site !== 'portal') throw new ApiError('FORBIDDEN')
+    const { enrollmentId, qualification, specialty, yearsExperience, workplace, verificationConsent } = input
+    const { data, error } = await client().functions.invoke('a-doctor-enrollment', { body: {
+      enrollmentId, qualification, specialty, yearsExperience, workplace, verificationConsent,
+      ...(workplace === 'hospital' ? { hospitalId: input.hospitalId, department: input.department } : {}),
+    } })
+    const affiliationStatus = workplace === 'hospital' ? 'pending' as const : 'not_requested' as const
+    if (error || data?.licenceStatus !== 'pending' || data.affiliationStatus !== affiliationStatus) {
+      throw new ApiError('FORBIDDEN')
+    }
+    return { licenceStatus: 'pending' as const, affiliationStatus }
+  }
+  const bookingMethods = new Set(['search_providers', 'list_appointment_slots', 'list_appointments',
+    'book_appointment', 'cancel_appointment', 'set_appointment_outcome', 'upsert_availability', 'manage_hospital_slots'])
+  async function bookingRpc(name: string, args?: Record<string, unknown>) {
+    if (!bookingMethods.has(name)) throw new ApiError('FORBIDDEN')
+    const { data, error } = await client().rpc(name, args ?? {})
+    return { data, error }
+  }
   return {
-    api, emergency, refreshLogin: () => session(true),
+    api, emergency, bookingRpc, completeEnrollment, refreshLogin: () => session(true),
     inviteStaff: (org_type: OrgType, org_id: string, email: string) => setup('invite', { org_type, org_id, email }),
     confirmSuspension: (target: string, password: string) => confirmPassword(password, { confirmSuspension: target }),
   }

@@ -1,6 +1,12 @@
-# Day 3 integration handoff
+# A2 combined checks
 
-Run `npm run test:team` with Node 24, installed dependencies, Git, tar and the commits below available locally. It extracts selected files into a fresh ignored `dist/team-check-*` folder and saves a log for each check. It uses committed Module A code from HEAD. It does not fetch branches, switch branches or simulate a full Git merge.
+Fetch origin first. Run `npm run test:team` from the committed A branch with Node 24, npm, Git and tar. The runner copies HEAD and the changes on the three fetched feature tips into an ignored temporary directory. It stops on overlapping edits or deletions that need human review. It installs the snapshot lockfile with lifecycle scripts disabled. It reports exact SHAs, migration collisions and independent logs for strict TypeScript, the A/C emergency port, C Node tests, Vitest and both builds. Use `npm run test:team -- --candidate` after all modules are integrated to inspect only committed HEAD. This is a source check, not a Git merge or a SQL deployment.
+
+For A2, D `2fd5fb7`, B `ce0631e` and C `a0487df` were checked together. The reference to 4162f22 below is historical. The current runner does not pin old snapshots. See the [handoff](A2_HANDOFF.md) for the open decisions.
+
+## Day 3 historical results
+
+These results used the previous pinned runner.
 
 | Snapshot | Observed result |
 | --- | --- |
