@@ -1,16 +1,18 @@
+import { pendingD } from '../pending'
 import type { Api } from '../../contract/api'
 import type { Site } from '../../contract/enums'
 import { supabaseA } from './a'
 import { supabaseB } from './b'
 import { supabaseC } from './c'
-import { supabaseD } from './d'
+import { supabaseD, adminQueue, directory, watchEmergencies } from './d'
 import { clientFor, watchLoginRemoval } from './client'
 
 export function createSupabaseWorkspace(site: Site, url?: string, anonKey?: string) {
   const client = clientFor(site, url, anonKey)
   const core = supabaseA(client, site)
   const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
-  return { ...core, api, watchLoginRemoval: (clear: () => void) => watchLoginRemoval(site, clear) }
+  if (site !== 'admin') api.admin = { ...pendingD.admin }
+  return { ...core, api, watchEmergencies: site === "admin" ? watchEmergencies(client) : undefined, directory: site === "admin" ? directory(client) : undefined, adminQueue: site === 'admin' ? adminQueue(client) : undefined, watchLoginRemoval: (clear: () => void) => watchLoginRemoval(site, clear) }
 }
 
 export function createSupabaseApi(site: Site, url?: string, anonKey?: string): Api {

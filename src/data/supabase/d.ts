@@ -1,10 +1,61 @@
 import type { ModuleD } from '../../contract/api'
-import type { SupabaseAdapter } from './client'
+import type { RequestStatus } from '../../contract/enums'
+import { ApiError, errorMessages, type ErrorCode } from '../../contract/errors'
+import type { SupabaseAdapter, GetClient } from './client'
 import { pendingD } from '../pending'
 
-export const supabaseD: SupabaseAdapter<ModuleD> = () => {
-  return {
-    affiliations: { ...pendingD.affiliations },
-    admin: { ...pendingD.admin },
-  }
+export interface QueueRow {
+  id: string
+  name: string
+  kind: 'affiliation' | 'clinic' | 'doctor' | 'hospital' | 'laboratory'
+  status: RequestStatus
+  doctorId?: string
+  department?: string | null
+  registration?: string
+  licence?: string
+  invitation?: boolean
+  createdAt: string
+}
+
+async function rpc<T>(client: GetClient, name: string, args: Record<string, unknown>): Promise<T> {
+  const {data,error} = await client().rpc(name,args)
+  if (error) throw new ApiError(Object.hasOwn(errorMessages,error.message) ? error.message as ErrorCode : 'FORBIDDEN')
+  return data
+}
+
+export const adminQueue = (client: GetClient) => () =>
+  rpc<QueueRow[]>(client,'d_dashboard',{section:'queue'})
+
+export const supabaseD: SupabaseAdapter<ModuleD> = client => ({
+  affiliations: {
+    submitAffiliationRequest: (hospital_id,info) => rpc(client,'submit_affiliation_request',{hospital_id,info}),
+    respondAffiliationInfo: (id,info) => rpc(client,'respond_affiliation_info',{id,info}),
+    acceptHospitalInvite: id => rpc(client,'accept_hospital_invite',{id}),
+    withdrawRequest: (kind,id) => rpc(client,'withdraw_request',{kind,id}),
+    inviteDoctor: (hospital_id,doctor_email) => rpc(client,'invite_doctor',{hospital_id,doctor_email}),
+    reviewAffiliation: (id,decision,note) => rpc(client,'review_affiliation',{id,decision,note}),
+    submitClinicApplication: payload => rpc(client,'submit_clinic_application',{payload}),
+    reviewClinicApplication: (id,decision,note) => rpc(client,'review_clinic_application',{id,decision,note}),
+  },
+  admin: {
+    ...pendingD.admin,
+    addInvestigationNote: (entity_type,entity_id,note) => rpc(client,"add_investigation_note",{entity_type,entity_id,note}),
+    getHospitalStats: () => rpc(client,'d_dashboard',{section:'hospital'}),
+    getPlatformStats: () => rpc(client,'d_dashboard',{section:'platform'}),
+    listActivity: () => rpc(client,'d_dashboard',{section:'activity'}),
+    getEmergencyFeed: () => rpc(client,'d_dashboard',{section:'emergency'}),
+  },
+})
+
+export type Section = 'people' | 'hospital' | 'laboratory' | 'flags'
+export type DirectoryEntry = {id:string; name:string; status:string; verification?:string}
+export const directory = (client:GetClient) => (section:Section) =>
+  rpc<DirectoryEntry[]>(client,'d_directory',{section})
+
+export const watchEmergencies = (client:GetClient) => (refresh:()=>void) => {
+  const db=client()
+  const channel=db.channel('admin-emergency-refresh')
+    .on('postgres_changes',{event:'UPDATE',schema:'public',table:'d_feed_signal'},refresh)
+    .subscribe()
+  return ()=>{void db.removeChannel(channel)}
 }

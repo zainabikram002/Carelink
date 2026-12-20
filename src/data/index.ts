@@ -32,6 +32,11 @@ export const watchLoginRemoval = live?.watchLoginRemoval
 // Login activity never renews a doctor's separate patient-access session.
 export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()
 
+// Compose with the C route adapters only after the team handoff.
+export const mockBooking = workspace?.booking
+export const bookingRpc = live?.bookingRpc
+export const completeDoctorEnrollment = site === 'portal' ? live?.completeEnrollment : undefined
+
 // Proposed A/C helpers. Mock and admin workspaces do not offer clinical access.
 export const emergencyAccess = site === 'portal' ? live?.emergency : undefined
 export function createDoctorEmergencyActions(requestPassword: () => Promise<string | null>) {
@@ -46,3 +51,7 @@ export async function suspendAccount(userId: string, reason: string, password: s
   await live.confirmSuspension(userId, password)
   await api.verification.setAccountStatus(userId, 'suspended', reason)
 }
+export const listAdminQueue = live?.adminQueue
+export const listDirectory = live?.directory
+export type { QueueRow, DirectoryEntry, Section } from './supabase/d'
+export const watchEmergencies = live?.watchEmergencies

@@ -1,4 +1,12 @@
-# Local checks · 19 December 2026 (Asia/Karachi)
+# Local checks · 20 December 2026 (Asia/Karachi)
+
+## Module A Phase A2
+
+Dependency resolution and npm audit passed with zero reported vulnerabilities. TypeScript, ESLint, 45 Vitest cases, both builds, both artifact checks, Deno checks for four Edge Functions, 13 mock Chrome tests, four intercepted tests and four production bundle checks passed. Both sites loaded the ignored configuration in mock mode. No hosted access was tested.
+
+The combined runner found duplicate migration versions 20261219090000 and 20261219120000, 55 C strict diagnostics, and two failed B integration cases out of 186 Vitest cases. All 107 C Node cases, the emergency port and both builds passed. A separate experiment injected B's private implementation through the factory argument only in an ignored test copy. The full lab acceptance case passed there. That experiment does not change the failed shared result.
+
+Disposable PostgreSQL passed enrollment (expired, unconfirmed, tampered, self-approval, missing D workflow, successful independent registration and replay), protected chart scope, appointments including lock contention, seed repetition, scheduler stubs and audit integrity. The A+C+D run also passed D's SQL assertions. The four-module attempt used the proposed B/D order in memory and simulated storage.buckets and auth.role(). It stopped at B's storage lifecycle migration with SQLSTATE 42P13. B's SQL tests and hosted Storage remain unverified. See [A2 handoff](A2_HANDOFF.md).
 
 ## Module A Day 5 · standalone
 
@@ -36,22 +44,24 @@ PostgreSQL 15.20 passed the migration sequence below. The local bootstrap simula
 Use a **fresh disposable plain PostgreSQL cluster only** as its owner. Do not run the bootstrap against any Supabase project. The foundation assertions must run before the later migrations grant limited reads.
 
 ```sh
-psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/migrations/20261219060000_a_emergency_followup.sql -f supabase/migrations/20261219070000_a_activity_flags.sql -f supabase/migrations/20261219080000_a_account_setup.sql -f supabase/migrations/20261219090000_a_clinical_access.sql -f supabase/tests/a_security.sql
+psql -h 127.0.0.1 -d carelink_test -v ON_ERROR_STOP=1 -f supabase/tests/local_bootstrap.sql -f supabase/migrations/000_core.sql -f supabase/tests/000_core.sql -f supabase/migrations/20261219010000_a_auth.sql -f supabase/migrations/20261219020000_a_access.sql -f supabase/migrations/20261219030000_a_verification.sql -f supabase/migrations/20261219040000_a_accounts.sql -f supabase/migrations/20261219050000_a_booking_access.sql -f supabase/migrations/20261219060000_a_emergency_followup.sql -f supabase/migrations/20261219070000_a_activity_flags.sql -f supabase/migrations/20261219080000_a_account_setup.sql -f supabase/migrations/20261219090000_a_clinical_access.sql -f supabase/migrations/20261219121000_a_team_access.sql -f supabase/tests/a_enrollment.sql -f supabase/tests/a_security.sql
 ```
 
 Account checks passed on a fresh cluster after qualifying an ambiguous email column. Cases include cross-role denial, unconfirmed identity, suspended lab, duplicate assignment, hospital and lab scope, proof requirement, wrong target, replay denial and old session rejection after reactivation. Deno checked the updated login guard. Supabase Auth identity fields are simulated in this suite.
 
 ### Optional C draft integration test
 
-In a second disposable PostgreSQL 15.20 cluster with btree_gist available, repeat the sequence above. Immediately before a_security.sql, load the following files in order. Read each C draft with git show at revision 2d27272.
+On a second fresh PostgreSQL 15.20 cluster with btree_gist available, follow the standalone command through A clinical access. For D coverage, load D's admin SQL from 2fd5fb7 before A team access, then run A team access. Before a_enrollment.sql and a_security.sql, load these files in order. Read the C drafts using git show at a0487df.
 
-1. supabase/tests/a_booking_fixture.sql
-2. src/areas/booking/backend/c_appointments.sql (C)
-3. src/areas/booking/backend/c_reschedule.sql (C, loaded only)
-4. supabase/tests/a_clinical_fixture.sql
+1. supabase/tests/a_booking_fixture.sql (provider permissions only)
+2. src/areas/doctor/backend/c_doctor_registration.sql (C)
+3. src/areas/booking/backend/c_appointments.sql (C)
+4. supabase/tests/a_clinical_fixture.sql (synthetic B interfaces)
 5. src/areas/doctor/backend/c_clinical.sql (C)
+6. src/areas/doctor/backend/c_patient_read.sql (C)
+7. supabase/tests/d_admin.sql from D if loaded
 
-The standalone and combined runs passed with RLS on 22 and 27 public tables respectively. Tests cover workplace mismatch, booking without automatic access, closure, denied reopening, severe allergy override and denied clinical writes after closure. The synthetic provider and allergy fixtures do not exercise real B record reads or storage.
+A2 passed standalone (22 public tables), with C (29) and with C and D (30), all with RLS. The clinical fixture returns empty authorized detail arrays. It cannot demonstrate live B data or storage. The provider directory uses the actual A privilege function.
 
 After a_security.sql, apply the [fictional seed](../supabase/seed/SEED.md) twice and run supabase/tests/a_seed.sql. For the race test, call checkBookingRace from supabase/tests/a_booking_race.mjs with three independent connected node-postgres clients on this disposable database. The observed second request waited on the first transaction and returned SLOT_TAKEN. One active booking and one audit entry remained. Rescheduling behavior and hosted authorization remain unverified. The local Windows launcher stalled after server startup, so the suite ran directly against the verified empty temporary database. The server was stopped separately and the launcher's duplicate stop returned an error.
 
