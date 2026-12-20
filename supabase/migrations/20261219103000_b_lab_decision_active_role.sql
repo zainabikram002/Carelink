@@ -17,7 +17,7 @@ begin
   if auth.uid() is null then raise exception using errcode = '28000', message = 'AUTH_REQUIRED'; end if;
   if p_decision not in ('accept','decline') then raise exception using errcode = '22023', message = 'INVALID_DECISION'; end if;
   v_patient_id := public.b_my_patient_id();
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null
      or to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE';
   end if;

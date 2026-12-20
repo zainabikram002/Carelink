@@ -99,7 +99,7 @@ begin
   if p_profile ? 'pregnant' and jsonb_typeof(p_profile->'pregnant') not in ('boolean','null') then
     raise exception using errcode = '22023', message = 'INVALID_HEALTH_PROFILE_PREGNANCY';
   end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
 

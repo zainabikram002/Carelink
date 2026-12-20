@@ -55,15 +55,13 @@ begin
       raise exception using errcode='42501',message='NO_ACTIVE_SESSION';
     end if;
   end if;
-  select d.id,ra.context_type into doctor_id,workplace_type
-    from public.doctors d
-    join public.profiles p on p.id=d.user_id and p.account_status='active'
-    join public.role_assignments ra on ra.user_id=d.user_id and ra.role='doctor'
-      and ra.status='active' and ra.context_id=p_workplace_id
-      and ra.context_type in ('hospital','clinic')
-    where d.user_id=auth.uid()
-      and public.has_doctor_privilege(d.id,ra.context_type,p_workplace_id)
-    order by ra.context_type limit 1;
+  select d.id,l.context_type into doctor_id,workplace_type
+  from public.doctors d join public.profiles p on p.id=d.user_id and p.account_status='active'
+  cross join carelink_private.require_login('doctor') l
+  where d.user_id=auth.uid() and d.user_id=l.user_id and l.context_id=p_workplace_id
+    and l.context_type in ('hospital','clinic') and public.has_doctor_privilege(d.id,l.context_type,p_workplace_id)
+    and exists(select from public.role_assignments ra where ra.user_id=d.user_id and ra.role='doctor' and ra.status='active'
+      and (ra.context_id is null or (ra.context_id=l.context_id and ra.context_type=l.context_type)));
   if doctor_id is null then raise exception using errcode='42501',message='NOT_VERIFIED'; end if;
   return a||jsonb_build_object('doctorId',doctor_id,'workplaceType',workplace_type);
 end;
@@ -143,7 +141,7 @@ begin
     into result
     from public.b_medical_records r
     where r.patient_id=p_patient_id and r.status='active' and r.visibility='shared'
-      and r.record_type in ('consultation','diagnosis','prescription','lab')
+      and r.record_type in ('consultation','diagnosis','prescription','lab','imaging')
       and r.record_source in ('hospital_verified','clinic_verified','lab_submitted','patient_uploaded');
   return result;
 end;
@@ -211,7 +209,7 @@ $b_demo$;
 create function public.c_clinical_write_record(p_patient_id uuid,p_type text,p_payload jsonb,p_context jsonb)
 returns uuid language plpgsql security definer
 set search_path=pg_catalog,public,carelink_private as $b_write$
-declare a jsonb; doctor_id uuid; role_context public.role_assignments%rowtype;
+declare a jsonb; workplace_type public.context_type;
   record_type text; title_value text; event_at timestamptz:=clock_timestamp(); body_region_value text;
   record_id uuid; key text; value text; allowed_keys text[]; report_target jsonb;
 begin
@@ -229,8 +227,9 @@ begin
     raise exception using errcode='22023',message='VALIDATION_FAILED';
   end if;
   a:=public.c_clinical_context(p_patient_id,'clinical_write');
-  perform carelink_private.b_doctor_clinical_context(p_patient_id,(a->>'sessionId')::uuid,
+  a:=carelink_private.b_doctor_clinical_context(p_patient_id,(a->>'sessionId')::uuid,
     (a->>'workplaceId')::uuid,'clinical_write');
+  workplace_type:=(a->>'workplaceType')::public.context_type;
   if p_context is null or jsonb_typeof(p_context)<>'object'
      or p_context - array['type','id','userId','role','patientId','workplaceId','sessionId','allowed']<>'{}'::jsonb then
     raise exception using errcode='42501',message='NO_ACTIVE_SESSION';
@@ -243,17 +242,8 @@ begin
       or p_context->>'allowed' is distinct from 'true') then
     raise exception using errcode='42501',message='NO_ACTIVE_SESSION';
   elsif not (p_context ? 'sessionId') and (p_context->>'id' is distinct from a->>'workplaceId'
-      or p_context->>'type' not in ('hospital','clinic')) then
+      or p_context->>'type' is distinct from workplace_type::text) then
     raise exception using errcode='42501',message='NO_ACTIVE_SESSION';
-  end if;
-  select * into role_context from public.role_assignments
-    where user_id=auth.uid() and role='doctor' and status='active'
-      and context_id=(a->>'workplaceId')::uuid and context_type in ('hospital','clinic') limit 1;
-  select d.id into doctor_id from public.doctors d where d.user_id=auth.uid();
-  if role_context.user_id is null or doctor_id is null
-     or (p_context ? 'type' and p_context->>'type' is distinct from role_context.context_type::text)
-     or not public.has_doctor_privilege(doctor_id,role_context.context_type,role_context.context_id) then
-    raise exception using errcode='42501',message='NOT_VERIFIED';
   end if;
   case p_type
     when 'consultation' then
@@ -302,9 +292,9 @@ begin
   insert into public.b_medical_records(patient_id,record_type,record_source,review_status,visibility,
       event_date,title,provider,payload,author_user_id,org_type,org_id,body_region)
     values(p_patient_id,record_type,
-      case role_context.context_type when 'hospital' then 'hospital_verified' else 'clinic_verified' end,
+      case workplace_type when 'hospital' then 'hospital_verified' else 'clinic_verified' end,
       case when record_type in ('lab','imaging') then 'unreviewed' else null end,
-      'shared',event_at,title_value,'',p_payload,auth.uid(),role_context.context_type,role_context.context_id,body_region_value)
+      'shared',event_at,title_value,'',p_payload,auth.uid(),workplace_type,(a->>'workplaceId')::uuid,body_region_value)
     returning id into record_id;
   insert into public.b_record_versions(record_id,version,payload,changed_by,reason)
     values(record_id,1,p_payload,auth.uid(),'Initial clinical record');
@@ -326,6 +316,10 @@ begin
   if type not in ('consultation','diagnosis') then
     raise exception using errcode='22023',message='VALIDATION_FAILED';
   end if;
+  -- Browser callers can supply a workplace, never server identity or grant claims.
+  if jsonb_typeof(ctx) is distinct from 'object' or ctx-array['type','id']<>'{}'::jsonb
+    or jsonb_typeof(ctx->'type') is distinct from 'string' or jsonb_typeof(ctx->'id') is distinct from 'string'
+    then raise exception using errcode='42501',message='NO_ACTIVE_SESSION'; end if;
   record_id:=public.c_clinical_write_record(patient_id,type,payload,ctx);
   return jsonb_build_object('id',record_id);
 end;

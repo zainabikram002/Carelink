@@ -117,7 +117,7 @@ returns jsonb language plpgsql security definer set search_path=pg_catalog,publi
 declare v_submission public.b_report_submissions%rowtype; v_record_id uuid; v_patient_id uuid; v_lab_user uuid;
 begin
   if auth.role()<>'service_role' then raise exception using errcode='42501',message='SERVICE_ROLE_REQUIRED'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null
      or to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
     raise exception using errcode='55000',message='AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE';
   end if;
@@ -182,7 +182,7 @@ begin
   if length(btrim(coalesce(p_reason,''))) not between 5 and 500 then
     raise exception using errcode='22023',message='DECISION_REASON_REQUIRED';
   end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null
      or to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
     raise exception using errcode='55000',message='AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE';
   end if;
@@ -268,7 +268,7 @@ create or replace function public.b_mark_report_purged(p_id uuid)
 returns void language plpgsql security definer set search_path=pg_catalog,public as $$
 begin
   if auth.role()<>'service_role' then raise exception using errcode='42501',message='SERVICE_ROLE_REQUIRED'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode='55000',message='AUDIT_SERVICE_UNAVAILABLE';
   end if;
   update public.b_report_submissions set purge_completed_at=now(),storage_state='purged',updated_at=now()

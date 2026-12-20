@@ -136,7 +136,7 @@ declare
   v_patient uuid; v_name text; v_dob date; v_confirmed date; v_failures integer;
   v_window timestamptz := date_trunc('hour', now());
 begin
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode='55000', message='AUDIT_SERVICE_UNAVAILABLE';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 0));
@@ -234,7 +234,7 @@ as $$
 declare v_id uuid; v_existing_declined boolean; v_duplicate boolean; v_lab_name text;
 begin
   if auth.role() <> 'service_role' then raise exception using errcode='42501', message='TRUSTED_LAB_HANDLER_REQUIRED'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null
      or to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
     raise exception using errcode='55000', message='AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE';
   end if;
@@ -346,7 +346,7 @@ set search_path = pg_catalog, public
 as $$
 declare v_lab uuid := public.b_require_active_lab_context(); v_patient_user uuid;
 begin
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null
      or to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
     raise exception using errcode='55000', message='AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE';
   end if;

@@ -93,13 +93,13 @@ end $$;
 -- The test transaction rolls back its data. Required audit/notification functions come from A.
 create temporary table b_patient_lab_test_ids(
   patient_user uuid, patient_id uuid, patient_login uuid,
-  other_patient_login uuid, lab_login uuid, other_lab_login uuid,
+  other_patient_login uuid, lab_user uuid, lab_login uuid, other_lab_login uuid,
   other_submission uuid, own_submission uuid,
   declined_submission uuid, expired_submission uuid, own_attachment uuid, other_attachment uuid,
   declined_attachment uuid, expired_attachment uuid,
   no_attachment_record uuid, other_lab_user uuid, other_lab_id uuid, foreign_submission uuid
 ) on commit drop;
-grant select on b_patient_lab_test_ids to authenticated;
+grant select on b_patient_lab_test_ids to authenticated, service_role;
 
 do $b_require_a$
 begin
@@ -202,7 +202,7 @@ begin
     values(no_attachment_record,patient,'lab','patient_uploaded',now(),'Record without an attachment',p_user);
   update public.b_report_submissions set submitted_at=now()-interval '8 days',
     expires_at=now()-interval '1 day' where id=expired_submission;
-  insert into b_patient_lab_test_ids values(p_user,patient,p_login,other_login,lab_login,other_lab_login,
+  insert into b_patient_lab_test_ids values(p_user,patient,p_login,other_login,lab_user,lab_login,other_lab_login,
     other_submission,own_submission,
     declined_submission,expired_submission,own_attachment,other_attachment,
     declined_attachment,expired_attachment,no_attachment_record,
@@ -243,7 +243,7 @@ begin
     raise exception 'Pending attachment path lookup was not patient scoped';
   end if;
   options := public.b_list_my_timeline_filter_options();
-  if jsonb_array_length(options->'labs') <> 1 or jsonb_typeof(options->'doctors') <> 'array'
+  if jsonb_array_length(options->'labs') <> 0 or jsonb_typeof(options->'doctors') <> 'array'
      or jsonb_typeof(options->'hospitals') <> 'array' or jsonb_typeof(options->'episodes') <> 'array'
      or jsonb_typeof(options->'bodyRegions') <> 'array' then
     raise exception 'Patient timeline filters must return only available patient-owned options';
@@ -318,7 +318,7 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.patient_user,'session_id',ids.patient_login,
     'role','authenticated')::text,true);
   begin
-    perform public.b_decide_lab_submission(ids.other_submission,'accept',null);
+    perform public.b_decide_lab_submission(ids.other_submission,'decline','Foreign report');
     raise exception 'Cross-patient report decision was allowed';
   exception when insufficient_privilege then null;
   end;
@@ -376,9 +376,6 @@ begin
   exception when insufficient_privilege then null;
   end;
   perform public.b_cancel_my_lab_submission(ids.other_submission);
-  if (select status from public.b_report_submissions where id=ids.other_submission) <> 'cancelled' then
-    raise exception 'Laboratory could not cancel its own pending report';
-  end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.other_lab_user,'session_id',ids.other_lab_login,
     'role','authenticated')::text,true);
   lab_history := public.b_list_my_lab_submissions();
@@ -386,9 +383,6 @@ begin
     raise exception 'Second laboratory could not see only its own report';
   end if;
   perform public.b_cancel_my_lab_submission(ids.foreign_submission);
-  if (select status from public.b_report_submissions where id=ids.foreign_submission) <> 'cancelled' then
-    raise exception 'Second laboratory could not cancel its own pending report';
-  end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.lab_user,'session_id',ids.lab_login,
     'role','authenticated')::text,true);
   response := public.b_lab_verify_patient('CL-B-TEST-1','2000-01-01');
@@ -399,11 +393,11 @@ begin
     raise exception 'Confirmed duplicate did not return the patient-scoped submission context';
   end if;
   if response->>'matched' <> 'true' or response->>'maskedName' <> 'B p.' or
-     jsonb_object_length(response) <> 3 or response ? 'identityNumber' or response ? 'dateOfBirth' then
+     (select count(*) from jsonb_object_keys(response)) <> 3 or response ? 'identityNumber' or response ? 'dateOfBirth' then
     raise exception 'Lab verification did not return only the masked patient match';
   end if;
   response := public.b_lab_verify_patient('CL-B-TEST-1','2000-01-01');
-  if response->>'matched' <> 'true' or jsonb_object_length(response) <> 3 then
+  if response->>'matched' <> 'true' or (select count(*) from jsonb_object_keys(response)) <> 3 then
     raise exception 'Repeated successful verification returned an invalid match';
   end if;
   response := public.b_lab_verify_patient('CL-B-TEST-1','7319');
@@ -416,11 +410,6 @@ begin
       raise exception 'Failed verification % did not return identity mismatch', attempt;
     end if;
   end loop;
-  if not exists(select 1 from public.b_lab_security_events where staff_user_id=(select lab_user from b_patient_lab_test_ids)
-      and laboratory_id=(select l.id from public.laboratories l where l.name='B test laboratory')
-      and kind='identity_lookup_limit') then
-    raise exception 'Fifth failed lookup did not flag the laboratory';
-  end if;
   begin
     response := public.b_lab_verify_patient('CL-B-TEST-1','2001-01-01');
     raise exception 'Sixth failed lookup was not rate limited';
@@ -431,6 +420,24 @@ begin
 end $$;
 reset role;
 
+-- Verify private effects as fixture owner after the authenticated RPCs.
+do $effects$
+declare ids b_patient_lab_test_ids%rowtype;
+begin
+  select * into strict ids from b_patient_lab_test_ids;
+  if (select status from public.b_report_submissions where id=ids.other_submission) <> 'cancelled' then
+    raise exception 'Laboratory could not cancel its own pending report';
+  end if;
+  if (select status from public.b_report_submissions where id=ids.foreign_submission) <> 'cancelled' then
+    raise exception 'Second laboratory could not cancel its own pending report';
+  end if;
+  if not exists(select 1 from public.b_lab_security_events where staff_user_id=(select lab_user from b_patient_lab_test_ids)
+      and laboratory_id=(select l.id from public.laboratories l where l.name='B test laboratory')
+      and kind='identity_lookup_limit') then
+    raise exception 'Fifth failed lookup did not flag the laboratory';
+  end if;
+end $effects$;
+
 -- The trusted orchestrator is the only acceptance writer. This SQL rehearsal
 -- simulates its successful Storage move by running the service-only finalizer.
 set local role service_role;
@@ -440,6 +447,21 @@ do $b_acceptance$
 declare ids b_patient_lab_test_ids%rowtype; reservation jsonb; result jsonb; repeat_reservation jsonb;
 begin
   select * into strict ids from b_patient_lab_test_ids;
+  begin
+    perform public.b_begin_lab_acceptance(ids.other_submission,ids.patient_user);
+    raise exception 'Cross-patient reservation allowed';
+  exception when insufficient_privilege then
+    if sqlerrm<>'SUBMISSION_NOT_FOUND_OR_FORBIDDEN' then raise; end if;
+  end;
+  -- Simulate a failed move and require a fresh reservation.
+  reservation:=public.b_begin_lab_acceptance(ids.own_submission,ids.patient_user);
+  perform public.b_abort_lab_acceptance(ids.own_submission,(reservation->>'token')::uuid);
+  begin
+    perform public.b_finalize_lab_acceptance(ids.own_submission,(reservation->>'token')::uuid,ids.patient_user);
+    raise exception 'Aborted acceptance succeeded';
+  exception when sqlstate '55000' then
+    if sqlerrm<>'ACCEPTANCE_RESERVATION_EXPIRED' then raise; end if;
+  end;
   reservation:=public.b_begin_lab_acceptance(ids.own_submission,ids.patient_user);
   if reservation->>'alreadyAccepted'='true' or reservation->>'path' is null
      or reservation->>'sourceBucket' is distinct from 'quarantine' then
@@ -472,6 +494,7 @@ do $b_patient_attachment_read$
 declare ids b_patient_lab_test_ids%rowtype; timeline jsonb; response jsonb; record_id uuid; location jsonb;
 begin
   select * into strict ids from b_patient_lab_test_ids;
+  assert jsonb_array_length(public.b_list_my_timeline_filter_options()->'labs')=1;
   timeline:=public.b_list_my_timeline('{}'::jsonb,1);
   if (select count(*) from jsonb_array_elements(timeline->'items') as item(value)
       where item.value->>'title'='CBC')<>1 then
@@ -490,7 +513,7 @@ begin
   end if;
   location:=public.b_get_my_attachment_location(ids.own_attachment);
   if location->>'bucket' is distinct from 'medical-files'
-     or location->>'path' is distinct from (select object_path from public.b_record_attachments where id=ids.own_attachment) then
+     or location->>'path' is distinct from (ids.patient_id::text||'/own-attachment.pdf') then
     raise exception 'Patient accepted attachment location was not protected in medical-files';
   end if;
   if public.b_get_my_attachment_location(ids.other_attachment) is not null then
@@ -536,7 +559,7 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'se
   'role','service_role')::text,true) from b_patient_lab_test_ids;
 do $$
 declare expired_count integer;
-  ids b_patient_lab_test_ids%rowtype; purge_row record;
+  ids b_patient_lab_test_ids%rowtype; purge_row record; moving_id uuid; moving_path text;
 begin
   select * into strict ids from b_patient_lab_test_ids;
   expired_count := public.b_expire_lab_submissions();
@@ -546,8 +569,13 @@ begin
   end if;
   update public.b_report_submissions set purge_after=now()-interval '1 minute' where id=ids.expired_submission;
   update public.b_report_submissions set purge_after=now()-interval '1 minute' where id=ids.declined_submission;
+  -- Use a separate pending upload. The cancelled cross-patient fixture cannot be moving.
+  select id,object_path into strict moving_id,moving_path from public.b_report_submissions
+    where patient_id=ids.patient_id and test_name='rate-limit-1' and status='pending_patient';
+  insert into public.b_record_attachments(submission_id,object_path,file_mime,file_bytes,file_sha256)
+    values(moving_id,moving_path,'application/pdf',5,repeat('3',64));
   update public.b_report_submissions set storage_state='moving',storage_move_started_at=now()-interval '11 minutes'
-    where id=ids.other_submission;
+    where id=moving_id;
   select * into purge_row from public.b_reports_due_for_purge()
     where id=ids.expired_submission and action='purge';
   if not found or purge_row.storage_bucket is distinct from 'quarantine'
@@ -555,9 +583,9 @@ begin
     raise exception 'Expired purge candidate did not return its quarantine object';
   end if;
   select * into purge_row from public.b_reports_due_for_purge()
-    where id=ids.other_submission and action='rollback_move';
+    where id=moving_id and action='rollback_move';
   if not found or purge_row.storage_bucket is distinct from 'medical-files'
-     or purge_row.object_path is distinct from (select object_path from public.b_record_attachments where id=ids.other_attachment) then
+     or purge_row.object_path is distinct from moving_path then
     raise exception 'Stale move rollback did not return the destination object';
   end if;
   select * into purge_row from public.b_reports_due_for_purge()
@@ -566,8 +594,8 @@ begin
      or purge_row.object_path is distinct from (select object_path from public.b_report_submissions where id=ids.own_submission) then
     raise exception 'Accepted source cleanup did not return its original quarantine object';
   end if;
-  perform public.b_mark_lab_move_recovered(ids.other_submission);
-  if (select storage_state from public.b_report_submissions where id=ids.other_submission) is distinct from 'quarantined' then
+  perform public.b_mark_lab_move_recovered(moving_id);
+  if (select storage_state from public.b_report_submissions where id=moving_id) is distinct from 'quarantined' then
     raise exception 'Storage move recovery did not restore quarantined metadata';
   end if;
   perform public.b_mark_lab_source_cleaned(ids.own_submission);

@@ -8,7 +8,7 @@ begin
   if nullif(btrim(p_reason),'') is null or length(btrim(p_reason)) < 3 or length(btrim(p_reason)) > 500 then
     raise exception using errcode = '22023', message = 'REASON_REQUIRED';
   end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   update public.b_medical_records set status = 'quarantined', updated_at = now()
@@ -35,7 +35,7 @@ begin
      or length(v_reason) < 3 or length(v_reason) > 500 then
     raise exception using errcode = '22023', message = 'REASON_REQUIRED';
   end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   -- Serialize requests for this record so repeated submissions reuse the

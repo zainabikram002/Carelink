@@ -202,7 +202,7 @@ as $$
 declare v_patient uuid := public.b_my_patient_id(); v_user uuid := auth.uid(); v_result jsonb;
 begin
   if p_fields ? 'email' then raise exception using errcode = '0A000', message = 'EMAIL_CHANGE_REQUIRES_AUTH_SERVICE'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   update public.profiles set full_name = coalesce(nullif(p_fields->>'fullName',''), full_name),
@@ -244,7 +244,7 @@ set search_path = pg_catalog, public
 as $$
 declare v_patient uuid := public.b_my_patient_id(); v_result jsonb;
 begin
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   insert into public.b_health_profiles(patient_id, blood_group, allergies, chronic_conditions,
@@ -327,7 +327,7 @@ as $$
 declare v_patient uuid := public.b_my_patient_id();
 begin
   if p_visibility not in ('shared','private') then raise exception using errcode = '22023', message = 'INVALID_VISIBILITY'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   update public.b_medical_records set visibility = p_visibility, updated_at = now()
@@ -347,7 +347,7 @@ as $$
 declare v_patient uuid := public.b_my_patient_id();
 begin
   if nullif(btrim(p_reason),'') is null then raise exception using errcode = '22023', message = 'REASON_REQUIRED'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   update public.b_medical_records set status = 'quarantined', updated_at = now()
@@ -366,7 +366,7 @@ set search_path = pg_catalog, public
 as $$
 declare v_patient uuid := public.b_my_patient_id(); v_id uuid;
 begin
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   insert into public.b_correction_requests(record_id, requested_by, payload)
@@ -417,7 +417,7 @@ begin
       where p.id=p_patient_id and p.user_id=p_user_id) then
     raise exception using errcode = '42501', message = 'PATIENT_UPLOAD_OWNER_MISMATCH';
   end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   if p_object_path not like v_patient::text || '/%' or position('..' in p_object_path) > 0
@@ -460,7 +460,7 @@ declare
 begin
   if auth.uid() is null then raise exception using errcode = '28000', message = 'AUTH_REQUIRED'; end if;
   if p_decision not in ('accept','decline') then raise exception using errcode = '22023', message = 'INVALID_DECISION'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null
      or to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE';
   end if;
@@ -534,7 +534,7 @@ declare v_count integer;
   v_row record;
 begin
   if auth.role() <> 'service_role' then raise exception using errcode = '42501', message = 'SERVICE_ROLE_REQUIRED'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null
      or to_regprocedure('public.notify(uuid,text,text,text,text,uuid,text)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE';
   end if;
@@ -582,7 +582,7 @@ set search_path = pg_catalog, public
 as $$
 begin
   if auth.role() <> 'service_role' then raise exception using errcode = '42501', message = 'SERVICE_ROLE_REQUIRED'; end if;
-  if to_regprocedure('public.log_audit(text,text,uuid,jsonb)') is null then
+  if to_regprocedure('public.log_audit(text,text,uuid,jsonb,uuid,public.user_role)') is null then
     raise exception using errcode = '55000', message = 'AUDIT_SERVICE_UNAVAILABLE';
   end if;
   update public.b_report_submissions set purge_completed_at = now(), updated_at = now()
