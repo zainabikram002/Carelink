@@ -1,5 +1,16 @@
 # Ayesha · Module D · integration review
 
+## Phase 2.6 — ready for Module D review
+
+Started from 0302766 on feature/admin-portals. Fetched A 417651d, B dfcb539 and C b17ef5a. Previous phases below are historical. A has corrected the private enrollment call. No changes to auth, contracts, the shared composer, migrations, hosted data or deployments.
+
+- cdc4324 adds 13 injectable portal routes with role checks and loading feedback. c46a266 connects both admin shells to A's switch and sign-out operations, makes the mobile sidebar scrollable, supports Escape, confines the demo label to mock mode and validates scheduling eligibility and future times.
+- Standalone strict TypeScript and ESLint passed. 110 Vitest tests passed including 66 D tests. 20 mock Chromium tests passed including mobile sign-out on role change and clinic approval. Auth tests cover suspended accounts and approved, unapproved and unauthorized workplaces. No live workplace selector was added.
+- Both production builds, two build assertions and four offline release tests passed. Verified both generated SPA fallbacks and four security headers against [deployment instructions](DEPLOYMENT_D.md). Hosted settings were not inspected.
+- [Routing handoff](ROUTES_D.md) records isolated combined strict TypeScript, 21 Chromium visits and one D/C adapter test. Doctor data used synthetic props. Clinical and emergency checks covered restricted states only. Standalone D does not mount absent B or C modules.
+- Disposable PGlite passed D admin and A enrollment SQL tests. C appointments initially lacked btree_gist in the local harness. Enabled the bundled extension there and reran with pgcrypto, A and D migrations, C appointments and both SQL tests successfully. No changes to shared SQL.
+- Next review the combined mounts with A, B and C. Remaining work requires trusted registration staging, scoped clinical and workplace providers, B/C integrated screens and masked hospital listing APIs for existing bookings. Keep Phase 3 and deployment on hold.
+
 ## Phase 2.5 — ready for Module D review
 
 Started on feature/admin-portals at 6337043. Reviewed A d9e54f7, B dfcb539 and C eb65b10 without merging. No changes to auth, shared contracts, mock composition or hosted services. Phase 2 history below predates the push.
