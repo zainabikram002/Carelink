@@ -129,3 +129,27 @@ The original project was prepared locally. The review branch is based on the tea
 Use git log --oneline for the current branch tip.
 
 See the [team review checklist](FOUNDATION_REVIEW.md) for open foundation decisions. Optional work remains behind the Day 3 gate.
+
+## Phase 2.5 | Local integration corrections
+
+7c2ec44 routes pending affiliation to the private D helper via a new
+121500 migration. faf9282 binds C and D mocks to workspace authentication,
+updates the foundation assertions and recognizes the two reviewed mock
+index revisions in the team runner. A typecheck, ESLint, 45 Vitest tests
+and both builds passed. A stays local. Review docs/A2_HANDOFF.md with B/C/D.
+
+The isolated snapshot used A faf9282, C 8083b4b, D 6337043 and B 29d9404
+(dfcb539 changes only documentation). A's reviewed mock composition was
+retained. The first assembly lacked D's test packages. With D's package
+files, matching cached lockfile dependencies and Tailwind config, strict
+TypeScript, all 207 Vitest tests across 29 files, both production builds
+and two build isolation checks passed. Manual snapshot, not a passing
+migration gate. No hosted changes or integration merges.
+
+Disposable PostgreSQL 15 ran the A and D migrations and all four C P0
+drafts with test-only B clinical helpers. Enrollment, pending hospital
+affiliation, security, D tests, repeated scheduler and seed checks and the
+booking race passed. All 30 public tables had RLS enabled. Live verification
+is BLOCKED by the trusted evidence service, B clinical helpers and protected
+files, unknown applied history, the duplicate 090000 version and B 42P13.
+Hold all four drafts and both P1 reservations. See the handoff for details.

@@ -43,3 +43,38 @@ C's `c_bookable_providers()` uses active assignment and approved licence and wor
 4. Configure CARELINK_PORTAL_ORIGIN and CARELINK_ADMIN_ORIGIN for the two approved origins and public client settings. Keep privileged credentials in server secrets. Deploy reviewed Edge Functions with the correct pre-login and authenticated gateway settings. Keep local Mailpit disabled on hosted projects. Follow [account and scheduler instructions](ACCOUNT_SETUP.md). Confirm actual reaper execution and session closure. Verify notifications and authorized Realtime recipients.
 5. After explicit approval, preview the hosted migration plan against the verified ledger and apply only reviewed changes. Stop on drift or a failed precondition. Use a corrective migration for database issues. Keep the last working frontend and function versions available for rollback.
 6. Only after live verification, switch the test environment to Supabase mode. Confirm both sites use the same project and distinct auth storage. Run the complete fictional journey, collect the four owner reports at one SHA, and have the team decide release readiness.
+
+## Phase 2.5 corrections and open decisions
+
+This section supersedes earlier requests where the feature tips changed.
+D 6337043 supplies the private signup helper at 120500. A 121500 calls it
+inside the same pending-verification transaction. C collects the three F5
+documents and professional number. The trusted Auth and private evidence
+service remains outstanding. Do not expose service credentials or let a
+browser stage a grant. Validate identity, ownership and content before staging.
+Bind completion to that same verified account and never log the grant.
+
+B dfcb539 provides the contract-only mock factory. A injects the shared auth
+into C and D and the site into D. During integration retain this composition
+when reviewing the competing mock index edits. Review any newer variants.
+
+### B and C clinical handoff for review
+
+Use the existing A appointment-only chart_read and report_read gates.
+Validate patient, session, workplace, expiry and active doctor on every read.
+C emits patient.chart_read or patient.record_read through c_clinical_event
+with patientId, sessionId and recordId for a detail view. B must enforce
+visibility and eligibility again inside its helpers. Never infer file access
+from a chart result. Reauthorize the current session against the stored record
+before issuing any temporary file access. Emergency reads require their own
+scope, matching stored category and separate audit. No general chart access
+from emergency or QR alone.
+
+Proposed B slot 20261219122000_b_clinical_bridges.sql is after A 121500
+and before C 123000. Confirm the ledger and team agreement first. The seven
+signatures are in C's PHASE2_HANDOFF.md. Lock and recheck the review target,
+return only eligible and patientId, and update review metadata atomically.
+Review only active shared eligible reports. Pending, rejected, hidden and
+unrelated records must fail closed. Agree the exact upload eligibility and
+protected attachment transport before enabling them. Keep the initial B
+version and purge correction on hold until applied history is verified.
