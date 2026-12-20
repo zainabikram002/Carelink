@@ -1,5 +1,15 @@
 # Ayesha · Module D · integration review
 
+## Phase 2.5 — ready for Module D review
+
+Started on feature/admin-portals at 6337043. Reviewed A d9e54f7, B dfcb539 and C eb65b10 without merging. No changes to auth, shared contracts, mock composition or hosted services. Phase 2 history below predates the push.
+
+- 585844e adds doctor ID and department to the scoped affiliation queue in the unapplied D migration, keeps enrollment private, and strengthens SQL assertions. Admin changes cover decision context, stale queue and emergency results on errors, account action eligibility, responsive wrapping and review feedback.
+- Hospital schedules prepare slot creation using Karachi input and UTC payloads for verified approved affiliates. C's placeholder keeps creation unavailable on this branch. C must supply booking integration and scoped list operations for existing slots, masked bookings, editing, deletion and cancellation.
+- Strict TypeScript, ESLint, 93 Vitest tests including 49 D tests, both production builds, two asset/header checks, 18 mock Playwright tests and four offline release checks passed. Slot writes used a local test double. Local PGlite bootstrap, migrations and d_admin.sql passed, including hospital eligibility, queue fields, notification scope and denial of privileges.
+- The unmodified A registration rehearsal failed with AFFILIATION_UNAVAILABLE. Repeating with only the two private schema references corrected outside Git passed. A must update both calls, coordinate verification evidence access, and compose the shared adapters. B and C routes await integrated providers. Nine isolated export and path matches passed. No full combined browser run or hosted SQL validation.
+- See [route and helper handoff](ROUTES_D.md) and [deployment instructions](DEPLOYMENT_D.md). Keep P1/P2 gated. Next step is team review and combined testing after the initial PRs.
+
 ## Phase 2 first pass
 
 The approved integration/team baseline `1e1314d0d537f126305fc4802bdd247843ae03fb` was already in
