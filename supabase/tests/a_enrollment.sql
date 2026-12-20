@@ -31,7 +31,7 @@ begin
     perform public.c_prepare_doctor_registration(data||'{"licenceStatus":"approved"}'::jsonb);
     raise exception 'Attempted self-approval accepted';
   exception when raise_exception then assert sqlerrm='VALIDATION_FAILED',sqlerrm; end;
-  if to_regprocedure('public.d_enroll_affiliation(uuid,uuid,text)') is null then
+  if to_regprocedure('carelink_private.d_enroll_affiliation(uuid,uuid,text)') is null then
     declare hospital uuid:=gen_random_uuid();
     begin
       insert into public.hospitals(id,name,verification_status,account_status)
@@ -47,6 +47,27 @@ begin
     raise exception 'Tampered grant accepted';
   exception when raise_exception then assert sqlerrm='VALIDATION_FAILED',sqlerrm; end;
   assert not exists(select from public.profiles where id=uid);
+  if to_regprocedure('carelink_private.d_enroll_affiliation(uuid,uuid,text)') is not null then
+    declare hospital uuid:=gen_random_uuid();
+    begin
+      insert into public.hospitals(id,name,verification_status,account_status)
+        values(hospital,'Fictional hospital','approved','active');
+      update carelink_private.doctor_enrollments set hospital_id=hospital,department='Test' where id=token;
+      data:=data||jsonb_build_object('workplace','hospital','hospitalId',hospital,'department','Test');
+      if to_regprocedure('public.register_doctor(jsonb)') is not null then
+        assert public.register_doctor(data)->>'affiliationStatus'='pending';
+      else
+        perform public.c_prepare_doctor_registration(data);
+      end if;
+      select id into strict doc from public.doctors where user_id=uid;
+      assert exists(select from public.doctor_hospital_affiliations where doctor_id=doc and hospital_id=hospital and status='pending');
+      assert not public.has_doctor_privilege(doc,'hospital',hospital);
+      raise exception 'ROLLBACK_TEST';
+    exception when raise_exception then
+      if sqlerrm<>'ROLLBACK_TEST' then raise; end if;
+    end;
+    data:=(data-array['hospitalId','department'])||jsonb_build_object('workplace','independent');
+  end if;
   if to_regprocedure('public.register_doctor(jsonb)') is not null then
     assert public.register_doctor(data)->>'licenceStatus'='pending';
   else
