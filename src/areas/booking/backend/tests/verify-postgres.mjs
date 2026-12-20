@@ -204,12 +204,12 @@ try {
   await denies(()=>rpc(admin(),'reschedule_appointment',[r.id,a.id]),'INVALID_TRANSITION');
  });
  await check('registration is server-only, private clinic not required, pending status',async()=>{
-  const data={qualification:'Demo qualification',specialty:'General',yearsExperience:4,workplace:'independent',verificationConsent:true,testEnrollmentGrant:'fixture-only',testDoctorId:uid(10)};
+  const data={qualification:'Demo qualification',specialty:'General',yearsExperience:4,workplace:'independent',verificationConsent:true,enrollmentId:uid(10)};
   await denies(()=>rpc(null,'register_doctor',[data]),/permission denied/);
   await denies(()=>rpc(null,'register_doctor',[{...data,password:'test'}],'service_role'),'VALIDATION_FAILED');
   const r=await rpc(null,'register_doctor',[data],'service_role');assert.deepEqual(r,{licenceStatus:'pending',affiliationStatus:'not_requested'});
   await denies(()=>rpc(null,'register_doctor',[data],'service_role'),'DUPLICATE_ACTIVE_REQUEST');
-  await denies(()=>rpc(null,'register_doctor',[{...data,testEnrollmentGrant:'invalid'}],'service_role'),'REGISTRATION_NOT_CONFIRMED');
+  await denies(()=>rpc(null,'register_doctor',[{...data,enrollmentId:uid(12)}],'service_role'),'REGISTRATION_NOT_CONFIRMED');
  });
  const rx={drug:'amoxicillin',strength:'fictional',dose:'fictional',route:'fictional',frequency:'fictional',duration:'fictional',startDate:'2030-01-01'};
  let prescription;
@@ -258,8 +258,14 @@ try {
 
  const readDoctor=(extra={})=>({...doctor(),routeType:'appointment',expiresAt:new Date(Date.now()+600_000).toISOString(),patientLabel:'Fictional patient one',maskedRef:'CL-**01',visit:'Follow-up',...extra});
  const chart=actor=>rpc(actor,'c_get_patient_chart',[p1,uid(8)]);
- const prepare=actor=>rpc(actor,'c_prepare_medical_summary',[p1,uid(8)]);
- const download=(actor,id,fail=false)=>rpc(actor,'c_authorize_medical_summary_download',[id],'authenticated',fail);
+ await check('P1 export stays unavailable to normal users',async()=>{
+  await denies(()=>rpc(readDoctor(),'c_prepare_medical_summary',[p1,uid(8)]),/permission denied/);
+  await denies(()=>rpc(readDoctor(),'c_authorize_medical_summary_download',[uid(8)]),/permission denied/);
+ });
+ // Exercise the held draft only in this disposable database with an isolated test role.
+ await owner.query('create role c_export_test nologin; grant execute on function public.c_prepare_medical_summary(uuid,uuid),public.c_authorize_medical_summary_download(uuid) to c_export_test');
+ const prepare=actor=>rpc(actor,'c_prepare_medical_summary',[p1,uid(8)],'c_export_test');
+ const download=(actor,id,fail=false)=>rpc(actor,'c_authorize_medical_summary_download',[id],'c_export_test',fail);
  const lab=uid(101),consult=uid(102),privateId=uid(103);
  await check('patient read rejects unauthorized actors, expired and emergency routes; private helpers inaccessible',async()=>{
   for(const a of [patient(p1),admin(),readDoctor({active:false}),readDoctor({readAllowed:false}),readDoctor({routeType:'emergency'}),readDoctor({expiresAt:'2000-01-01'}),readDoctor({patientId:p2}),readDoctor({sessionId:uid(9)}),readDoctor({workplaceId:clinic})])await denies(()=>chart(a),'FORBIDDEN');

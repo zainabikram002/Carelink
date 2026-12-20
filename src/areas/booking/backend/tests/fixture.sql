@@ -68,8 +68,8 @@ create function public.c_clinical_event(action text,payload jsonb) returns void 
  select public.c_booking_event(action,payload)
 $$;
 create function public.c_prepare_doctor_registration(payload jsonb) returns jsonb language sql as $$
- select case when payload->>'testEnrollmentGrant'='fixture-only' then jsonb_build_object(
- 'doctorId',payload->>'testDoctorId','licenceStatus','pending',
+ select case when payload->>'enrollmentId'='00000000-0000-4000-8000-000000000010' then jsonb_build_object(
+ 'doctorId','00000000-0000-4000-8000-000000000011','licenceStatus','pending',
  'affiliationStatus',case when payload->>'workplace'='hospital' then 'pending' else 'not_requested' end) end
 $$;
 revoke all on function public.c_booking_context(),public.c_bookable_providers(),public.c_booking_event(text,jsonb),
