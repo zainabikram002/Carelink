@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import type { Contact, PatientRegistration } from '../../contract/types'
 import { ApiError } from '../../contract/errors'
+import { AdapterPendingError } from '../../data/pending'
 import { isPatientMockMode, patientService } from './service'
 import { localDateInputValue } from './validation'
 import { GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
@@ -52,9 +53,11 @@ export function PatientRegistration() {
       const created = await patientService.register(payload, guardian)
       setCarelinkId(created.carelinkId)
     } catch (error) {
-      setFailure(error instanceof GuardianRegistrationUnavailableError || error instanceof ApiError
-        ? error.message
-        : patientRegistrationFailureMessage(error))
+      setFailure(error instanceof AdapterPendingError
+        ? 'Patient signup is waiting for the approved shared authentication service.'
+        : error instanceof GuardianRegistrationUnavailableError || error instanceof ApiError
+          ? error.message
+          : patientRegistrationFailureMessage(error))
     } finally {
       setSubmitting(false)
     }

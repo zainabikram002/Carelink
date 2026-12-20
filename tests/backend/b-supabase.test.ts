@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { GetClient } from '../../src/data/supabase/client'
 import { createSupabaseB, supabaseB } from '../../src/data/supabase/b'
 import { liveLabLastFourUnavailableMessage } from '../../src/data/b-lab-verification'
+import { AdapterPendingError } from '../../src/data/pending'
 
 describe('Module B Supabase adapter', () => {
   it('enables implemented B endpoints in the shared adapter dispatcher', async () => {
@@ -144,7 +145,7 @@ describe('Module B Supabase adapter', () => {
     ])
   })
 
-  it('uses the approved patient registration and minor transition RPC signatures', async () => {
+  it('keeps live patient signup pending until an approved Auth registration bridge exists', async () => {
     const payload = {
       fullName: 'Amina Yusuf', dateOfBirth: '1998-05-14', gender: 'female' as const,
       identityType: 'cnic' as const, identityNumber: 'DEMO-ID', phone: '+923001234567',
@@ -152,24 +153,12 @@ describe('Module B Supabase adapter', () => {
       emergencyContact: { name: 'Sam Yusuf', relation: 'Sibling', phone: '+923001234568' },
       consents: { terms: true as const, privacy: true as const, emergency: true as const },
     }
-    const rpc = vi.fn()
-      .mockResolvedValueOnce({ data: { id: 'patient-1', carelinkId: 'CL-TEST-0001' }, error: null })
-      .mockResolvedValueOnce({ data: null, error: null })
+    const rpc = vi.fn().mockResolvedValueOnce({ data: null, error: null })
     const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
 
-    await expect(adapter.patient.registerPatient(payload)).resolves.toEqual({ id: 'patient-1', carelinkId: 'CL-TEST-0001' })
+    await expect(adapter.patient.registerPatient(payload)).rejects.toBeInstanceOf(AdapterPendingError)
     await expect(adapter.patient.transitionMinorToAdult('patient-1')).resolves.toBeUndefined()
-    expect(rpc.mock.calls).toEqual([
-      ['register_patient', { p_payload: payload }],
-      ['transition_minor_to_adult', { p_patient_id: 'patient-1' }],
-    ])
-  })
-
-  it('does not turn a missing registration backend into success', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'function register_patient does not exist' } })
-    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
-
-    await expect(adapter.patient.registerPatient({} as never)).rejects.toThrow('function register_patient does not exist')
+    expect(rpc.mock.calls).toEqual([['transition_minor_to_adult', { p_patient_id: 'patient-1' }]])
   })
 
   it('sends a profile update without an unchanged email field', async () => {

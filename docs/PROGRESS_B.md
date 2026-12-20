@@ -2,10 +2,29 @@
 
 **Owner:** Zainab
 **Branch:** `feature/patient-lab`
-**Phase:** 2.6 final backend corrections
-**Updated:** 2026-12-20
+**Phase:** 3.3 Module B integration
+**Updated:** 2026-12-21
 
-PRD v6 is the functional/security reference and HTML v6 is the UI reference. The current patient and laboratory components remain the B-owned exports; routing and shared layout composition remain with D.
+PRD v6 is the functional/security reference and HTML v6 is the UI reference. The patient and laboratory components remain B-owned; B's screens are now connected through D's existing Portal route slots while the route structure and all C placeholders remain intact.
+
+## Phase 3.3 integration update
+
+- Fetched `origin` and fast-forwarded local B from `bc59488` to the expected `5aca0fc`. Merged the approved `origin/integration/team` baseline `3509293400e3f5e1bcaf34d33ec82b3e9f472d0c` normally into `feature/patient-lab`; merge commit `ea3f027` has both expected parents.
+- The merge conflicted only in shared `src/data/mock/index.ts`. Kept the approved integration composition after comparing both sides: A's `sessionBoundB(auth, createB(), site === 'portal')`, C's optional shared booking adapter/fallback and D's site-aware adapter are retained. No other merge conflicts were reported.
+- Connected `PatientRegistration`, `PatientWorkspace`, and `LaboratoryPortal` through D's existing `PortalRoutes` slots. Patient/lab routes remain guarded by A's existing `RequireRole`; sign-out callbacks use A's `SessionProvider`. C appointment/booking and doctor placeholders remain pending. B screens are lazy-loaded so the shared entrypoint does not eagerly load them.
+- Removed the live Supabase call to the absent `register_patient` routine. Live signup now remains explicitly pending behind the approved shared authentication service; mock signup remains available. Patient registration reports that dependency instead of issuing an unsupported RPC.
+- B-only mock extensions are dynamically loaded only in development mock mode. The lab verification screen no longer embeds the demo patient identifier, and the patient account UI no longer embeds the mock OTP value in its production chunk.
+- The latest C handoff and B bridge support imaging kinds; the older DTO mismatch note below is superseded by this update. Clinician attachment reads and emergency private-category access stay blocked pending approved authorization and transport interfaces. No shared contracts, migrations, or hosted services were changed or applied in this phase.
+
+## Phase 3.3 verification (2026-12-21)
+
+- `npm.cmd run typecheck`: passed after the latest service changes.
+- `npm.cmd run lint`: passed after the latest service changes.
+- `npm.cmd test`: 217 passed across 30 files after the latest service changes.
+- `npm.cmd run build`: Portal and Administration production builds passed; build-isolation tests passed **2/2** after removing the production mock OTP literal and keeping B mock extras development-only.
+- `PLAYWRIGHT_CHANNEL=chrome npm.cmd run test:release`: **4/4 passed**.
+- Full Chrome Playwright run reached all 23 test cases, including the two new B cases, but the runner did not emit a completion summary and remained hung during browser/server shutdown. A focused run of `tests/e2e/module-b.spec.ts` reported **2/2 passed**, then likewise hung during shutdown and had to be interrupted. Treat the focused case assertions as passed, but the full Playwright suite result as incomplete due runner shutdown behavior.
+- Disposable SQL tests were not run in this environment. No local PostgreSQL, Docker, or Supabase CLI is available. Zayan should replay the ordered reviewed A/B/D migrations plus current C P0 drafts in a disposable PostgreSQL 15/Supabase-compatible database and run the B clinical/lifecycle SQL suites, including authorization, duplicate acceptance, purge signatures/privileges and RLS checks. Hosted Supabase was not contacted.
 
 ## Completed in this phase
 
@@ -18,7 +37,7 @@ PRD v6 is the functional/security reference and HTML v6 is the UI reference. The
 
 ## Incomplete or gated
 
-- **Clinical DTO compatibility:** C's current patient-read SQL accepts kinds `consultation`, `diagnosis`, `prescription`, `lab`, `upload`; the B details helper projects those kinds and omits imaging/review records. C must decide whether to extend/approve its DTO and rendering for imaging before B can expose those records in that read path. Do not represent the C snapshot as complete for imaging until then.
+- **Clinical DTO compatibility:** B's current bridge and the latest reviewed C patient-read handoff support imaging kinds. Keep validating this projection against C's actual merged consumer when C is integrated; C is not part of this A+D+B candidate.
 - **Demo prescription checks:** the B fictional allergy allowlist has no rows by default. A disposable demo-only seed/allowlisting decision is needed before C's demo safety path can return sample allergy tags. It must never be populated from patient health data.
 - **Clinician attachment downloads and emergency private-category reads:** no approved B/C attachment transport or A emergency record/file scope was found. Existing B signed-file access remains patient-owned. Keep clinician file access blocked until A/C agree a server-derived interface.
 - **Live identity confirmation and patient access/consent/account history:** only the approved DOB identity path is enabled live. Remaining flows depend on A's trusted identity verification, session, audit, consent and account APIs.
@@ -29,7 +48,7 @@ PRD v6 is the functional/security reference and HTML v6 is the UI reference. The
 - Required proposed order is B `20261219090500_b_patient_lab.sql`, existing B versions `20261219100000` through `20261219120000`, A `20261219121000_a_team_access.sql`, A `20261219121500_a_pending_affiliation.sql`, A `20261219121700_a_enrollment_service.sql`, B `20261219122000_b_clinical_bridges.sql`, then C's proposed `20261219123000_c_doctor_registration.sql`, `20261219124000_c_appointments.sql`, `20261219125000_c_clinical.sql`, and `20261219130000_c_patient_read.sql`. This matches the latest fetched A/C handoffs but still requires team review before shared application. User reported no migration ledger; no hosted database was contacted in this phase.
 - A owns trusted login, role/workplace, appointment session, `chart_read`/`report_read` and clinical audit bridges. B helpers call those bridges and never authorize from a doctor role, QR token or client identity alone.
 - C owns consuming clinical/read workflows. Review the imaging DTO mismatch and demo-allergy seeding gate with Fatima. A/C must provide the attachment and emergency read scope before those flows are enabled.
-- D owns final portal route composition. B exports remain `PatientRegistration`, `PatientWorkspace`, and `LaboratoryPortal` from their B component files; no shared composition file was changed.
+- D owns the shared route composition. B exports remain `PatientRegistration`, `PatientWorkspace`, and `LaboratoryPortal` from their B component files; this phase only filled the existing patient signup, patient workspace, and laboratory screen slots in `src/auth/mountAccess.tsx`.
 
 ## Verification (2026-12-20)
 

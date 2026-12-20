@@ -60,7 +60,6 @@ export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[
     ...base,
     patient: {
       ...base.patient,
-      registerPatient: payload => call('register_patient', { p_payload: payload }),
       transitionMinorToAdult: async patientId => {
         await command('transition_minor_to_adult', { p_patient_id: patientId })
       },
