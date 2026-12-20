@@ -1,6 +1,6 @@
 # Netlify deployment checklist for review
 
-No site has been deployed in Phase 2.5. These are settings for two Netlify projects using the same reviewed repository revision and shared Supabase project. Configure the repository root as base, Node 24 and npm 11. Use the committed lockfile and verify npm ci on a clean checkout.
+Phase 3.2 verified both production bundles locally. No deployment was performed. These are settings for two Netlify projects using the same reviewed repository revision and shared Supabase project. Configure the repository root as base, Node 24 and npm 11. Use the committed lockfile and verify npm ci on a clean checkout.
 
 | Site | Build command | Publish directory |
 | --- | --- | --- |

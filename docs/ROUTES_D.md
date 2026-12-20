@@ -1,6 +1,6 @@
-# Phase 2.6 routing and registration handoff
+# Phase 3.2 routing and registration handoff
 
-Rehearsal snapshots were A 417651d, B dfcb539 and C b17ef5a. File paths below start at repository root. Use named imports. These are proposed mounts after the initial feature PRs. The current D branch retains A's placeholders for B and C.
+A+D now includes the approved integration/team baseline 4a858620ea3cb716d5fff9fad1a8208b044dc6bc. Landing and both administration dashboards are mounted. The table lists the named target exports for the remaining screens. B and C files are absent from this PR.
 
 | Site and path | Component and import path | Access and required props |
 | --- | --- | --- |
@@ -21,19 +21,27 @@ Rehearsal snapshots were A 417651d, B dfcb539 and C b17ef5a. File paths below st
 
 ## Wiring for A, B and C
 
-Use the exported PortalScreens type and portalRoutes(screens) from src/areas/shared/PortalRoutes.tsx. Supply the 13 screen elements from the owning modules. Render {site === 'portal' && portalRoutes(screens)} directly under Routes, outside the sign-in layout. Replace only the two signup placeholders, booking placeholder and portal role wildcard loop in the combined checkout. Keep landing, admin, sign-in and fallback routes. RequireRole wraps protected elements before they mount. Pass wrappers as elements so that no data reads occur before authorization.
+src/auth/mountAccess.tsx calls portalRoutes(portalScreens) only on Portal. The two registration routes show A's SignIn registration pending message. The other eleven render SignedIn behind RequireRole, preserving session switching and logout. No patient, clinical or booking data is loaded by placeholders. The appointments route outranks the patient wildcard. Unknown doctor paths use the unavailable screen.
+
+When the owning PRs land, replace the corresponding PortalScreens entries with typed elements. Keep data reads inside guarded wrappers. Move full workspace layouts outside the auth-page container at that point, keeping the same route factory, sign-in, fallback and site separation. Avoid nesting another router.
 
 For registration C exports createDoctorRegistration(service) with EnrollmentService. The trusted staging service must validate evidence. For patient charts, use createScopedPatientReads with server-authorized session and workplace. The URL alone never authorizes a chart. EmergencyAccess requires createSharedEmergencyPort and eligibility from A. Use createSharedDoctorProfilePort(api.affiliations, reads) for profile and clinic. Clear patient state on every context change. A owns workplace selection and session recovery.
 
 
-- Keep A's BrowserRouter, SessionProvider, sign-out and RequireRole in src/auth/mountAccess.tsx. Portal / renders Landing and links to /signin. Administration / and /signin show staff sign-in only. Match role and site before rendering. Keep the unavailable fallback. Replace the appropriate SignedIn placeholders once imports exist. Avoid duplicate wildcard registrations.
+- Keep A's BrowserRouter, SessionProvider, sign-out and RequireRole in src/auth/mountAccess.tsx. Portal / renders Landing and links to /signin. Administration / and /signin show staff sign-in only. Match role and site before rendering. Keep the unavailable fallback. Avoid duplicate wildcard registrations.
 - B needs React Router links, its patient.css imports, shared services and QueryClientProvider. Do not mount the preview MemoryRouter. PatientWorkspace links to /app/patient/appointments. Register the exact sibling route so it outranks the wildcard. Preserve B's other nested links. Zainab's createModuleBMock is present.
 - C needs a wrapper. Use DoctorOnboardingProps with a verified directory, registration adapter and onSignIn returning to /signin. For booking pass a stable C BookingBackend with listSlots and listAppointments. The narrower shared api.booking lacks those reads. Derive patientId from authenticated patient context. Change contextKey on login or context switch and remount on view change. Use mock or supabase mode consistently.
 - Map doctor navigation to schedule, patients, authorized availability, notifications and A's context switch. Keep lookup gated. Supply DoctorDashboardProps or DoctorScheduleProps with loading, denied, error or ready day state. Refetch after recording an outcome. Other screens require C's scoped ports and wrappers before enabling them. Do not pass clinical ports into admin routes.
 - Hospital schedules use the active session hospital and approved, verified queue rows. D calls api.booking.manageHospitalSlots('create', {doctorId, locationId, startsAt, endsAt}). C must supply the adapter and server authorization. The local placeholder disables creation. Request scoped slot IDs and times, booking IDs/status and masked names only for editing, deletion and cancellation. Never use a patient or clinical feed as a substitute.
-- Zayan owns final composition. Retain mockD(auth, site) in src/data/mock/index.ts. No shared composer or contract was edited here.
+- A's composer passes auth and site to D, binds B to the active session and creates a single C store when available. Keep both A and D exports in src/data/index.ts and the admin-only D adapter in src/data/supabase/index.ts.
 
-## Phase 2.6 rehearsal
+## Phase 3.2 scheduling handoff
+
+C e175b62 now exports createHospitalSchedule from src/areas/booking/index.ts. Use mockBooking in development or createBookingBackend(bookingRpc) for Supabase. Pass api.auth, that backend, the current admin user ID and active hospital ID to createHospitalSchedule. Recreate on account or workplace change. Use listSlots, listAppointments, manageSlot and cancel. Never render raw booking rows. The scoped adapter returns masked metadata.
+
+A separate A+D+C snapshot passed strict typing and 15 scheduling and adapter checks. This PR still uses local fictional schedules for demos. The live creator stays unavailable with pendingC. Connect the scoped schedule after C merges. No live bookings were changed.
+
+## Historical Phase 2.6 rehearsal (before C's scoped adapter)
 
 An isolated copy combined D with B and C source exports and A's latest composer. Strict TypeScript passed. At 390px Chromium rendered 18 expected pages or restricted states and three cross-role denials with no horizontal overflow. B screens used their mock services. PatientAppointments used C's mock BookingBackend with A auth. Doctor day, directory and profile used synthetic props. Registration submission was disabled. The chart used a denied state and emergency access used an ineligible workplace. These checks do not establish clinical access or live data integration.
 

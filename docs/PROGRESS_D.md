@@ -1,5 +1,16 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.2 — A+D ready for review
+
+Started at d3e06a7c7491812362791f96f975a6eb9d16a81f. Merge a867f74 brought approved integration/team 4a858620ea3cb716d5fff9fad1a8208b044dc6bc into feature/admin-portals. The only conflict was src/data/mock/index.ts. A's composer already passes both D arguments and owns session-bound B and the single C store. Kept it intact. src/data/index.ts combined both export sets automatically. Preserved D's admin-only Supabase adapter, frozen contracts and migration versions.
+
+ad3c80e wires the 13 portal routes into the existing shell. Registration and protected screens have pending states until B and C arrive. A's authentication, session management and RequireRole remain intact. Landing, administration switching, hospital and main admin route restrictions and private metadata were checked with mock browser journeys.
+
+- npm ci and npm ls --depth=0 passed. Strict TypeScript, ESLint, 114 Vitest tests including 66 D tests, 21 Playwright tests, both production builds, two build assertions and four offline release checks passed. Verified both SPA redirects and generated Netlify headers.
+- Local PGlite with pgcrypto and btree_gist ran bootstrap and ordered A+D migrations. d_admin, a_enrollment, a_trusted_enrollment, a_security, a_jobs and a_seed completed. Job installation and fictional seed ran twice. Auth, job dispatch and external services were simulated. C-dependent SQL paths remain for the combined candidate.
+- A separate snapshot with C e175b62 passed TypeScript and 15 adapter tests including D slot creation. No B/C implementation was copied into this branch.
+- A should review route placement and retain trusted enrollment gates. B supplies patient and lab mounts. C supplies doctor, booking, scoped hospital schedules and clinical providers. See [routing handoff](ROUTES_D.md) and [Netlify checklist](DEPLOYMENT_D.md). Repeat integrated checks after the remaining PRs. No deployment or hosted migration.
+
 ## Phase 2.6 — ready for Module D review
 
 Started from 0302766 on feature/admin-portals. Fetched A 417651d, B dfcb539 and C b17ef5a. Previous phases below are historical. A has corrected the private enrollment call. No changes to auth, contracts, the shared composer, migrations, hosted data or deployments.
