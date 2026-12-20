@@ -1,14 +1,20 @@
+import { resolve } from 'node:path'
 import { expect, test } from '@playwright/test'
+
+// Vite serves apps/portal as its root. Resolve the allowlisted sibling source explicitly.
+const previewUrl = '/@fs/' + resolve('src/areas/patient/__preview/main.tsx').replaceAll('\\', '/')
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/main.tsx', route => {
+    if (new URL(route.request().url()).pathname !== '/main.tsx') return route.continue()
+    return route.fulfill({ contentType: 'application/javascript', body: 'import ' + JSON.stringify(previewUrl) })
+  })
+})
 
 test('laboratory confirmation dialogs manage focus, Escape, and background access', async ({ page }) => {
   await page.goto('http://127.0.0.1:5193')
-  await page.evaluate(async () => {
-    document.body.replaceChildren(Object.assign(document.createElement('div'), { id: 'root' }))
-    const previewEntry = '/src/areas/patient/__preview/main.tsx'
-    await import(previewEntry)
-  })
   await page.getByRole('link', { name: 'Laboratory workspace' }).click()
-  await page.getByRole('link', { name: 'Submit a report' }).click()
+  await page.getByRole('navigation', { name: 'Laboratory workspace' }).getByRole('link', { name: 'Submit a report' }).click()
   await page.getByLabel('CareLink ID').fill('CL-DEMO-0042')
   await page.getByLabel('Date of birth or last 4 ID digits').fill('1998-05-14')
   await page.getByRole('button', { name: 'Verify identity' }).click()
@@ -30,6 +36,8 @@ test('laboratory confirmation dialogs manage focus, Escape, and background acces
   await page.keyboard.press('Escape')
   await expect(confirmation).toHaveCount(0)
   await expect(submit).toBeFocused()
+  await page.getByRole('button', { name: 'Show PDF preview' }).click()
+  await expect(page.getByTitle('PDF preview of report.pdf')).toBeVisible()
   await expect(page.locator('#root')).not.toHaveAttribute('inert', '')
 
   await submit.click()
@@ -62,11 +70,6 @@ test('laboratory confirmation dialogs manage focus, Escape, and background acces
 
 test('patient correction dialog traps focus, blocks the background, and restores focus on Escape', async ({ page }) => {
   await page.goto('http://127.0.0.1:5193')
-  await page.evaluate(async () => {
-    document.body.replaceChildren(Object.assign(document.createElement('div'), { id: 'root' }))
-    const previewEntry = '/src/areas/patient/__preview/main.tsx'
-    await import(previewEntry)
-  })
   await page.getByRole('link', { name: 'Medical records' }).click()
   await page.getByRole('button', { name: 'Complete blood count' }).click()
   const opener = page.getByRole('button', { name: 'Request a correction' })

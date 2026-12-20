@@ -1,20 +1,21 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 
 type Props = {
   labelledBy: string
   describedBy: string
   onClose: () => void
+  returnFocus?: RefObject<HTMLElement>
   children: ReactNode
 }
 
-export function AccessibleDialog({ labelledBy, describedBy, onClose, children }: Props) {
+export function AccessibleDialog({ labelledBy, describedBy, onClose, returnFocus, children }: Props) {
   const dialogRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
     const dialog = dialogRef.current
     const appRoot = document.getElementById('root')
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previouslyFocused = returnFocus?.current ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
     const wasInert = appRoot?.inert ?? false
     if (appRoot) appRoot.inert = true
     const initial = dialog?.querySelector<HTMLElement>('[data-dialog-initial-focus]')
@@ -23,7 +24,7 @@ export function AccessibleDialog({ labelledBy, describedBy, onClose, children }:
       if (appRoot) appRoot.inert = wasInert
       if (previouslyFocused?.isConnected) previouslyFocused.focus()
     }
-  }, [])
+  }, [returnFocus])
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape') {
