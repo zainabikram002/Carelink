@@ -46,7 +46,7 @@ async function checkedBytes(blob:Blob,f:ReportFile){
 export function createScopedReportFilePort(source:Source,route:CareRoute,clock=()=>Date.now()):ReportFilePort{
   function scope(record:SharedRecord):Scope{
     if(!remainingSeconds(route,route.workplaceId,clock())||!visibleRecords([record],route,route.workplaceId,clock()).length||
-        (record.kind!=="lab"&&record.kind!=="upload"))return invalid();
+        (record.kind!=="lab"&&record.kind!=="imaging"&&record.kind!=="upload"))return invalid();
     return {patientId:route.patientId,sessionId:route.id,workplaceId:route.workplaceId,recordId:record.id};
   }
   return createVerifiedAttachmentPort(source,scope,()=>Date.parse(route.expiresAt),clock);

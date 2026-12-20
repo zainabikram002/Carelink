@@ -9,7 +9,7 @@ export type MedicalSummary = {
   sections:{key:SummarySection;title:string;entries:SummaryEntry[]}[];
 };
 const category:Partial<Record<SharedRecord["kind"],SummarySection>> = {
-  consultation:"consultations",diagnosis:"conditions",lab:"laboratory",upload:"uploads"
+  consultation:"consultations",diagnosis:"conditions",lab:"laboratory",imaging:"laboratory",upload:"uploads"
 };
 // No AI or clinical inference. The content is derived solely from exact, authorized facts
 // plus source-labelled record metadata. Missing fields are not guessed.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bodyMarkers, bodyRegions, currentBodyChart, recordsForBodyRegion, regionOf } from "../body-map.ts";
+import { filterRegionalRecords, bodyMarkers, bodyRegions, currentBodyChart, recordsForBodyRegion, regionOf } from "../body-map.ts";
 import { authorizedDetail } from "../clinical.ts";
 import type { CareRoute, SharedRecord } from "../clinical.ts";
 import { createPatientReadPort } from "../backend/patient-read-port.ts";
@@ -41,4 +41,8 @@ test("read adapter carries only explicit bounded region metadata and rejects mal
   assert.equal((await call({...record,bodyRegion:undefined}).chart()).records[0]?.bodyRegion,null);
   await assert.rejects(()=>call({...record,bodyRegion:{label:"Chest"}}).chart(),{code:"RECORDS_UNAVAILABLE"});
   await assert.rejects(()=>call({...record,bodyRegion:"x".repeat(101)}).chart(),{code:"RECORDS_UNAVAILABLE"});
+});
+
+test("laboratory and imaging filter includes both report kinds",()=>{
+  assert.equal(filterRegionalRecords([record,{...record,id:"scan",kind:"imaging"}],"","lab").length,2);
 });

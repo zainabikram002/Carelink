@@ -111,9 +111,9 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
         {items.map(r=><article key={r.id} className="mt-4 space-y-2 border-t border-[#D5E1EB] pt-3">
           <strong>{r.title}</strong>
           <p className="text-sm">{r.date} · {sources[r.source]} {r.reviewed?"· Reviewed by doctor":""}</p>
-          {actions.loadRecordDetail?<RecordViewer record={r} route={route} workplaceId={actions.workplaceId} load={actions.loadRecordDetail}/>:actions.openRecord&&<button className={button} onClick={()=>actions.openRecord?.(r.id)}>{r.kind==="lab"||r.kind==="upload"?"View report":"View record"}</button>}
-          {(r.kind==="lab" || r.kind==="upload") && (actions.reportFiles ? <ReportFileViewer record={r} route={route} workplaceId={actions.workplaceId} port={actions.reportFiles} mode={actions.mode??"supabase"}/> : <p className="text-xs text-[#526679]">Original file preview awaits the protected report service.</p>)}
-          {(r.kind==="lab" || r.kind==="upload") && !r.reviewed &&
+          {actions.loadRecordDetail?<RecordViewer record={r} route={route} workplaceId={actions.workplaceId} load={actions.loadRecordDetail}/>:actions.openRecord&&<button className={button} onClick={()=>actions.openRecord?.(r.id)}>{["lab","imaging","upload"].includes(r.kind)?"View report":"View record"}</button>}
+          {(["lab","imaging","upload"].includes(r.kind)) && (actions.reportFiles ? <ReportFileViewer record={r} route={route} workplaceId={actions.workplaceId} port={actions.reportFiles} mode={actions.mode??"supabase"}/> : <p className="text-xs text-[#526679]">Original file preview awaits the protected report service.</p>)}
+          {(["lab","imaging","upload"].includes(r.kind)) && !r.reviewed &&
             <Review recordId={r.id} save={actions.review} refresh={actions.retry}/>}
         </article>)}
       </details>;
@@ -140,7 +140,7 @@ function RecordViewer({record,route,workplaceId,load}:{record:SharedRecord;route
   }
   const safe=detail&&authorizedDetail(detail,record,route,workplaceId,Date.now());
   return <div className="space-y-2">
-    <button className={button} disabled={busy} aria-expanded={!!safe} onClick={()=>safe?setDetail(undefined):void view()}>{busy?"Checking access…":safe?"Close record":record.kind==="lab"||record.kind==="upload"?"View report":"View record"}</button>
+    <button className={button} disabled={busy} aria-expanded={!!safe} onClick={()=>safe?setDetail(undefined):void view()}>{busy?"Checking access…":safe?"Close record":["lab","imaging","upload"].includes(record.kind)?"View report":"View record"}</button>
     {failed&&<p role="alert">Report unavailable or access expired. Refresh the patient chart.</p>}
     {safe&&detail&&<section className="rounded-lg border border-[#D5E1EB] bg-[#F8FAFC] p-4 space-y-2" aria-label="Record preview"><h3 className="font-bold">{detail.record.title}</h3><p className="text-sm">{sources[detail.record.source]} · {detail.record.date}</p>{detail.facts.length?detail.facts.map((f,i)=><p key={i} className="text-sm whitespace-pre-wrap break-words">{f.text}</p>):<p className="text-sm">No information available for the record content.</p>}</section>}
   </div>;

@@ -34,3 +34,12 @@ test("expired route or export error fails closed; backend raw error never shown"
   await assert.rejects(()=>port.authorizeDownload(preview.previewId),{code:"SUMMARY_CHANGED"});
   await assert.rejects(()=>createPatientReadPort(async()=>({error:{message:"private SQL details"},data:null}),route,()=>now).prepare(),e=>e instanceof Error&&!e.message.includes("private SQL details"));
 });
+
+test("shared imaging remains distinct and private imaging is rejected",async()=>{
+  for(const visibility of ["shared","private","private_until_shared"]){
+    const imaging={...record,kind:"imaging",visibility};
+    const port=createPatientReadPort(async()=>({data:{route,records:[imaging]},error:null}),route,()=>now);
+    if(visibility==="shared") assert.equal((await port.chart()).records[0]?.kind,"imaging");
+    else await assert.rejects(port.chart());
+  }
+});

@@ -56,7 +56,7 @@ begin
     if jsonb_typeof(r) is distinct from 'object' or r->>'patientId' is distinct from p::text
       or r->>'sessionId' is distinct from s::text or r->>'visibility' is distinct from 'shared'
       or r->>'status' is distinct from 'active'
-      or coalesce(r->>'kind','') not in ('consultation','diagnosis','prescription','lab','upload')
+      or coalesce(r->>'kind','') not in ('consultation','diagnosis','prescription','lab','imaging','upload')
       or coalesce(r->>'source','') not in ('hospital_verified','clinic_verified','lab_submitted','patient_uploaded')
       or jsonb_typeof(r->'title') is distinct from 'string' or jsonb_typeof(r->'date') is distinct from 'string'
       or (r ? 'bodyRegion' and jsonb_typeof(r->'bodyRegion') not in ('string','null'))
@@ -98,7 +98,7 @@ begin
     for d in select x from jsonb_array_elements(snapshot->'details') x loop
       r:=d->'record';
       source:=case r->>'source' when 'hospital_verified' then 'Hospital verified' when 'clinic_verified' then 'Clinic verified' when 'lab_submitted' then 'Lab submitted' when 'patient_uploaded' then 'Patient uploaded' end;
-      fallback:=case r->>'kind' when 'consultation' then 'consultations' when 'diagnosis' then 'conditions' when 'lab' then 'laboratory' when 'upload' then 'uploads' end;
+      fallback:=case r->>'kind' when 'consultation' then 'consultations' when 'diagnosis' then 'conditions' when 'lab' then 'laboratory' when 'imaging' then 'laboratory' when 'upload' then 'uploads' end;
       for f in select x from jsonb_array_elements(d->'facts') x where x->>'section'=key and btrim(x->>'text')<>'' loop
         entries:=entries||jsonb_build_array(jsonb_build_object('text',f->>'text','source',source,'recordTitle',r->>'title','date',r->>'date'));
       end loop;

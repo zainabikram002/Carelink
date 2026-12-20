@@ -6,7 +6,7 @@ export type CareRoute = {
 };
 export type SharedRecord = {
   id: string; patientId: string; sessionId: string; title: string; date: string;
-  kind: "consultation" | "diagnosis" | "prescription" | "lab" | "upload";
+  kind: "consultation" | "diagnosis" | "prescription" | "lab" | "imaging" | "upload";
   source: "hospital_verified" | "clinic_verified" | "lab_submitted" | "patient_uploaded";
   visibility: "shared" | "private" | "private_until_shared";
   status: "active" | "quarantined" | "pending";
@@ -32,7 +32,7 @@ export function visibleRecords(rows: readonly SharedRecord[], route: CareRoute, 
 export const recordGroups = [
   ["Consultations and diagnoses", ["consultation","diagnosis"]],
   ["Doctor prescriptions", ["prescription"]],
-  ["Laboratory reports & imaging", ["lab"]],
+  ["Laboratory reports & imaging", ["lab","imaging"]],
   ["Patient uploads", ["upload"]]
 ] as const;
 

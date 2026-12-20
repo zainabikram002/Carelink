@@ -50,5 +50,5 @@ export function currentBodyChart(snapshot:BodyChart,expected:CareRoute,workplace
 
 export function filterRegionalRecords(rows:readonly SharedRecord[],query:string,kind:SharedRecord["kind"]|"all"){
   const term=query.trim().toLowerCase();
-  return rows.filter(r=>(kind==="all"||r.kind===kind)&&(!term||[r.title,r.bodyRegion??"",r.date].some(x=>x.toLowerCase().includes(term)))).slice().sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title));
+  return rows.filter(r=>(kind==="all"||r.kind===kind||(kind==="lab"&&r.kind==="imaging"))&&(!term||[r.title,r.bodyRegion??"",r.date].some(x=>x.toLowerCase().includes(term)))).slice().sort((a,b)=>b.date.localeCompare(a.date)||a.title.localeCompare(b.title));
 }
