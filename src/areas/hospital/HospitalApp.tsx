@@ -19,7 +19,7 @@ const NAV: NavItem[] = [
 export function HospitalApp() {
   const d = useD(); const nav = useNavigate();
   return (
-    <SidebarLayout nav={NAV} title={d.hospitalName ?? 'Hospital'} user={d.userName} roleLabel="Hospital administrator" onSignOut={d.onSignOut}
+    <SidebarLayout demo={d.isMock} nav={NAV} title={d.hospitalName ?? 'Hospital'} user={d.userName} roleLabel="Hospital administrator" onSignOut={d.onSignOut}
       switchItems={[{ label: 'Hospital Admin', href: '/hospital', authorised: true, current: true }, { label: 'CareLink Admin', href: '/admin', authorised: false }]}>
       <Routes><Route index element={<Overview />} /><Route path="affiliations" element={<Affiliations />} /><Route path="schedules" element={<Schedules />} /><Route path="*" element={<EmptyState title="Not part of this build" body="This screen is planned and is disabled for now." action={<Button variant="secondary" onClick={() => nav('/hospital')}>Back to overview</Button>} />} /></Routes>
     </SidebarLayout>
@@ -93,7 +93,10 @@ function Schedules() {
   const del = useMutation({ mutationFn: (id: string) => api.deleteSlot(actor, id), onSuccess: () => done('Slot deleted.'), onError: (e) => toast.show(errMsg(e), 'error') });
   const can = useMutation({ mutationFn: () => api.cancelBookedSlot(actor, cancel!.id, reason), onSuccess: () => { done('Booking cancelled. The patient is notified.'); setCancel(null); setReason(''); }, onError: (e) => toast.show(errMsg(e), 'error') });
   return (
-    <Page title="Schedules and bookings" sub="Create slots for approved doctors. Bookings show a masked patient name and time only." action={<Button onClick={() => { setF({ doctorId: docs.data?.[0]?.id ?? '', startsAt: '', endsAt: '' }); setOpen(true); }}><CalendarDays size={16} />Create slot</Button>}>
+    <Page title="Schedules and bookings" sub="Create slots for approved doctors. Bookings show a masked patient name and time only." action={<Button disabled={docs.isError || !docs.data?.length} onClick={() => { setF({ doctorId: docs.data?.[0]?.id ?? '', startsAt: '', endsAt: '' }); setOpen(true); }}><CalendarDays size={16} />Create slot</Button>}>
+      {docs.isLoading && <p role="status">Loading eligible doctors…</p>}
+      {docs.isError && <ErrorState message={errMsg(docs.error)} onRetry={() => docs.refetch()} />}
+      {!docs.isError && docs.data?.length === 0 && <p>No doctors with both an approved licence and affiliation.</p>}
       {slots.isError ? <ErrorState message={errMsg(slots.error)} onRetry={() => slots.refetch()} /> : (
         <DataTable<SlotRow> caption="Appointment slots" loading={slots.isLoading} rows={slots.data ?? []} empty={<EmptyState title="No slots yet" body="Create a slot so patients can book this hospital." />}
           columns={[

@@ -1,3 +1,6 @@
+import { useNavigate } from 'react-router-dom'
+import { AccessMenuContext } from '../../ui/components/layout'
+import { roleHome } from '../../contract/routes'
 import { lazy, Suspense, useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useSession } from '../../auth/SessionProvider'
@@ -29,10 +32,23 @@ const Demo = import.meta.env.DEV ? lazy(async () => {
 }) : null
 
 export function Dashboard() {
-  const {session} = useSession()
+  const {session,switchRole,signOut} = useSession()
+  const navigate = useNavigate()
   const a = session?.active
-  if (!a || !['main_admin','hospital_admin'].includes(a.role)) return null
-  return <ScopedDashboard key={JSON.stringify([a.userId,a.role,a.ctxId])} />
+  if (!session || !a || !['main_admin','hospital_admin'].includes(a.role)) return null
+  const choices = (['hospital_admin','main_admin'] as const).map(role=>{
+    const authorised = session.roles.includes(role)
+    const href = authorised ? roleHome[role] : '/signin?role='+role
+    return {label:role==='hospital_admin'?'Hospital Admin':'CareLink Admin',href,
+      current:a.role===role,authorised,select:async()=>{
+        if (authorised) await switchRole(role)
+        else await signOut()
+        navigate(href,{replace:true})
+      }}
+  })
+  return <AccessMenuContext.Provider value={choices}>
+    <ScopedDashboard key={JSON.stringify([a.userId,a.role,a.ctxId])} />
+  </AccessMenuContext.Provider>
 }
 
 // Never reuse an earlier login's query results, dialogs or toast messages.

@@ -20,7 +20,7 @@ const NAV: NavItem[] = [
 export function AdminApp() {
   const d = useD(); const nav = useNavigate();
   return (
-    <SidebarLayout nav={NAV} title="CareLink Administration" user={d.userName} roleLabel="Platform administrator" onSignOut={d.onSignOut}
+    <SidebarLayout demo={d.isMock} nav={NAV} title="CareLink Administration" user={d.userName} roleLabel="Platform administrator" onSignOut={d.onSignOut}
       switchItems={[{ label: 'CareLink Admin', href: '/admin', authorised: true, current: true }, { label: 'Hospital Admin', href: '/hospital', authorised: false }]}>
       <Routes><Route index element={<Overview />} /><Route path="verification" element={<Verification />} /><Route path="audit" element={<AuditEmergency />} />
         <Route path="*" element={<EmptyState title="Not part of this build" body="This screen is planned and is disabled for now." action={<Button variant="secondary" onClick={() => nav('/admin')}>Back to overview</Button>} />} /></Routes>

@@ -135,14 +135,15 @@ export const dMock: DApi = {
     S.affs.push(r); await audit(a, 'affiliation.invited', `${d.name} at ${hospName(h)}`); return clone(r);
   },
   async listSlots(a) { await ready; const h = own(a); return clone(S.slots.filter((s) => s.hospitalId === h).sort((x, y) => x.startsAt.localeCompare(y.startsAt))); },
-  async listHospitalDoctors(a) { await ready; const h = own(a); return S.affs.filter((x) => x.hospitalId === h && x.status === 'approved').map((x) => ({ id: x.doctorId, name: x.doctorName })); },
+  async listHospitalDoctors(a) { await ready; const h = own(a); return S.affs.filter((x) => x.hospitalId === h && x.status === 'approved' && x.licenceStatus === 'approved').map((x) => ({ id: x.doctorId, name: x.doctorName })); },
   async createSlot(a, p) {
-    await ready; const h = own(a); const d = S.affs.find((x) => x.hospitalId === h && x.doctorId === p.doctorId && x.status === 'approved');
-    if (!d) throw new ApiError('VALIDATION_FAILED', 'Only doctors with an approved affiliation can have slots.');
+    await ready; const h = own(a); const d = S.affs.find((x) => x.hospitalId === h && x.doctorId === p.doctorId && x.status === 'approved' && x.licenceStatus === 'approved');
+    if (!d) throw new ApiError('VALIDATION_FAILED', 'An approved affiliation and licence are required.');
     const s = new Date(p.startsAt).getTime(), e = new Date(p.endsAt).getTime();
+    if (!(s > Date.now())) throw new ApiError('VALIDATION_FAILED', 'Choose a future start time.');
     if (!(e > s)) throw new ApiError('VALIDATION_FAILED', 'End time must be after start time.');
     if (S.slots.some((x) => x.doctorId === p.doctorId && s < new Date(x.endsAt).getTime() && e > new Date(x.startsAt).getTime())) throw new ApiError('VALIDATION_FAILED', 'This overlaps another slot for the same doctor.');
-    const row: SlotRow = { id: fx(0x400 + S.slots.length + 1), hospitalId: h, doctorId: p.doctorId, doctorName: d.doctorName, startsAt: new Date(s).toISOString(), endsAt: new Date(e).toISOString(), status: 'open' };
+    const row: SlotRow = { id: crypto.randomUUID(), hospitalId: h, doctorId: p.doctorId, doctorName: d.doctorName, startsAt: new Date(s).toISOString(), endsAt: new Date(e).toISOString(), status: 'open' };
     S.slots.push(row); await audit(a, 'slot.created', `${d.doctorName} · ${row.startsAt}`); return clone(row);
   },
   async deleteSlot(a, id) {
