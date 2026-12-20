@@ -1,4 +1,26 @@
-# Module C Phase 2.5 handoff
+# Module C Phase 2.6 handoff
+
+## Scoped scheduling for Ayesha
+
+Import createHospitalSchedule from src/areas/booking. Pass api.auth,
+a BookingBackend, the current hospital admin user ID and hospital ID.
+Use A's mockBooking or createBookingBackend(bookingRpc) in live mode.
+The adapter checks auth and workplace before and after each call.
+
+- listSlots(doctorId) returns the current hospital's future slots.
+- listAppointments() returns id, slotId, doctorId, status, startsAt,
+  endsAt and the constant patientLabel Masked. No clinical data or names.
+- manageSlot(op, slot) accepts create, edit or delete. Supply a stable UUID
+  as slot.id, doctorId, locationId, startsAt and endsAt. Retain D's existing
+  creation action if using server-issued IDs.
+- cancel(id, reason) returns only the checked ID and cancelled status.
+
+The live transport requires the approved C appointments migration. Do not
+mount raw patient lists in admin views. Appointment and signup routes still
+need authenticated providers. Bind createDoctorRegistration to a trusted
+stage implementation plus A's completeDoctorEnrollment once available.
+
+## Phase 2.5 historical context
 
 Reviewed C eb65b10 against A d9e54f7 plus local A 7c2ec44 and faf9282,
 B dfcb539 (code unchanged from 29d9404) and D 6337043. Use mock mode. Live release remains blocked.
