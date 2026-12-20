@@ -3,11 +3,11 @@
 export type HospitalChoice = { id: string; name: string };
 export type DocumentMeta = { name: string; type: string; size: number };
 export type RegistrationFields = {
-  fullName:string; email:string; phone:string; qualification:string;
+  registrationNumber:string; fullName:string; email:string; phone:string; qualification:string;
   specialty:string; yearsExperience:string; workplace:"hospital"|"independent";
   hospitalId:string; department:string;
 };
-export type RegistrationDocuments = { photo:File };
+export type RegistrationDocuments = { photo:File; licence:File; degree:File };
 export type DoctorRegistrationInput = RegistrationFields & {
   password:string; verificationConsent:true; documents:RegistrationDocuments;
 };
@@ -42,6 +42,12 @@ export function registrationErrors(fields:RegistrationFields, documents:Partial<
   if(!/^\d{1,3}$/.test(fields.yearsExperience)||Number(fields.yearsExperience)>80)errors.push("Enter years of experience from 0 to 80.");
   if(fields.workplace!=="hospital"&&fields.workplace!=="independent")errors.push("Choose a workplace type.");
   if(fields.workplace==="hospital"&&(!hospitals.some(h=>h.id===fields.hospitalId)||!fields.department.trim()||fields.department.length>120))errors.push("Choose a hospital and enter its department.");
+  if(!/^[A-Z0-9][A-Z0-9/-]{0,63}$/i.test(fields.registrationNumber.trim())) errors.push("Enter your professional registration number.");
+  for(const key of ["licence","degree"] as const){
+    const file=documents[key];
+    if(!file || !(acceptablePhoto(file) || (file.type==="application/pdf" && file.size>0 && file.size<=MAX_DOCUMENT_BYTES)))
+      errors.push("Upload "+key+" evidence (PDF, JPG or PNG up to 10 MB).");
+  }
   if(!acceptablePhoto(documents.photo))errors.push("Upload a professional photo (JPG or PNG; up to 10 MB).");
   if(password.length<8||password!==confirmation)errors.push("Use at least 8 characters and match the confirmation.");
   if(!consent)errors.push("Confirm the details are accurate and agree to verification.");

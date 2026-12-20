@@ -15,7 +15,7 @@ type Props={
   onSignIn:()=>void;
   mode:"mock"|"supabase";
 };
-const initial:RegistrationFields={fullName:"",email:"",phone:"",qualification:"",specialty:"",yearsExperience:"",workplace:"independent",hospitalId:"",department:""};
+const initial:RegistrationFields={registrationNumber:"",fullName:"",email:"",phone:"",qualification:"",specialty:"",yearsExperience:"",workplace:"independent",hospitalId:"",department:""};
 export function DoctorOnboarding({hospitals,directoryState,reloadDirectory,register,onSignIn,mode}:Props){
   const [fields,setFields]=React.useState(initial);
   const [docs,setDocs]=React.useState<Partial<RegistrationDocuments>>({});
@@ -36,14 +36,14 @@ export function DoctorOnboarding({hospitals,directoryState,reloadDirectory,regis
     const validation=registrationErrors(fields,docs,password,confirmation,consent,hospitals);
     if(fields.workplace==="hospital"&&directoryState!=="ready")validation.push("Wait for the hospital directory.");
     setErrors(validation);
-    if(validation.length||!docs.photo)return;
+    if(validation.length||!docs.photo||!docs.licence||!docs.degree)return;
     lock.current=true;setBusy(true);
     try{
-      const r=await register({...fields,fullName:fields.fullName.trim(),email:fields.email.trim(),phone:fields.phone.trim(),
+      const r=await register({...fields,registrationNumber:fields.registrationNumber.trim().toUpperCase(),fullName:fields.fullName.trim(),email:fields.email.trim(),phone:fields.phone.trim(),
         qualification:fields.qualification.trim(),specialty:fields.specialty.trim(),
         hospitalId:fields.workplace==="hospital"?fields.hospitalId:"",
         department:fields.workplace==="hospital"?fields.department.trim():"",password,verificationConsent:true,
-        documents:{photo:docs.photo}});
+        documents:{photo:docs.photo,licence:docs.licence,degree:docs.degree}});
       if(!live.current)return;
       if(!receiptIsPending(r,fields.workplace))throw new Error("Unexpected receipt");
       setReceipt(r);setPassword("");setConfirmation("");setDocs({});setFields(initial);setErrors([]);
@@ -63,19 +63,21 @@ export function DoctorOnboarding({hospitals,directoryState,reloadDirectory,regis
     <p className="text-sm">Licence approval and workplace approval are independent. You can request a hospital affiliation later. A private clinic is optional.</p>
     <button className={primary} onClick={onSignIn}>Continue to sign in</button>
   </section>;
-  const inputs:Array<[keyof RegistrationFields,string,string]>=[["fullName","Full legal name","text"],["qualification","Qualification","text"],["specialty","Specialisation","text"],["yearsExperience","Years of experience","number"],["email","Professional email","email"],["phone","Phone","tel"]];
+  const inputs:Array<[keyof RegistrationFields,string,string]>=[["fullName","Full legal name","text"],["registrationNumber","Professional registration number (PMDC)","text"],["qualification","Qualification","text"],["specialty","Specialisation","text"],["yearsExperience","Years of experience","number"],["email","Professional email","email"],["phone","Phone","tel"]];
   return <section className={panel+" text-[#142C40]"}>
     <h1 className="text-2xl font-bold text-[#0F2744]">Doctor registration</h1>
     <p className="my-2 text-sm text-[#64748B]">Your profile is manually reviewed before clinical access is enabled.</p>
-    {mode==="mock"&&<p className="rounded-lg bg-[#F8FAFC] p-3 text-sm">Fictional demo only. Use fictional details and a sample picture, not real credentials.</p>}
+    {mode==="mock"&&<p className="rounded-lg bg-[#F8FAFC] p-3 text-sm">Fictional demo only. Use fictional details and sample documents and a sample picture, not real credentials.</p>}
     <form onSubmit={e=>void submit(e)} noValidate className="mt-4 space-y-5">
       <fieldset disabled={busy||uncertain} className="space-y-5">
         <h2 className="font-bold">Professional details</h2>
         <div className="grid gap-3 sm:grid-cols-2">{inputs.map(([k,label,type])=><label key={k} className="block text-sm font-semibold">{label}<input type={type} min={type==="number"?0:undefined} max={type==="number"?80:undefined} className={field} required value={fields[k]} onChange={e=>change(k,e.target.value as RegistrationFields[typeof k])}/></label>)}</div>
         <h2 className="font-bold">Profile picture</h2>
-        <label className="block text-sm font-semibold">Upload picture<input className={field} type="file" required accept="image/jpeg,image/png" onChange={e=>setDocs({photo:e.target.files?.[0]})}/></label>
+        <label className="block text-sm font-semibold">Upload picture<input className={field} type="file" required accept="image/jpeg,image/png" onChange={e=>setDocs({...docs,photo:e.target.files?.[0]})}/></label>
         <p className="text-xs text-[#64748B]">JPG or PNG, up to 10 MB.</p>
-        <h2 className="font-bold">Workplace (optional)</h2>
+        <h2 className="font-bold">Verification documents</h2>
+        {(["licence","degree"] as const).map(key=><label key={key} className="block text-sm font-semibold">{key==="licence"?"Licence evidence":"Degree evidence"} (PDF, JPG or PNG up to 10 MB)<input className={field} type="file" required accept="application/pdf,image/jpeg,image/png" onChange={e=>setDocs({...docs,[key]:e.target.files?.[0]})}/></label>)}
+        <h2 className="font-bold">First workplace</h2>
         <p className="text-sm text-[#64748B]">Choose a hospital if you have one. You can add a workplace later; registering a private clinic is never required.</p>
         <label className="block text-sm font-semibold">Workplace type<select className={field} value={fields.workplace} onChange={e=>{change("workplace",e.target.value==="hospital"?"hospital":"independent");change("hospitalId","");change("department","");}}><option value="independent">No workplace yet / independent</option><option value="hospital">Hospital affiliation</option></select></label>
         {fields.workplace==="hospital"&&<div className="grid gap-3 sm:grid-cols-2">

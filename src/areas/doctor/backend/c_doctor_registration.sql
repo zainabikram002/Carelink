@@ -31,8 +31,9 @@ begin
   -- SQL transaction; A's bridge verifies that identity, profile photo and ownership
   -- and writes core profile, pending manual professional review and optional affiliation atomically.
   if payload is null or jsonb_typeof(payload)<>'object'
-    or payload ? 'password' or payload ? 'confirmPassword'
-    or payload ? 'pmdcNumber' or payload ? 'licenceFile' or payload ? 'degreeFile'
+    or payload - array['enrollmentId','qualification','specialty','yearsExperience','verificationConsent','workplace','hospitalId','department'] <> '{}'::jsonb
+    or coalesce(payload->>'enrollmentId','') !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+    or jsonb_typeof(payload->'yearsExperience') is distinct from 'number'
     or coalesce(payload->'verificationConsent','false'::jsonb)<>'true'::jsonb then raise exception 'VALIDATION_FAILED'; end if;
   if coalesce(length(btrim(payload->>'qualification')),0) not between 1 and 150
     or coalesce(length(btrim(payload->>'specialty')),0) not between 1 and 100

@@ -2,17 +2,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { acceptablePhoto, registrationErrors, receiptIsPending, requestActions, validClinic, hasClinicRegistration, MAX_DOCUMENT_BYTES } from "../onboarding.ts";
 import type { RegistrationFields, WorkplaceRequest } from "../onboarding.ts";
-import { createDoctorProfilePort } from "../backend/onboarding-port.ts";
-const fields:RegistrationFields={fullName:"Demo Doctor",email:"sample@example.invalid",phone:"0300 000 0000",qualification:"Sample qualification",specialty:"General practice",yearsExperience:"5",workplace:"hospital",hospitalId:"h1",department:"General Medicine"};
+import { createDoctorRegistration, createDoctorProfilePort } from "../backend/onboarding-port.ts";
+const fields:RegistrationFields={registrationNumber:"TEST-123",fullName:"Demo Doctor",email:"sample@example.invalid",phone:"0300 000 0000",qualification:"Sample qualification",specialty:"General practice",yearsExperience:"5",workplace:"hospital",hospitalId:"h1",department:"General Medicine"};
 const pdf={name:"sample.pdf",type:"application/pdf",size:100};
 const photo={name:"sample.png",type:"image/png",size:100};
-const docs={photo};
+const docs={photo,licence:pdf,degree:pdf};
 const hospitals=[{id:"h1",name:"City General"}];
 const validate=(f:RegistrationFields=fields,d=docs,password="sample-password",confirmation="sample-password",consent=true)=>registrationErrors(f,d,password,confirmation,consent,hospitals);
-test("registration requires professional details, only a photo, and agreement",()=>{
+test("registration requires professional details, a photo and both documents, and agreement",()=>{
   assert.deepEqual(validate(),[]);
+  assert.ok(validate({...fields,registrationNumber:" "}).length);
+  assert.ok(validate(fields,{...docs,licence:{...pdf,size:0}}).length);
+  assert.ok(validate(fields,{...docs,degree:{...pdf,type:"text/html"}}).length);
   assert.ok(validate({...fields,fullName:"",qualification:""}).length>=2);
-  assert.throws(()=>{if(validate(fields,{photo:{...photo,size:0}}).length)throw new Error("VALIDATION_FAILED");},/VALIDATION_FAILED/);
+  assert.throws(()=>{if(validate(fields,{...docs,photo:{...photo,size:0}}).length)throw new Error("VALIDATION_FAILED");},/VALIDATION_FAILED/);
   assert.ok(validate(fields,docs,"sample-password","different",false).length>=2);
 });
 test("photo upload rejects oversized, unsupported and empty pictures",()=>{
@@ -85,4 +88,23 @@ test("affiliation choices exclude approved, pending, info-requested and suspende
   for(const status of statuses)assert.deepEqual(eligibleAffiliationHospitals(h,[{id:"request",kind:"affiliation",locationName:"renamed",workplaceId:"a",status}]).map(v=>v.id),["b","c"]);
   assert.deepEqual(eligibleAffiliationHospitals(h,[{id:"request",kind:"affiliation",locationName:"CITY",status:"approved"}]).map(v=>v.id),["b","c"]);
   assert.equal(eligibleAffiliationHospitals(h,[{id:"request",kind:"affiliation",locationName:"City",status:"withdrawn"}]).length,3);
+});
+
+test("enrollment sends only scoped fields and an opaque grant to completion",async()=>{
+  const enrollmentId="00000000-0000-4000-8000-000000000004";
+  const input={...fields,password:"fictional",verificationConsent:true as const,
+    documents:{photo:new File(["a"],"a.png"),licence:new File(["b"],"b.pdf"),degree:new File(["c"],"c.pdf")}};
+  const register=createDoctorRegistration({
+    async stage(request){assert.equal(request,input);return {enrollmentId};},
+    async complete(payload){
+      assert.deepEqual(payload,{enrollmentId,qualification:fields.qualification,specialty:fields.specialty,
+        yearsExperience:5,verificationConsent:true,workplace:"hospital",hospitalId:"h1",department:fields.department});
+      return {licenceStatus:"pending",affiliationStatus:"pending"};
+    }
+  });
+  assert.equal((await register(input)).licenceStatus,"pending");
+  await assert.rejects(createDoctorRegistration({
+    async stage(){return {enrollmentId:""};},
+    async complete(){throw new Error("must not complete");}
+  })(input),/REGISTRATION_NOT_CONFIRMED/);
 });
