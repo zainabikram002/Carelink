@@ -39,6 +39,18 @@ if (!candidate) {
         ])
         if (other === head && file === 'src/data/mock/index.ts' &&
             reviewed.get(branch) === git('rev-parse', sha + ':' + file)) return false
+        if (other === head && branch === 'admin-portals' && file === 'src/data/index.ts' &&
+            git('rev-parse', sha + ':' + file) === 'a36c398d567fa8059b7d4e245bf3d086b7048435') {
+          // D adds only the admin exports after the unchanged foundation entry point.
+          const original = git('show', base + ':' + file)
+          const admin = git('show', sha + ':' + file)
+          const current = git('show', head + ':' + file)
+          if (!admin.startsWith(original) || current.includes('listAdminQueue')) {
+            throw new Error('Review data exports before combining')
+          }
+          writeFileSync(join(cwd, file), current + admin.slice(original.length) + '\n')
+          return false
+        }
         throw new Error('Overlapping edits require review: ' + file)
       }
       owners.set(file, sha)

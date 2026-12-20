@@ -213,6 +213,16 @@ begin
         and not entry ?| array['email','phone','registrationNumber']);
     booking := (public.book_appointment(pg_temp.uid(300+n),pg_temp.uid(41),'Test','Synthetic purpose')->>'id')::uuid;
     assert not exists(select from public.access_sessions where appointment_id=booking);
+    perform pg_temp.claims(4);
+    assert exists(select from jsonb_array_elements(public.list_appointments()) item
+      where item->>'id'=booking::text and item->>'patientId'='Masked'
+        and item->>'purpose'='' and item->>'visitType'='' and not item ? 'cancellationReason');
+    assert exists(select from jsonb_array_elements(public.list_appointment_slots(pg_temp.uid(33),pg_temp.uid(30))) item
+      where item->>'id'=pg_temp.uid(300+n)::text and not item ? 'patientId');
+    begin
+      perform public.list_appointment_slots(pg_temp.uid(33),pg_temp.uid(31));
+      raise exception 'Foreign hospital slots disclosed';
+    exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
     perform pg_temp.claims(3);
     begin
       perform public.request_access(booking::text,'appointment','Test',ctx||jsonb_build_object('id',pg_temp.uid(31)));
