@@ -107,3 +107,30 @@ createHospitalSchedule. Recreate on identity or workplace change. Preserve
 D's admin-only exports and site restrictions during PR review. The temporary
 runner recognizes only the reviewed D export additions. It still rejects
 unreviewed overlaps and duplicate migration numbers.
+
+## Phase 3 PR review checklist
+
+Target integration/team in A, D, B, C order. Review each source branch
+against the current target before merging. Do not apply migrations from
+individual PRs. Confirm the assembled candidate with npm run test:team
+-- --candidate and the browser and SQL checks before release.
+
+- A retains the session-bound B factory, the single C mock store and the
+  D auth and site arguments in src/data/mock/index.ts. Preserve both A
+  and D exports in src/data/index.ts and the admin-only D adapter in
+  src/data/supabase/index.ts. Review any newer branch changes manually.
+- Use an empty disposable PostgreSQL cluster and local_bootstrap.sql.
+  Provide a local storage.buckets metadata fixture with id, name, public,
+  file_size_limit and allowed_mime_types. Run core and the sorted module
+  migrations. A 090000 precedes B 090500. B 120000 precedes D 120500
+  and A 121000, 121500 and 121700. B 122000 supplies all seven bridges.
+  Skip a_clinical_fixture.sql when B is present. It is a standalone stub.
+- Review C registration, appointments, clinical and patient reads in
+  reserved order 123000, 124000, 125000 and 130000. Do not promote P1.
+  Verify the B 090500 test, d_admin, a_enrollment, a_trusted_enrollment
+  and a_security, then job idempotency, fictional seed and booking race.
+- Keep live enrollment off pending trusted evidence inspection, private
+  storage, rate limiting and cleanup. Gate clinician file transport and
+  emergency private categories until their authorization and delivery
+  contracts are approved. Confirm the actual Portal mounts and hosted
+  policies separately. Mock browser tests do not verify live workflows.

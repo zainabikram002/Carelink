@@ -176,3 +176,24 @@ All 30 tested public tables had RLS enabled. B clinical helpers were test
 fixtures. B's version collision, purge repair and real clinical helpers
 remain open at dfcb539. The reported empty public schema and missing ledger
 do not establish manual migration history. Hold deployment and P1.
+
+## Phase 2.7 | Integration review
+
+96f0dae updates the disposable Auth role helper and tests real shared
+imaging, active medications, fictional allergy override, consultation,
+diagnosis, review, prescription stopping, wrong workplaces and forged
+actor rejection. The allergy fixture rolls back and is never a live seed.
+
+The isolated snapshot used A 96f0dae, B 5cfa778, C eea8cfe and D d3e06a7.
+With cached lockfile-matched dependencies, strict TypeScript, ESLint,
+233 Vitest tests, 110 Node tests, Portal and Admin builds, two build
+isolation checks, 20 mock browser tests and two separate B dialog tests
+passed. This was a local combined snapshot, not a hosted or clean-install run.
+
+PostgreSQL 15 passed the ordered A/B/D migrations and four C P0 drafts
+with real B clinical helpers. The B lab test, D admin test, enrollment,
+security, repeated jobs and seeds, and three-connection booking race passed.
+All 40 public tables had RLS enabled. Supabase Auth and Storage metadata
+were simulated locally. No actual file transfer or hosted deployment.
+Ready for PR review. Require review of shared exports, migration history
+and C draft promotion before any shared deployment.
