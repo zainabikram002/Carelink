@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { corsHeadersFor, corsJson, corsText, parseAllowedOrigins, preflightResponse } from '../b-shared/cors.ts'
+import { doctorUrlLifetime, hasDoctorUrlBudget } from './url-lifetime.ts'
 
 Deno.serve(async request => {
   const allowedOrigins = parseAllowedOrigins(Deno.env.get('B_ALLOWED_ORIGINS') ?? '')
@@ -32,13 +33,42 @@ Deno.serve(async request => {
     p_attachment_id: requestBody.attachmentId,
   })
   if (pathError || !location || typeof location.path !== 'string' ||
+      !['patient', 'doctor'].includes(location.audience) ||
       !['quarantine', 'medical-files', 'b-private-reports'].includes(location.bucket)) {
     return respond({ error: 'Attachment unavailable.' }, 404)
   }
 
+  let ttlSeconds = 300
+  let doctorLifetime: ReturnType<typeof doctorUrlLifetime>
+  if (location.audience === 'doctor') {
+    doctorLifetime = typeof location.expiresAt === 'string'
+      ? doctorUrlLifetime(location.expiresAt)
+      : undefined
+    if (!doctorLifetime) {
+      return respond({ error: 'Attachment access is no longer authorized.' }, 403)
+    }
+    ttlSeconds = doctorLifetime.ttlSeconds
+  }
+
+  const signingStartedAt = Date.now()
+  if (doctorLifetime && !hasDoctorUrlBudget(doctorLifetime, signingStartedAt)) {
+    return respond({ error: 'Attachment access is no longer authorized.' }, 403)
+  }
   const serverClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
   const { data: signed, error: signError } = await serverClient.storage
-    .from(location.bucket).createSignedUrl(location.path, 300)
+    .from(location.bucket).createSignedUrl(location.path, ttlSeconds)
   if (signError || !signed?.signedUrl) return respond({ error: 'Could not create private download.' }, 503)
-  return respond({ url: signed.signedUrl, expiresAt: new Date(Date.now() + 300_000).toISOString() })
+  if (doctorLifetime && !hasDoctorUrlBudget(doctorLifetime)) {
+    return respond({ error: 'Attachment access is no longer authorized.' }, 403)
+  }
+  const { error: auditError } = await userClient.rpc('b_log_my_attachment_url_issued', {
+    p_attachment_id: requestBody.attachmentId,
+  })
+  if (auditError) return respond({ error: 'Attachment access is no longer authorized.' }, 403)
+  if (doctorLifetime && !hasDoctorUrlBudget(doctorLifetime)) {
+    return respond({ error: 'Attachment access is no longer authorized.' }, 403)
+  }
+  const expiresAt = signingStartedAt + ttlSeconds * 1000
+  if (expiresAt <= Date.now()) return respond({ error: 'Attachment access is no longer authorized.' }, 403)
+  return respond({ url: signed.signedUrl, expiresAt: new Date(expiresAt).toISOString() })
 })

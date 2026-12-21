@@ -1,5 +1,74 @@
 # Module B progress
 
+## Phase 3.6B | Build start | 2026-12-22
+
+- Fetched `origin`. The clean `feature/patient-lab` worktree at `b02873e`
+  was fast-forwarded to its remote B tip `f97d093`, then normally integrated
+  with the approved `integration/team` baseline `bb0cf4f`. The approved
+  baseline already contained the remote B tip, so no B change was lost.
+- Initial integrated verification passed: strict TypeScript, ESLint, and
+  Vitest (263 tests in 36 files).
+- Added unapplied B migration `20261219122700_b_doctor_report_files.sql`.
+  It proposes a server-derived appointment-scoped attachment metadata RPC
+  and extends the existing signed-file location helper for eligible shared
+  doctor reports. It does not grant direct table or bucket access.
+- Added `PHASE36B_REPORT_FILES_HANDOFF.md` for A/C review. The live doctor
+  file route remains gated until A confirms context/expiry and C accepts the
+  metadata response. Signed URLs cannot revoke bytes already downloaded and
+  may remain valid through their short expiry.
+- Live patient registration and guardian linking remain gated on A's trusted
+  identity/account contract. Emergency private-category file access remains
+  gated on a distinct A authorization scope and audit contract. Do not invent
+  shared API signatures or enable either operation.
+- Patient downloads retain 300 seconds. Doctor downloads are capped at 60
+  seconds and bounded by the remaining appointment authorization; the Edge
+  Function withholds the URL if the session budget is insufficient after
+  signing/audit. The existing patient-owned and pending-inbox paths must be
+  retained by SQL validation. No disposable PostgreSQL tool is present in
+  this environment, so migration execution and RLS/role tests need the
+  combined disposable harness. No hosted service was contacted.
+- Contract check against C's `ReportAttachmentTransport`: the proposed
+  metadata keys match `patientId`, `sessionId`, `workplaceId`, `recordId`,
+  `expiresAt`, and `files[{id,name,mime,size}]`. The existing C consumer
+  already bounds URL lifetime and rechecks metadata after downloading bytes.
+  The proposed B Edge flow now audits `file.url_issued` after signing and
+  reauthorizes before returning the URL.
+- Zayan confirmed `122700` was available and Zainab authorized the local
+  rename from `122600` to `122700`. The migration remains unapplied and still
+  requires combined SQL verification and source review by the team.
+- Integrated baseline checks: Vitest 263/263,
+  strict TypeScript, ESLint, both builds, build isolation 2/2 and release
+  checks 4/4 passed. The focused B Playwright run remained incomplete: it
+  produced no case results and was interrupted after hanging. Assertions and
+  test files were not changed. The subsequent Edge Function audit change was
+  not typechecked by Deno. Disposable SQL and Deno Edge Function checks were
+  unavailable.
+- Phase 3.6R-B continuation: retained the migration at its authorized,
+  unapplied `20261219122700` version and added a 60-second doctor URL cap
+  bounded by the A appointment session expiry. Patient download TTL stays at
+  300 seconds. The Edge route audits a signed URL under the caller JWT and
+  withholds it on audit failure or insufficient remaining grant time.
+- Reverification after this change: strict TypeScript and ESLint passed;
+  Vitest passed 266/266 (37 files); portal and admin production builds passed
+  and build isolation passed 2/2; Chrome release checks passed 4/4. The
+  focused patient/lab Playwright suite passed 2/2 and C appointment suite
+  passed 4/4 using prestarted local Vite servers with `CARELINK_REUSE_SERVERS=1`.
+  This workaround resolved the runner teardown hang without changing tests or
+  assertions. These browser tests use fictional mock data/services; no live
+  booking notification delivery was exercised. The A booking event helper
+  emits appointment notifications to the patient and doctor.
+- Added a patient enrollment handoff proposal. No A-approved enrollment
+  receipt/guardian contract or teammate response is available in this local
+  session, so live patient registration and minor enrollment remain fail-closed.
+  Emergency private-category report projection is also not enabled without an
+  A authorization contract. No teammate message could be sent from the tools
+  available here; the migration, report-file handoff and Edge source are local
+  review artifacts ready to forward.
+- `deno`, `psql`, `pg_ctl`, Docker and Supabase CLI are absent. The migration,
+  RLS behavior and Edge Function were not executed. Do not enable live doctor
+  attachment access until A/C source review, transport verification and the
+  combined disposable SQL harness pass. No hosted service was contacted.
+
 **Owner:** Zainab
 **Branch:** `feature/patient-lab`
 **Phase:** 3.3.1 Session correction
