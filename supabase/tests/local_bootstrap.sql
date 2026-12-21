@@ -6,6 +6,15 @@ create table auth.sessions(id uuid primary key, user_id uuid references auth.use
 -- create an Auth identity unless this plain PostgreSQL test harness is present.
 create schema carelink_test;
 revoke all on schema carelink_test from public;
+-- Disposable PostgreSQL metadata fixture only. Supabase provides this schema itself.
+create schema storage;
+create table storage.buckets (
+  id text primary key,
+  name text not null,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
 create function carelink_test.add_fictional_user(uid uuid, address text) returns void
 language plpgsql as $$
 begin

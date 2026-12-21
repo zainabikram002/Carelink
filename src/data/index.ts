@@ -39,6 +39,13 @@ export const readChartRevision = live?.readChartRevision
 export const clinicalRpc = live?.clinicalRpc
 export const bookingRpc = live?.bookingRpc
 export const completeDoctorEnrollment = site === 'portal' ? live?.completeEnrollment : undefined
+// A-owned trusted registration service for C's onboarding port. Stage accepts
+// evidence only for a confirmed Portal Auth identity; it does not create or
+// confirm accounts and it never forwards credentials or File objects to SQL.
+export const doctorEnrollment = site === 'portal' && live ? {
+  stage: live.stageDoctorEnrollment,
+  complete: live.completeEnrollment,
+} : undefined
 
 // Proposed A/C helpers. Mock and admin workspaces do not offer clinical access.
 export const emergencyAccess = site === 'portal' ? live?.emergency : undefined

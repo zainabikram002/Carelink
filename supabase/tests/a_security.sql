@@ -29,7 +29,9 @@ insert into public.role_assignments (user_id,role,status,context_type,context_id
 update profiles set account_status='suspended' where id=pg_temp.uid(7);
 insert into public.doctors(id,user_id,registration_number) values (pg_temp.uid(33),pg_temp.uid(3),'TEST');
 insert into public.doctor_verifications(doctor_id,status,licence_path,degree_path)
-  values(pg_temp.uid(33),'pending','demo','demo');
+  values(pg_temp.uid(33),'pending',pg_temp.uid(3)::text||'/licence.pdf',pg_temp.uid(3)::text||'/degree.pdf');
+insert into carelink_private.doctor_evidence(doctor_id,photo_path,specialty)
+  values(pg_temp.uid(33),pg_temp.uid(3)::text||'/photo.png','General');
 insert into public.doctor_hospital_affiliations(doctor_id,hospital_id,initiated_by,status)
   values(pg_temp.uid(33),pg_temp.uid(30),pg_temp.uid(3),'approved');
 insert into public.patients(id,user_id,carelink_id,identity_hash)
@@ -145,6 +147,34 @@ begin
 end $$;
 reset role;
 update public.doctor_verifications set id=pg_temp.uid(70) where doctor_id=pg_temp.uid(33);
+set local role authenticated;
+do $$ begin
+  assert not has_function_privilege('anon','public.a_admin_doctor_evidence_path(uuid,text)','EXECUTE');
+  assert not has_function_privilege('service_role','public.a_admin_doctor_evidence_path(uuid,text)','EXECUTE');
+  perform pg_temp.claims(4);
+  begin
+    perform public.a_admin_doctor_evidence_path(pg_temp.uid(70),'licence');
+    raise exception 'Hospital admin read doctor evidence';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(3);
+  begin
+    perform public.a_admin_doctor_evidence_path(pg_temp.uid(70),'licence');
+    raise exception 'Doctor read evidence through admin endpoint';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(5);
+  assert public.a_admin_doctor_evidence_path(pg_temp.uid(70),'licence')=pg_temp.uid(3)::text||'/licence.pdf';
+  assert public.a_admin_doctor_evidence_path(pg_temp.uid(70),'degree')=pg_temp.uid(3)::text||'/degree.pdf';
+  assert public.a_admin_doctor_evidence_path(pg_temp.uid(70),'photo')=pg_temp.uid(3)::text||'/photo.png';
+  begin
+    perform public.a_admin_doctor_evidence_path(pg_temp.uid(70),'patient-record');
+    raise exception 'Unknown evidence kind accepted';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from public.audit_logs where action='verification.evidence_viewed'
+    and actor_user_id=pg_temp.uid(5) and entity_id=pg_temp.uid(70))=3;
+end $$;
 insert into public.hospitals(id,name) values(pg_temp.uid(71),'Pending hospital');
 insert into public.laboratories(id,name,account_status) values(pg_temp.uid(72),'Blocked lab','suspended');
 insert into public.org_verifications(id,hospital_id,laboratory_id,document_path) values

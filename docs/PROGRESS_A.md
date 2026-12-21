@@ -278,3 +278,24 @@ B should confirm revocation on an open record and retain the audit events when
 changing privacy writes. Future non-patient quarantine or new visibility write
 paths need an equivalent signal before activation. Review the migration order,
 real Realtime behavior and load with B, C and D before deployment.
+
+## Phase 3.6A | Security integration build | 2026-12-21
+
+Merged approved integration baseline `bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6`
+locally on `feature/core-security`; local merge commit
+`af3e1cf442d8c2729572a8bb9b97bccf2d4c0384`. Added a gated doctor evidence
+staging Edge path, private storage bucket and audited Main Admin evidence path.
+Added focused tests, typed portal data adapter wiring and a cross-module API
+handoff in `PHASE36A_SECURITY_HANDOFF.md`. This is local code; no hosted
+migration or Edge deployment occurred.
+
+TypeScript, ESLint, 273 Vitest tests, both builds, two build-isolation checks,
+27 Playwright tests, 33 groups in the separate PostgreSQL 19 disposable suite,
+and 4 release-guard tests passed. The team snapshot check timed out while
+installing dependencies in its isolated Windows worktree (the runner's
+five-minute limit); it did not produce a test result.
+`122600_a_evidence_access.sql` is local and not yet applied/tested in a
+Supabase-compatible database. Malware scanning, orphan cleanup, rate limits,
+patient enrollment transaction/guardian relation, full emergency expansion,
+and live Auth/Storage/Realtime verification remain outstanding. Keep the
+doctor enrollment feature gate off.
