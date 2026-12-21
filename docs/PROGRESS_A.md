@@ -1,6 +1,28 @@
 # Zayan · Module A · Integration review
 
-## PR #4 verification · 21 December 2026
+## Phase 3.4H handoff to Fatima · 21 December 2026
+
+[PR #4](https://github.com/zainabikram002/Carelink/pull/4) now contains the
+A/C chart privacy fix on `feature/doctor-appointments` at
+`39a44bc65de69519ec88f736136cfd9787862857`. The target is `integration/team`
+at `3e8fd01783c6d252fbf4fed06dcf09dc7ac07a65`. This Module A branch carries
+coordination notes. Review the code on the PR head.
+
+Zainab flagged stale previews on the five-second refresh. The Portal now
+conceals the chart on an authorized change signal or connection loss and
+checks an opaque revision while visible. A stalled check locks the view.
+The [test record at the review commit](https://github.com/zainabikram002/Carelink/blob/39a44bc65de69519ec88f736136cfd9787862857/docs/SECURITY_TESTS.md)
+includes 264 Vitest cases, 110 Node tests, 32 browser scenarios and 33
+standalone PostgreSQL groups. The Chrome timing test used simulated traffic.
+Hosted Realtime delivery and latency remain unverified.
+
+Fatima will collect reports from Ayesha, Zainab and Fatima on this revision.
+Check for outstanding findings and confirm the live PR head and base before
+recommending a human merge. Earlier approvals on `2fb102d` cover the scheduling
+fix only. After a human merge, record the actual integration commit and verify
+the combined tree before distributing Phase 3.6 prompts. No hosted rollout.
+
+## Earlier PR #4 verification at 2fb102d · 21 December 2026
 
 PRs #1–3 integrated A, D and B into `integration/team` at `3e8fd01`.
 [PR #4](https://github.com/zainabikram002/Carelink/pull/4) is open from
