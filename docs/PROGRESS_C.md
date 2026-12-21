@@ -523,3 +523,15 @@ were simulated. No hosted data, file transfers or deployments were tested.
 Next step is independent review of the Module C PR. Keep live deployment
 on hold pending migration history confirmation and the outstanding live
 interfaces in the handoff. P1 remains disabled.
+
+## Phase 3.4D | Open chart revocation | 2026-12-21
+
+The appointment chart retains no reusable query cache. A component-scoped snapshot is revalidated using the existing audited chart RPC and the actor/workplace checks before and after each read. The chart is keyed by actor, workplace type and ID, visit, patient and grant. The active screen refreshes five seconds after a successful response. A five-second request timeout, failed authorization, offline event or the earlier of the grant and server expiry locks the view. Hidden pages drop the snapshot and require a fresh read on return. No background check requests an idle-time extension.
+
+A removed record remounts the chart content to discard expanded details, medication lists, and local drafts. The UI discards superseded reads. Detail and clinical action failures also lock the chart until the doctor exits and reopens access. Unsaved input can be lost on these safety transitions. Server checks remain authoritative. Polling is not instantaneous. Allow a polling interval plus network latency under normal scheduling. Budget for repeated audit writes and confirm performance on disposable Supabase before release. No schema, shared contract or live settings changed.
+
+Nine focused component regressions cover preview removal, suspension, identity, workplace, role changes, detail denial, expiry, timeout and stale responses. Existing C SQL stays in draft locations. Live enrollment, clinician file transport and emergency authorization remain separate dependencies.
+
+Verification on the 6b38aa3 baseline plus 723ed9b, da6aea1 and 8954091 used the isolated Phase 3.5A locked dependency snapshot. npm ls, strict TypeScript, ESLint, 251 Vitest tests (35 files), 110 standalone Node tests, both production builds, two build isolation tests, four release checks, 27 Chrome mock scenarios and four intercepted setup scenarios passed. Worker startup and three existing UI tests initially timed out or failed under simultaneous load. Vitest passed with one worker. The first Portal navigation also timed out with shared Vite caches. Two full Chrome runs passed with per-site caches and the original assertions and time limits.
+
+All 27 migration digests matched the rehearsal manifest. Disposable PostgreSQL passed 31 standalone C groups and the combined P0 sequence including 40/40 public tables with RLS, seed and scheduler repeatability, booking contention and lab reservation contention. Auth, Storage metadata and scheduler calls were simulated. P1 drafts were exercised only by the standalone harness. No hosted changes. Request fresh B, C and D reviews on the pushed head before merge.
