@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
@@ -22,20 +22,23 @@ import './auth.css'
 // Replace these elements as each owner's screens become available.
 // SignedIn keeps A's session switcher and logout available on pending routes.
 const pending = <SignedIn />
+const Doctor = lazy(() => import('../areas/doctor/DoctorPortal'))
+const Registration = lazy(() => import('../areas/doctor/PortalEntry').then(m => ({ default: m.Registration })))
+const Booking = lazy(() => import('../areas/doctor/PortalEntry').then(m => ({ default: m.Booking })))
 const portalScreens: PortalScreens = {
   patientRegistration: <SignIn signup="patient" />,
-  doctorRegistration: <SignIn signup="doctor" />,
+  doctorRegistration: <Registration />,
   patient: pending,
-  appointments: pending,
-  booking: pending,
+  appointments: <Booking book={false} />,
+  booking: <Booking book />,
   laboratory: pending,
-  doctor: pending,
-  schedule: pending,
-  patients: pending,
-  clinical: pending,
-  emergency: pending,
-  profile: pending,
-  clinic: pending,
+  doctor: <Doctor view="overview" />,
+  schedule: <Doctor view="schedule" />,
+  patients: <Doctor view="patients" />,
+  clinical: <Doctor view="clinical" />,
+  emergency: <Doctor view="emergency" />,
+  profile: <Doctor view="profile" />,
+  clinic: <Doctor view="clinic" />,
 }
 
 export function mountAccess(expected: Site) {

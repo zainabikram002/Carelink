@@ -96,11 +96,12 @@ test('private clinic approval leaves the review queue read-only',async({page})=>
   await widths(page)
 })
 
-test('pending portal screens stay guarded and separate from administration',async({page})=>{
+test('Portal screens stay guarded and separate from administration',async({page})=>{
   const portal='http://127.0.0.1:5173'
   for (const role of ['doctor','patient']) {
     await page.goto(portal+'/signup/'+role)
-    await expect(page.getByText('Registration is still in development.')).toBeVisible()
+    if (role === 'doctor') await expect(page.getByRole('heading',{name:'Doctor registration'})).toBeVisible()
+    else await expect(page.getByText('Registration is still in development.')).toBeVisible()
   }
   await page.goto(portal+'/app/doctor/patients/fictional')
   await expect(page).toHaveURL(/signin\?role=doctor/)
@@ -109,13 +110,14 @@ test('pending portal screens stay guarded and separate from administration',asyn
   await expect(page).toHaveURL(portal+'/app/doctor')
   for (const path of ['schedule','patients','patients/fictional','emergency','profile','clinic']) {
     await page.goto(portal+'/app/doctor/'+path)
-    await expect(page.getByText('This dashboard is still in development.')).toBeVisible()
+    await expect(page.getByRole('navigation',{name:'Doctor workspace'})).toBeVisible()
+    await expect(page.getByRole('button',{name:'City General'})).toBeVisible()
   }
   for (const path of ['/lab','/app/patient','/app/patient/appointments','/app/book']) {
     await page.goto(portal+path)
     await expect(page.getByText('403 · Access denied')).toBeVisible()
   }
   await page.goto('http://127.0.0.1:5174/signup/doctor')
-  await expect(page.getByText('Registration is still in development.')).toHaveCount(0)
+  await expect(page.getByRole('heading',{name:'Doctor registration'})).toHaveCount(0)
   await expect(page.getByRole('heading')).toBeVisible()
 })

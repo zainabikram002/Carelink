@@ -48,7 +48,7 @@ test('patient access cannot open a doctor screen or a second site', async ({ pag
   await page.goto(portal + '/signin')
   await login(page)
   await page.goto(portal + '/app/book')
-  await expect(page.getByRole('heading', { name: 'Patient' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Appointments', exact: true })).toBeVisible()
   await page.goto(portal + '/app/doctor/patients/42')
   await expect(page.getByText('403 · Access denied')).toBeVisible()
   await page.getByText('Switch access').click()
