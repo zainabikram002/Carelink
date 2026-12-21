@@ -1,4 +1,38 @@
-# Zayan · Module A · A2 local build
+# Zayan · Module A · Integration review
+
+## PR #4 verification · 21 December 2026
+
+PRs #1–3 integrated A, D and B into `integration/team` at `3e8fd01`.
+[PR #4](https://github.com/zainabikram002/Carelink/pull/4) is open from
+`feature/doctor-appointments` at `2fb102d`. GitHub's preview `201adf3`
+has the same file tree as that head. Fatima and Ayesha approved it.
+The team handoff also calls for Zainab's review. No GitHub checks were
+reported on this head. The Cloudflare failure was on an earlier commit.
+
+Verified the preview in an isolated archive using Node 24.24.0, offline
+`npm ci` with scripts disabled and the two team integration fixtures.
+
+- Dependency tree, strict TypeScript, ESLint, 252 Vitest tests in 36 files
+  and 110 standalone Node tests passed. A direct Vitest rerun completed
+  after PowerShell treated React server-rendering warnings as an error.
+- Both production builds, two artifact checks, four offline release checks,
+  27 mock Chrome journeys and four intercepted account setup checks passed.
+- Disposable PostgreSQL 15.20 applied 23 migrations and four C drafts.
+  All 40 public tables had RLS enabled. Security, enrollment, seed and job
+  checks, 500 competing slot writes with matching audits, concurrent booking
+  and duplicate lab acceptance passed. Auth and Storage metadata were simulated.
+- The only changed SQL digest in the earlier rehearsal list was
+  `c_appointments.sql`. The new SHA-256 is
+  `f7c4e860e94dfcca747b7369e71be05e9a4c3097c29e6a417f5abe8640a3cc63`.
+  A separate local manifest is in `dist/pr4-201adf3-review/Order.csv`.
+
+Next, get B's review of patient booking and lab route isolation, then
+recheck the head and base before a manual merge into `integration/team`.
+The eight unpublished chart access files in the C worktree were excluded.
+Review those changes separately. No push, hosted migration or deployment.
+Keep C's four SQL drafts pending ledger verification and review.
+
+## A2 local build history
 
 On `feature/core-security` from `1e1314d0d537f126305fc4802bdd247843ae03fb`. Local commits `62a0e82` (B mock factory), `fcc5d75` (four-module runner) and `daf4f47` (trusted enrollment, provider and chart bridges) are ready for code review. Integration remains blocked. No push, shared merge or hosted changes. Both local sites remain in mock mode.
 
