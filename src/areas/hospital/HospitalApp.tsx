@@ -1,12 +1,13 @@
+import { Schedule } from './Schedule'
 import { useState } from 'react';
 import { Route, Routes, useNavigate } from 'react-router-dom';
 import { CalendarDays, ClipboardList, LayoutDashboard, Search, Settings, UserPlus } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Badge, Button, DataTable, DemoTag, Drawer, EmptyState, ErrorState, Field, Input, Modal, Select, SidebarLayout, StatCard, StatusBadge, Textarea, useToast, type NavItem } from '../../ui/components';
-import { fmtDate, fmtDateTime } from '../../ui/format';
+import { Badge, Button, DataTable, Drawer, EmptyState, ErrorState, Field, Input, Modal, SidebarLayout, StatCard, StatusBadge, Textarea, useToast, type NavItem } from '../../ui/components';
+import { fmtDate } from '../../ui/format';
 import { allowedDecisions, NOTE_REQUIRED } from '../shared/affiliationMachine';
 import { errMsg, useD } from '../shared/dContext';
-import type { AffiliationDecision, AffiliationRow, SlotRow } from '../../data/d-types';
+import type { AffiliationDecision, AffiliationRow } from '../../data/d-types';
 
 const NAV: NavItem[] = [
   { to: '/hospital', label: 'Overview', icon: <LayoutDashboard size={16} />, end: true },
@@ -36,8 +37,8 @@ function Overview() {
       {q.isError ? <ErrorState message={errMsg(q.error)} onRetry={() => q.refetch()} /> : (
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           <StatCard label="Affiliated doctors" value={q.data?.affiliatedDoctors ?? '–'} /><StatCard label="Active doctors" value={q.data?.activeDoctors ?? '–'} />
-          <StatCard label="Pending affiliations" value={q.data?.pendingAffiliations ?? '–'} hint="Waiting for your decision" /><StatCard label="Today’s appointments" value={q.data?.todaysAppointments ?? '–'} />
-          <StatCard label="Open slots" value={q.data?.openSlots ?? '–'} /><StatCard label="Pending lookups" value={q.data?.pendingLookups ?? '–'} hint="Lookup requests are planned" />
+          <StatCard label="Pending affiliations" value={q.data?.pendingAffiliations ?? '–'} hint="Waiting for your decision" /><Schedules summary/>
+          <StatCard label="Pending lookups" value={q.data?.pendingLookups ?? '–'} hint="Lookup requests are planned" />
         </div>)}
       <div className="rounded-card border border-line bg-ice/60 p-4 text-[14px] text-navy">This account is limited to your hospital. It cannot view medical reports, manage other hospitals, or grant platform-wide verification.</div>
     </Page>
@@ -83,38 +84,10 @@ function Affiliations() {
   );
 }
 
-function Schedules() {
-  const { api, actor } = useD(); const qc = useQueryClient(); const toast = useToast();
-  const slots = useQuery({ queryKey: ['d', 'slots', actor.userId], queryFn: () => api.listSlots(actor) });
-  const docs = useQuery({ queryKey: ['d', 'h-docs', actor.userId], queryFn: () => api.listHospitalDoctors(actor) });
-  const [open, setOpen] = useState(false); const [f, setF] = useState({ doctorId: '', startsAt: '', endsAt: '' }); const [cancel, setCancel] = useState<SlotRow | null>(null); const [reason, setReason] = useState('');
-  const done = (m: string) => { toast.show(m); qc.invalidateQueries({ queryKey: ['d'] }); };
-  const create = useMutation({ mutationFn: () => api.createSlot(actor, { doctorId: f.doctorId, startsAt: new Date(f.startsAt+'+05:00').toISOString(), endsAt: new Date(f.endsAt+'+05:00').toISOString() }), onSuccess: () => { done('Slot created.'); setOpen(false); }, onError: (e) => toast.show(errMsg(e), 'error') });
-  const del = useMutation({ mutationFn: (id: string) => api.deleteSlot(actor, id), onSuccess: () => done('Slot deleted.'), onError: (e) => toast.show(errMsg(e), 'error') });
-  const can = useMutation({ mutationFn: () => api.cancelBookedSlot(actor, cancel!.id, reason), onSuccess: () => { done('Booking cancelled. The patient is notified.'); setCancel(null); setReason(''); }, onError: (e) => toast.show(errMsg(e), 'error') });
-  return (
-    <Page title="Schedules and bookings" sub="Create slots for approved doctors. Bookings show a masked patient name and time only." action={<Button disabled={docs.isError || !docs.data?.length} onClick={() => { setF({ doctorId: docs.data?.[0]?.id ?? '', startsAt: '', endsAt: '' }); setOpen(true); }}><CalendarDays size={16} />Create slot</Button>}>
-      {docs.isLoading && <p role="status">Loading eligible doctors…</p>}
-      {docs.isError && <ErrorState message={errMsg(docs.error)} onRetry={() => docs.refetch()} />}
-      {!docs.isError && docs.data?.length === 0 && <p>No doctors with both an approved licence and affiliation.</p>}
-      {slots.isError ? <ErrorState message={errMsg(slots.error)} onRetry={() => slots.refetch()} /> : (
-        <DataTable<SlotRow> caption="Appointment slots" loading={slots.isLoading} rows={slots.data ?? []} empty={<EmptyState title="No slots yet" body="Create a slot so patients can book this hospital." />}
-          columns={[
-            { key: 'd', header: 'Doctor', sortValue: (r) => r.doctorName, render: (r) => r.doctorName }, { key: 't', header: 'When', sortValue: (r) => r.startsAt, render: (r) => fmtDateTime(r.startsAt) },
-            { key: 's', header: 'Status', render: (r) => (r.status === 'booked' ? <Badge tone="info">Booked</Badge> : <Badge tone="success">Open</Badge>) }, { key: 'p', header: 'Patient', render: (r) => r.bookedBy ?? '–' },
-            { key: 'a', header: '', render: (r) => (r.status === 'booked' ? <Button size="sm" variant="secondary" onClick={() => setCancel(r)}>Cancel booking</Button> : <Button size="sm" variant="ghost" onClick={() => del.mutate(r.id)}>Delete</Button>) },
-          ]} />)}
-      <Modal open={open} title="Create a slot" onClose={() => setOpen(false)} footer={<><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button loading={create.isPending} disabled={!f.doctorId || !f.startsAt || !f.endsAt} onClick={() => create.mutate()}>Create</Button></>}>
-        <div className="grid gap-4">
-          <Field label="Doctor">{(id) => <Select id={id} value={f.doctorId} onChange={(e) => setF({ ...f, doctorId: e.target.value })}>{docs.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}</Field>
-          <Field label="Starts (Karachi)">{(id) => <Input id={id} type="datetime-local" value={f.startsAt} onChange={(e) => setF({ ...f, startsAt: e.target.value })} />}</Field>
-          <Field label="Ends (Karachi)" hint="Overlapping slots for the same doctor are blocked.">{(id, d) => <Input id={id} aria-describedby={d} type="datetime-local" value={f.endsAt} onChange={(e) => setF({ ...f, endsAt: e.target.value })} />}</Field>
-        </div>
-      </Modal>
-      <Modal open={!!cancel} title="Cancel this booking?" onClose={() => setCancel(null)} footer={<><Button variant="secondary" onClick={() => setCancel(null)}>Keep booking</Button><Button variant="danger" loading={can.isPending} disabled={reason.trim().length < 3} onClick={() => can.mutate()}>Cancel booking</Button></>}>
-        <Field label="Reason (the patient is notified)">{(id) => <Textarea id={id} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
-      </Modal>
-      <DemoTag />
-    </Page>
-  );
+function Schedules({summary=false}:{summary?:boolean}) {
+  const { api,actor } = useD()
+  const docs = useQuery({queryKey:['d','h-docs',actor.userId,actor.hospitalId], queryFn:()=>api.listHospitalDoctors(actor)})
+  const body = docs.isError ? <ErrorState message="Doctor list unavailable." onRetry={()=>docs.refetch()}/> :
+    docs.data ? <Schedule summary={summary} doctors={docs.data}/> : <p role="status">Loading doctors…</p>
+  return summary ? body : <Page title="Schedules and bookings" sub="Manage availability at your hospital. Patient information is masked.">{body}</Page>
 }

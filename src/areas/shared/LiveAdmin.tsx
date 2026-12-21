@@ -1,8 +1,8 @@
-import { SlotCreator } from '../hospital/SlotCreator'
+import { Schedule } from '../hospital/Schedule'
 import { Directory } from '../admin/Directory'
 import { useState, useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../auth/SessionProvider'
 import { api, listAdminQueue, watchEmergencies } from '../../data'
 import type { QueueRow } from '../../data'
@@ -22,6 +22,7 @@ function useAction() {
 function Review({row}: {row: QueueRow}) {
   const [note,setNote] = useState('')
   const change = useAction()
+  const toast = useToast()
   function decide(decision: AffiliationDecision) {
     const {kind,id} = row
     if (kind === 'affiliation') return api.affiliations.reviewAffiliation(id,decision,note)
@@ -37,10 +38,10 @@ function Review({row}: {row: QueueRow}) {
     <p>{row.registration} {fmtDateTime(row.createdAt)} · {row.status.replace('_',' ')}</p>
     {row.registration && row.licence !== 'approved' && <p className="text-warn-ink">Licence unverified. Approval alone does not grant access.</p>}
     {waiting ? <p>Waiting for the doctor to accept.</p> : row.status !== 'info_requested' && <>
-      <Input aria-label={'Review note for '+row.name} placeholder="Reason for decision" value={note} onChange={e=>setNote(e.target.value)} />
+      <Input maxLength={1000} aria-label={'Review note for '+row.name} placeholder="Reason for decision" value={note} onChange={e=>setNote(e.target.value)} />
       <div className="flex gap-2 flex-wrap">{allowedDecisions(row.status).map(d =>
         <Button key={d} disabled={change.isPending || (NOTE_REQUIRED.includes(d) && !note.trim())}
-          onClick={()=>change.mutate(()=>decide(d))}>{d.replace('_',' ')}</Button>)}</div>
+          onClick={()=>change.mutate(()=>decide(d),{onSuccess:()=>{setNote('');toast.show('Review saved.')}})}>{d.replace('_',' ')}</Button>)}</div>
     </>}
     {row.status==='info_requested' && <p>Waiting for more information.</p>}
     {change.error && <p role="alert">{change.error.message}</p>}
@@ -85,6 +86,8 @@ function Audit({scope}:{scope:string}) {
     {log.data && !log.isError && <p role="status">{log.data.intact?'Log Verified':'Log Integrity Failed · '+log.data.firstBrokenId}</p>}
     {[events,activity,log,change].map((q,i)=>q.error && <p role="alert" key={i}>{q.error.message}</p>)}
     <Input type="search" aria-label="Search actions" placeholder="Search audit actions" value={filter} onChange={e=>setFilter(e.target.value)}/>
+    {activity.isLoading && <p role="status">Loading audit activity…</p>}
+    {!activity.error && !!activity.data?.length && !activity.data.some(a=>a.action.toLowerCase().includes(filter.toLowerCase())) && <p>No matching actions.</p>}
     {activity.data?.length===0 && <p>No activity.</p>}
     {!activity.error && activity.data?.filter(a=>a.action.toLowerCase().includes(filter.toLowerCase())).map(a=><p key={a.id}>{fmtDateTime(a.createdAt)} · {a.action}</p>)}
   </div>
@@ -111,16 +114,22 @@ export function LiveAdmin() {
   const [email,setEmail] = useState('')
   const invite = useAction()
   const stats = useQuery({queryKey:['admin',scope,'stats'],queryFn:hospital?api.admin.getHospitalStats:api.admin.getPlatformStats})
-  const queue = useQuery({queryKey:['admin',scope,'queue'],queryFn:listAdminQueue,enabled:path===nav[1]?.to || (hospital && path==='/hospital/schedules')})
+  const queue = useQuery({queryKey:['admin',scope,'queue'],queryFn:listAdminQueue,refetchInterval:30000,enabled:path===nav[1]?.to || (hospital && (path==='/hospital/schedules'||path===root))})
+  const [params,setParams] = useSearchParams()
+  const requested = params.get('kind')
+  const kind = requested==='hospital'||requested==='clinic'||requested==='laboratory'?requested:'doctor'
+  const rows = queue.data?.filter(row=>row.kind===(hospital?'affiliation':kind))
+  if(!hospital && path==='/admin/hospitals') return <Navigate replace to="/admin/hospital"/>
   const title = hospital?'Hospital Admin':'CareLink Admin'
   return <SidebarLayout nav={nav} title={title} user={title} roleLabel={title}
     switchItems={[{label:title,current:true,authorised:true,href:root}]} onSignOut={()=>void signOut()}>
     <div className="space-y-4 min-w-0 [overflow-wrap:anywhere]">
       <h1 className="font-display text-2xl font-bold">{nav.find(n=>n.to===path)?.label??'Page unavailable'}</h1>
+      {!nav.some(n=>n.to===path) && <p role="alert">This page is unavailable. <Link className="underline" to={root}>Return to overview</Link></p>}
       {path===root && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {stats.isLoading && <p>Loading…</p>}
         {stats.error && <p role="alert">{stats.error.message}</p>}
-        {Object.entries(stats.data??{}).map(([k,v])=><StatCard key={k} label={k} value={v}/>)}
+        {!stats.error && Object.entries(stats.data??{}).map(([k,v])=><StatCard key={k} label={k.replaceAll('_',' ')} value={v}/>)}
       </div>}
       {path===nav[1]?.to && <>
         {hospital && <form className="flex flex-wrap gap-2" onSubmit={e=>{
@@ -132,21 +141,21 @@ export function LiveAdmin() {
         </form>}
         {invite.error && <p role="alert">{invite.error.message}</p>}
         {invite.isSuccess && <p role="status">Invitation sent.</p>}
-        {queue.isLoading && <p>Loading queue…</p>}
+        {!hospital && <div role="group" aria-label="Verification type" className="flex flex-wrap gap-2">
+          {([['doctor','Doctors'],['hospital','Hospitals'],['laboratory','Laboratories'],['clinic','Private clinics']] as const).map(([key,label])=>
+            <Button key={key} aria-pressed={kind===key} variant={kind===key?'primary':'secondary'} onClick={()=>setParams({kind:key})}>{label}</Button>)}
+        </div>}
+        {!hospital && (kind==='doctor'||kind==='clinic') && <p className="text-sm text-muted">
+          Professional evidence preview is unavailable. Defer decisions that require document checks.</p>}
+        {queue.isLoading && <p role="status">Loading queue…</p>}
         {queue.error && <p role="alert">{queue.error.message}</p>}
-        {queue.data?.length===0 && <p>Queue is empty.</p>}
-        {!queue.error && queue.data?.map(row=><Review row={row} key={row.id+row.status}/>)}
+        {!queue.error && rows?.length===0 && <p>Queue is empty.</p>}
+        {!queue.error && rows?.map(row=><Review row={row} key={row.id+row.status}/>)}
       </>}
-      {hospital && path==='/hospital/schedules' && a.ctxId && <>
-        <p>Existing bookings and slot changes require the hospital schedule service.</p>
+      {hospital && (path==='/hospital/schedules'||path===root) && <>
         {queue.isLoading && <p role="status">Loading doctors…</p>}
-        {queue.error && <p role="alert">{queue.error.message}</p>}
-        {queue.data && !queue.data.some(eligible) && <p>No verified affiliated doctors.</p>}
-        {!queue.error && queue.data?.filter(eligible).map(row=>
-          <article key={row.id} className="rounded-card border border-line bg-white p-4 space-y-3">
-            <h2 className="font-bold">{row.name} · {row.registration}</h2>
-            <SlotCreator doctorId={row.doctorId} hospitalId={a.ctxId!} manage={api.booking.manageHospitalSlots}/>
-          </article>)}
+        {queue.isError ? <div role="alert">Doctor list unavailable. <Button onClick={()=>void queue.refetch()}>Retry</Button></div> :
+          queue.data && <Schedule summary={path===root} doctors={queue.data.filter(eligible).map(row=>({id:row.doctorId,name:row.name}))}/>}
       </>}
       {!hospital && path==='/admin/audit' && <Audit scope={scope}/>}
       {!hospital && (["hospital","laboratory","people","flags"] as const).map(section=>path==="/admin/"+section && <Directory section={section} key={section} scope={scope}/>)}
