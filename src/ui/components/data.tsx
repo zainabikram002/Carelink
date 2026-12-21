@@ -14,8 +14,9 @@ export function DataTable<T extends { id: string }>({ caption, columns, rows, lo
   if (loading) return <div className="rounded-card border border-line bg-white"><TableSkeleton /></div>;
   if (!rows.length) return <>{empty ?? <EmptyState title="Nothing here yet" body="New items will appear in this list." />}</>;
   return (
-    <div className="overflow-hidden rounded-card border border-line bg-white">
-      <div className="max-h-[60vh] overflow-auto">
+    <div className="min-w-0 max-w-full overflow-hidden rounded-card border border-line bg-white">
+      <p className="px-4 pt-2 text-xs text-muted sm:hidden">Scroll sideways for more columns</p>
+      <div role="region" aria-label={caption+' scroll area'} tabIndex={0} className="max-h-[60vh] overflow-auto focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">
         <table className="w-full border-collapse text-left text-[14px]"><caption className="sr-only">{caption}</caption>
           <thead className="sticky top-0 bg-paper"><tr>{columns.map((c) => (
             <th key={c.key} scope="col" aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined} className="whitespace-nowrap border-b border-line px-4 py-2.5 text-[12px] font-bold uppercase tracking-wide text-muted">
