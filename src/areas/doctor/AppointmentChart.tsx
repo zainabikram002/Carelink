@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { api, clinicalRpc } from '../../data'
 import type { Workplace } from '../../contract/types'
 import type { AppointmentWithTime } from '../booking/backend/rpc'
 import { createScopedClinicalPort, createScopedPatientReads, openBookedAppointment } from './backend/shared-workplace-port'
+import { useVerifiedChart } from './useVerifiedChart'
 import { ClinicalRecords } from './pages/ClinicalPages'
 import type { CareRoute } from './clinical'
 
@@ -50,18 +51,26 @@ export function AppointmentChart({ visit, ctx, userId, back }: {
 }
 
 function Chart({ route, ctx, userId, back }: { route: CareRoute; ctx: Workplace; userId: string; back: () => void }) {
-  const reads = createScopedPatientReads(api, route, ctx, userId, clinicalRpc!)
-  const actions = createScopedClinicalPort(api, route, ctx, userId, clinicalRpc!)
   const [ended, setEnded] = useState(false)
-  const chart = useQuery({ queryKey: ['appointment-chart', userId, ctx.id, route.id],
-    queryFn: reads.chart, retry: false, gcTime: 0, enabled: !ended })
+  const reads = createScopedPatientReads(api, route, ctx, userId, clinicalRpc!)
+  const { chart, revision, refresh, lock } = useVerifiedChart(reads.chart, route.expiresAt, ended)
+  const actions = createScopedClinicalPort(api, route, ctx, userId, clinicalRpc!, Date.now, lock)
   if (ended) return <p>Chart closed. Verify session status before reopening.</p>
-  return <ClinicalRecords workplaceId={ctx.id} workplace="Active workplace" switchAccess={() => void api.access.endAccessSession(route.id).then(back).catch(() => setEnded(true))}
+  return <ClinicalRecords key={revision} workplaceId={ctx.id} workplace="Active workplace"
+    switchAccess={() => void api.access.endAccessSession(route.id).then(back).catch(() => setEnded(true))}
     expectedSessionId={route.id} expectedPatientId={route.patientId}
-    chart={chart.isPending ? { kind: 'loading' } : chart.isError ? { kind: 'error' } : { kind: 'ready', data: chart.data }}
-    retry={() => void chart.refetch()} loadRecordDetail={reads.loadRecordDetail}
+    chart={chart} retry={refresh}
+    loadRecordDetail={async id => {
+      try {
+        return await reads.loadRecordDetail(id)
+      } catch (error) {
+        lock()
+        throw error
+      }
+    }}
     endSession={async id => {
       if (id !== route.id) throw new Error('Unexpected session')
+      lock()
       await api.access.endAccessSession(id)
       setEnded(true)
       back()

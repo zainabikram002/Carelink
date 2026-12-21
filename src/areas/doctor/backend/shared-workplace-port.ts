@@ -31,7 +31,7 @@ export async function openBookedAppointment(api: AuthAccess, appointmentId: stri
 
 /** C rich clinical UI + shared B record mutation; no new table or client actor.
  * The route is a display guard, NOT authorization. All calls require A/B server guards. */
-export function createScopedClinicalPort(api: Pick<Api, 'auth' | 'records'>, route: CareRoute, ctx: Workplace, doctorUserId: string, rpc: RpcTransport, clock = Date.now): ClinicalPort {
+export function createScopedClinicalPort(api: Pick<Api, 'auth' | 'records'>, route: CareRoute, ctx: Workplace, doctorUserId: string, rpc: RpcTransport, clock = Date.now, onFailure?: () => void): ClinicalPort {
   async function assertScope(patientId = route.patientId, context?: ClinicalContext) {
     if (route.accessType !== 'appointment' || patientId !== route.patientId ||
       !remainingSeconds(route, ctx.id, clock()) ||
@@ -42,11 +42,16 @@ export function createScopedClinicalPort(api: Pick<Api, 'auth' | 'records'>, rou
   }
   const clinical = createClinicalPort(rpc)
   async function checked<T>(work: () => Promise<T>, patientId?: string, context?: ClinicalContext) {
-    const before = await assertScope(patientId, context)
-    const result = await work()
-    const after = await assertScope(patientId, context)
-    if (before.userId !== after.userId) throw new ApiError('FORBIDDEN')
-    return result
+    try {
+      const before = await assertScope(patientId, context)
+      const result = await work()
+      const after = await assertScope(patientId, context)
+      if (before.userId !== after.userId) throw new ApiError('FORBIDDEN')
+      return result
+    } catch (error) {
+      onFailure?.()
+      throw error
+    }
   }
   return {
     async consultation(patientId, draft, context) {

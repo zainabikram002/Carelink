@@ -66,7 +66,7 @@ export default function DoctorPortal({ view }: { view: DoctorNavKey }) {
           <p>Professional profile unavailable until verified provider reads are connected.</p> :
         !ctx || busy || (data.mode === 'mock' && !selected) ?
           <p>Choose an approved workplace to view your schedule and patients.</p> :
-          <WorkplaceView key={JSON.stringify([actor.userId, ctx.id, view])} actor={actor} ctx={ctx}
+          <WorkplaceView key={JSON.stringify([actor.userId, ctx.type, ctx.id, view])} actor={actor} ctx={ctx}
             doctorId={directory.data?.doctor.id} workplace={selected?.name ?? 'your active workplace'} view={view} />}
       </div>
     </div>
@@ -100,7 +100,7 @@ function WorkplaceView({ actor, ctx, doctorId, workplace, view }: {
     const eligible = rows.filter(r => r.status === 'booked' && now >= Date.parse(r.startsAt) - 86400000 && now < Date.parse(r.startsAt) + 86400000)
     if (view === 'clinical') {
       const visit = eligible.find(r => r.id === id)
-      return visit ? <AppointmentChart key={visit.id} visit={visit} ctx={ctx} userId={actor.userId}
+      return visit ? <AppointmentChart key={JSON.stringify([visit.id, visit.patientId])} visit={visit} ctx={ctx} userId={actor.userId}
         back={() => navigate(home + '/patients')} /> : <p role="alert">No eligible appointment at this workplace.</p>
     }
     return <section className="space-y-3"><h2 className="font-bold">My patients</h2>
