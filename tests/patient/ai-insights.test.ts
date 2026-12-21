@@ -11,7 +11,7 @@ const sample = { testName: 'Hemoglobin', result: '12.0', unit: 'g/dL', reference
 const compare = (result: string, changes: object = {}) => compareLaboratoryResult({ ...sample, result, ...changes })!
 
 describe('patient AI preview', () => {
-  afterEach(async () => { vi.restoreAllMocks(); await api.auth.signOut() })
+  afterEach(async () => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); await api.auth.signOut() })
   it.each([['11.999','Below reference range'], ['12.0','Within reference range'], ['13.5','Within reference range'], ['15','Within reference range'], ['15.001','Above reference range']])('compares %s exactly against the fixture bounds', (value, expected) => {
     expect(compare(value).comparison).toBe(expected)
   })
@@ -79,6 +79,23 @@ describe('patient AI preview', () => {
     await api.auth.signIn(email, password, 'patient')
     await expect(explainSelectedRecord(id, 'patient_lab_explanation')).resolves.toMatchObject({ task: 'patient_lab_explanation', rows: expect.arrayContaining([expect.objectContaining({ comparison: 'Below reference range' })]) })
     await expect(explainSelectedRecord(id, 'patient_consultation_explanation')).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+  it('sends only references after patient authorization and rejects logout during generation', async () => {
+    const id = createFixtures().recordIds[2]!
+    vi.stubEnv('VITE_AI_DEMO_GATEWAY_URL', 'http://127.0.0.1:8787/ai-insights')
+    vi.stubEnv('VITE_DATA_MODE','mock')
+    const request = vi.fn(async (_url: string, options: RequestInit) => {
+      expect(JSON.parse(String(options.body))).toEqual({version:2,task:'patient_lab_explanation',sections:['hemoglobin','white_blood_cells','platelets']})
+      await api.auth.signOut()
+      return new Response(JSON.stringify({version:2,task:'patient_lab_explanation',order:[2,1,0],generatedBy:'gemini'}))
+    })
+    vi.stubGlobal('fetch',request)
+    await expect(explainSelectedRecord(id,'patient_lab_explanation')).rejects.toMatchObject({code:'UNAUTHENTICATED'})
+    expect(request).not.toHaveBeenCalled()
+    const {email,password}=demo!.credentials('patient')
+    await api.auth.signIn(email,password,'patient')
+    await expect(explainSelectedRecord(id,'patient_lab_explanation')).rejects.toMatchObject({code:'UNAUTHENTICATED'})
+    expect(request).toHaveBeenCalledTimes(1)
   })
   it('rejects ownership mismatch, altered record id and role/session changes during retrieval', async () => {
     const { email, password } = demo!.credentials('patient')

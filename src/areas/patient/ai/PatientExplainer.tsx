@@ -6,6 +6,7 @@ import { limitation, taskForRecord, type PatientInsight, type PatientTask, type 
 import type { LaboratoryExplanationRow } from './lab'
 import { friendlyComparison, type ResultTone } from './presentation'
 import { explainSelectedRecord } from './reader'
+import { organizationLabel } from '../../ai-insights/client'
 import './insights.css'
 
 const actions: Record<PatientTask, { title: string; description: string; icon: LucideIcon }> = {
@@ -178,7 +179,7 @@ function SourceCard({ source }: { source: PatientInsight['source'] }) {
 /** Timeline action for a patient record in development mock mode. Loads an authorized record on demand. */
 export function PatientExplainer({ record, onViewOriginalRecord }: { record: Pick<TimelineItem, 'id' | 'title' | 'recordType' | 'recordSource'>; onViewOriginalRecord: () => void }) {
   const task = taskForRecord(record)
-  const [state, setState] = useState<{ status: 'closed' | 'loading' | 'error' } | { status: 'ready'; insight: PatientInsight }>({ status: 'closed' })
+  const [state, setState] = useState<{ status: 'closed' | 'loading' | 'error' } | { status: 'ready'; insight: Awaited<ReturnType<typeof explainSelectedRecord>> }>({ status: 'closed' })
   const generation = useRef(0)
   const recordDescriptionId = useId()
   const panelId = useId()
@@ -211,11 +212,11 @@ export function PatientExplainer({ record, onViewOriginalRecord }: { record: Pic
       <div className="ai-dialog-body" tabIndex={0} role="region" aria-label="Explanation content">
         {state.status === 'loading' && <div className="ai-loading" role="status"><span className="ai-spinner" aria-hidden="true"/><p>Checking your record and preparing the explanation…</p></div>}
         {state.status === 'error' && <div role="alert" className="ai-notice"><Info size={19} aria-hidden="true"/><div><p>This explanation is unavailable. Your original medical record is unchanged.</p><button type="button" className="b-button b-button-secondary mt-3" onClick={() => void open()}>Try again</button></div></div>}
-        {state.status === 'ready' && <><SourceCard source={state.insight.source}/><ExplanationBody result={state.insight}/></>}
+        {state.status === 'ready' && <><SourceCard source={state.insight.source}/><p className="ai-source-text" role="status">{organizationLabel(state.insight.organizationSource)}</p><ExplanationBody result={state.insight}/></>}
         <p className="ai-limitation"><Info size={19} aria-hidden="true"/>{limitation}</p>
       </div>
       <div className="ai-dialog-footer">
-        <p>Fictional demo · No records sent to AI.</p>
+        <p>Fictional demo · No medical records sent to the provider.</p>
         <button type="button" className="b-button b-button-secondary" onClick={() => { close(); onViewOriginalRecord() }}>View original record &amp; attachments</button>
       </div>
     </AccessibleActionDialog>}

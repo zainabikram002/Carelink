@@ -5,6 +5,7 @@ import type {
   PatientProfile, PatientRegistration, Contact, RecordType, TimelineFilters, TimelineItem, UUID,
 } from '../../contract/types'
 import type { ContextType, LabStatus, RecordSource, Visibility } from '../../contract/enums'
+import { aiDemoLabResults } from '../ai-demo-fixtures'
 import { pendingB } from '../pending'
 import { createFixtures } from './fixtures'
 import { validateReportFile } from './report-file'
@@ -199,11 +200,7 @@ function sampleRecords(patientId: UUID, patientUserId: UUID, doctorUserId: UUID,
     // belong to these sample results, not to a general clinical standard.
     const payload: MedicalRecord['payload'] = { summary: `Fictional ${String(recordType)} information from ${provider}.` }
     if (title === 'Complete blood count') {
-      payload.results = [
-        { testName: 'Hemoglobin', result: '11.8', unit: 'g/dL', referenceRange: { lower: '12.0', upper: '15.0', unit: 'g/dL', lowerInclusive: true, upperInclusive: true }, abnormalFlag: 'Low' },
-        { testName: 'White blood cell count', result: '7.5', unit: '10^9/L', referenceRange: { lower: '4.0', upper: '10.0', unit: '10^9/L', lowerInclusive: true, upperInclusive: true }, abnormalFlag: 'Normal' },
-        { testName: 'Platelets', result: '410', unit: '10^9/L', referenceRange: { lower: '150', upper: '400', unit: '10^9/L', lowerInclusive: true, upperInclusive: true }, abnormalFlag: 'High' },
-      ]
+      payload.results = structuredClone(aiDemoLabResults)
     }
     if (title === 'Annual follow-up') {
       payload.chiefComplaint = 'Routine fictional follow-up.'
