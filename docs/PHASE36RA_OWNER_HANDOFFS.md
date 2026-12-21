@@ -30,7 +30,8 @@ type RegistrationReceipt = {
 }
 ```
 
-`DoctorRegistrationInput` carries `registrationNumber`, `fullName`, `email`,
+`DoctorRegistrationInput` carries `registrationNumber` (PMDC/professional
+registration number), `fullName`, `email`,
 `phone`, `qualification`, `specialty`, `yearsExperience`, workplace and (for a
 hospital request) `hospitalId`/`department`, `password`, `verificationConsent`,
 and `documents: { photo: File; licence: File; degree: File }`. The password and

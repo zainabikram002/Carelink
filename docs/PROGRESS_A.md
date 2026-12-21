@@ -315,9 +315,9 @@ site-bundle ownership proposal.
 Applied the full ordered A/B/D migration set through A `122600` to an isolated
 PostgreSQL 19 cluster. `a_enrollment.sql`, `a_trusted_enrollment.sql` and
 `a_security.sql` all passed, including evidence-role denial and audit checks.
-This used synthetic Auth and Storage metadata, not hosted Supabase. Full lint,
-typecheck and 273 Vitest tests passed; Vitest excluded test files found in the
-separate temporary C test dependency directory. Both production builds and two
-build-isolation tests passed. The emitted Admin bundle still includes Portal
-and clinical modules; A/D must agree on the shared route and adapter split
-before changing shared composition files.
+This used synthetic Auth and Storage metadata, not hosted Supabase. `npm run
+check` passed: lint, typecheck, all 273 Vitest tests, both production builds
+and two build-isolation tests. The exact candidate runner at `691343d` passed
+install, strict types, C adapter types, C Node suites, Vitest and builds. The
+emitted Admin bundle still includes Portal and clinical modules; A/D must agree
+on the shared route and adapter split before changing shared composition files.
