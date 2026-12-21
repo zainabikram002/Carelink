@@ -1,3 +1,24 @@
+# Phase 3.6D · Administration handoff
+
+Baseline bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6 includes B and C. The Phase 3.2 table below is historical. The 13 Portal mappings in src/areas/shared/PortalRoutes.tsx and A's role and site guards stay authoritative.
+
+| Administration path | Scope and behavior |
+| --- | --- |
+| /hospital and /hospital/schedules | Active hospital_admin, current hospital only. Both dashboard implementations mount Schedule with approved, licensed doctors. The overview shows Karachi-day appointments excluding cancellations, plus future unoccupied slots. |
+| /hospital/affiliations | Invitations and decisions for this hospital. An approval never grants a licence. |
+| /admin and /admin/verification | main_admin only. The live queue accepts kind=doctor, hospital, laboratory or clinic. The live plural hospitals path redirects to /admin/hospital. |
+| /admin/hospital and /admin/laboratory | Live directories and staff assignment for approved active organizations. Verification links select the corresponding queue. Organization status changes still need an authorized API. |
+| /admin/people and /admin/flags | Live account actions with reasons, A's password confirmation for suspension, investigation notes. |
+| /admin/audit | Platform emergency metadata, review and audit integrity. No access to clinical charts. |
+
+Mock organization and people placeholders do not provide live administration. Do not substitute simulated writes. Policies, evidence preview and organization suspension require A coordination. Keep P1/P2 and AI off.
+
+## Schedule contract and refresh
+
+Use hospitalSchedule() from src/data/c-portal.ts for both modes. C binds the current user and hospital, checks scope around calls and strips clinical fields. D joins by slotId and sends ISO times from Karachi inputs. An occupied slot requires confirmed cancellation with a reason before deletion. C owns overlap checks, write serialization, patient and doctor notifications and session closure.
+
+The active schedule and overview refetch while visible every 15 seconds, on focus/reconnect and after writes. Booking changes trigger a generic local toast. The live provider queue refreshes every 30 seconds. Confirm the read and audit budget with A/C before rollout. These are screen updates, not durable delivery. Request a hospital-scoped event from A/C for booking, cancellation and outcome changes. Recheck recipient status and workplace server-side. Send no patient, reason or clinical payload. Invalidate the scoped lists only. Never use the chart or platform emergency feed for scheduling.
+
 # Phase 3.2 routing and registration handoff
 
 A+D now includes the approved integration/team baseline 4a858620ea3cb716d5fff9fad1a8208b044dc6bc. Landing and both administration dashboards are mounted. The table lists the named target exports for the remaining screens. B and C files are absent from this PR.
