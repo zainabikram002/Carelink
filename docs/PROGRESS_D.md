@@ -1,5 +1,15 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.6R-D continuation · Local review handoff · BLOCKED
+
+Tested candidate 124eeddd84b99b3a0b8cc03b2dc4daf27818e011 includes the combined bb0cf4f baseline and D's local commits. No newer combined candidate or published A handoff was available. Published A still ends at 95cb1a5. See ROUTES_D.md for the questions to resolve before enabling evidence, policy writes, organization status or durable hospital notifications. The new SQL tests enforce a metadata allow-list in both verification queues. These checks cannot prove authorization for an unavailable file service. No evidence endpoint was assumed or called.
+
+The intercepted scheduling case waited for the automatic refresh without a click, confirmed a doctor outcome removed the cancellation action, verified masking and cancellation, then checked that Hospital Admin cannot enter Main Admin verification. This is a foreground update, not background delivery.
+
+Local Node 24 and Chromium results: strict types, lint, Vitest 264, both builds and 2 existing artifact checks passed. npm run test:team -- --candidate passed 265 Vitest including the extra fixture, 110 Node tests, strict types, A/C port and builds. Mock browser 29, intercepted setup 7 and release 4 passed. Disposable PostgreSQL passed D and A tests, 41/41 RLS and booking contention. No hosted verification.
+
+The original strict checker is byte-identical to 295c2d7. Both gates still fail. The Portal contains Platform oversight. Administration contains data/supabase/chart-signals.ts and both revision and signal markers. Portal retains the complete chart signal implementation. A owns both remaining fixes. Re-run the checks on A's combined candidate before release.
+
 ## Phase 3.6R-D · Local only · BLOCKED
 
 Baseline bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6 and previous local commit 295c2d7394fc2bc65b26c198d06b1060f6e9e266 preserved. Published A 95cb1a5 and C 39a44bc did not contain new interface or ownership approvals. Integration questions are in ROUTES_D.md. No shared authentication or data composition edits.
