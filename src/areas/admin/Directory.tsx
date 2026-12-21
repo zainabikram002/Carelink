@@ -48,20 +48,28 @@ function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
         {organization?'Assign staff':people?suspend?'Suspend':'Reactivate':'Save note'}
       </Button>
     </form>}
-    {save.error && <p role="alert">{save.error.message}</p>}
+    {save.error && <p role="alert">Changes could not be saved. Check your access and try again.</p>}
     {save.isSuccess && <p role="status">Saved.</p>}
   </article>
 }
 
 export function Directory({section,scope}:{section:Section;scope:string}) {
   const [search,setSearch] = useState('')
+  const [status,setStatus] = useState('')
   const list = useQuery({queryKey:['admin',scope,section],queryFn:()=>listDirectory!(section)})
-  const rows = list.data?.filter(r=>r.name.toLowerCase().includes(search.toLowerCase()))
+  const statuses = [...new Set(list.data?.map(row=>row.status))].sort()
+  const rows = list.data?.filter(r=>(!status || r.status===status) && r.name.toLowerCase().includes(search.trim().toLowerCase()))
   return <>
     <Input type="search" aria-label="Search directory" placeholder="Search" value={search} onChange={e=>setSearch(e.target.value)}/>
-    {list.isLoading && <p>Loading…</p>}
+    {!list.error && list.data && <label className="flex flex-wrap items-center gap-2">Status
+      <select className="rounded-control border border-line bg-white p-2" value={status} onChange={e=>setStatus(e.target.value)}>
+        <option value="">All statuses</option>
+        {[...new Set([...statuses,...(status?[status]:[])])].map(item=><option key={item}>{item}</option>)}
+      </select>
+    </label>}
+    {list.isLoading && <p role="status">Loading…</p>}
     {list.error && <div role="alert">Directory unavailable. <Button onClick={()=>void list.refetch()}>Retry</Button></div>}
-    {rows?.length===0 && <p>No matches.</p>}
+    {!list.error && rows?.length===0 && <div role="status">{list.data?.length ? <>No matches. <Button onClick={()=>{setSearch('');setStatus('')}}>Clear filters</Button></> : 'No entries yet.'}</div>}
     {!list.error && rows?.map(row=><Entry key={row.id+row.status} row={row} section={section}/>)}
   </>
 }

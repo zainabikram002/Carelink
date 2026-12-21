@@ -34,6 +34,8 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
     purpose: '',
     visitType: '',
   }
+  // Simulate status changes supplied by C, with extra fields to exercise the D allow-list.
+  const other = { ...booking, id: id(7), slotId: id(8), purpose: 'Private fixture detail', patientId: id(9) }
   const writes: unknown[] = []
   const unexpected: string[] = []
   await context.route('http://127.0.0.1:54321/**', async (route) => {
@@ -63,7 +65,7 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
         json = [slot]
         break
       case 'list_appointments':
-        json = [booking]
+        json = [booking, other]
         break
       case 'cancel_appointment':
         writes.push(req.postDataJSON())
@@ -81,7 +83,15 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
   })
   await page.addInitScript((s) => localStorage.setItem('carelink-admin-auth', JSON.stringify(s)), session)
   await page.goto('http://127.0.0.1:5184/hospital/schedules')
-  await expect(page.getByText('Patient masked · booked')).toBeVisible()
+  await expect(page.getByText('Patient masked · booked')).toHaveCount(2)
+  await expect(page.locator('main')).not.toContainText(other.purpose)
+  await expect(page.locator('main')).not.toContainText(other.patientId)
+  other.status = 'completed'
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await expect(page.getByText('Patient masked · completed')).toBeVisible()
+  await expect(page.getByText('Hospital bookings updated.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel booking' })).toHaveCount(1)
+  await expect(page.getByRole('button', { name: /complete|no.show/i })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(0)
   await page.getByRole('button', { name: 'Cancel booking' }).click()
   const reason = page.getByLabel(/Cancellation reason/)
