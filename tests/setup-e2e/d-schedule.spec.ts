@@ -4,6 +4,7 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
   page,
   context,
 }) => {
+  test.setTimeout(60000)
   const id = (n: number) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
   const session = {
     user: { id: id(1) },
@@ -87,8 +88,8 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
   await expect(page.locator('main')).not.toContainText(other.purpose)
   await expect(page.locator('main')).not.toContainText(other.patientId)
   other.status = 'completed'
-  await page.getByRole('button', { name: 'Refresh', exact: true }).click()
-  await expect(page.getByText('Patient masked · completed')).toBeVisible()
+  // No click or navigation. The active hospital must see C's change via polling.
+  await expect(page.getByText('Patient masked · completed')).toBeVisible({ timeout: 25000 })
   await expect(page.getByText('Hospital bookings updated.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cancel booking' })).toHaveCount(1)
   await expect(page.getByRole('button', { name: /complete|no.show/i })).toHaveCount(0)
@@ -107,5 +108,8 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
   await expect(page.getByRole('button', { name: /^Delete / })).toBeVisible()
   await page.getByRole('link', { name: 'Overview' }).click()
   await expect(page.getByText('Open slots').locator('..')).toHaveText('Open slots1')
+  await page.goto('http://127.0.0.1:5184/admin/verification?kind=doctor')
+  await expect(page.getByText('403 · Access denied')).toBeVisible()
+  await expect(page.getByRole('group', {name:'Verification type'})).toHaveCount(0)
   expect(unexpected).toEqual([])
 })

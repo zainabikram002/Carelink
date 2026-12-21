@@ -103,6 +103,13 @@ begin
  begin
   perform d_directory('people'); raise exception 'account directory leaked';
  exception when others then if sqlerrm <> 'FORBIDDEN' then raise; end if; end;
+ -- A hospital queue is an affiliation summary, never a document transport.
+ if exists (
+   select from jsonb_array_elements(d_dashboard('queue')) q
+   where q->>'kind' is distinct from 'affiliation'
+      or q - array['id','name','kind','status','invitation','doctorId','department',
+                   'registration','licence','createdAt']::text[] <> '{}'::jsonb
+ ) then raise exception 'unexpected hospital verification fields'; end if;
  if exists(select from d_feed_signal) then raise exception 'hospital sees signal'; end if;
  if d_dashboard('queue')::text like '%'||r||'%' then raise exception 'queue leaked'; end if;
  perform d_dashboard('hospital');
@@ -123,6 +130,11 @@ begin
  if not exists(select from d_feed_signal) then raise exception 'main admin cannot monitor'; end if;
  perform d_directory('people'),d_directory('hospital'),d_directory('laboratory'),d_directory('flags');
  perform d_dashboard('platform'),d_dashboard('activity'),d_dashboard('emergency'),d_dashboard('queue');
+ -- A case listing must not distribute preview credentials or storage paths.
+ if exists (
+   select from jsonb_array_elements(d_dashboard('queue')) q
+   where q - array['id','kind','name','status','createdAt']::text[] <> '{}'::jsonb
+ ) then raise exception 'unexpected main admin verification fields'; end if;
  perform review_clinic_application(c,'approve','');
  perform review_clinic_application(c,'suspend','Review needed');
  perform review_clinic_application(c,'reinstate','Review completed');
