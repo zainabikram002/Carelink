@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Check, ChevronDown, ChevronUp, ClipboardList, Clock3, FileText, FlaskConical, Info, MessageSquareText, Pill, Sparkles, X, type LucideIcon } from 'lucide-react'
-import type { MedicalRecord } from '../../../contract/types'
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, ClipboardList, Clock3, FileText, FlaskConical, Info, MessageSquareText, Pill, Sparkles, X, type LucideIcon } from 'lucide-react'
+import type { TimelineItem } from '../../../contract/types'
 import { AccessibleActionDialog } from '../AccessibleActionDialog'
 import { limitation, taskForRecord, type PatientInsight, type PatientTask, type SourceField } from './insights'
 import type { LaboratoryExplanationRow } from './lab'
@@ -9,7 +9,7 @@ import { explainSelectedRecord } from './reader'
 import './insights.css'
 
 const actions: Record<PatientTask, { title: string; description: string; icon: LucideIcon }> = {
-  patient_lab_explanation: { title: 'Understand this report', description: 'Understand what each test measures and what your results say, in simple words.', icon: FlaskConical },
+  patient_lab_explanation: { title: 'Understand this report', description: 'Choose a test from your report for a simple explanation.', icon: FlaskConical },
   patient_consultation_explanation: { title: 'Understand my consultation', description: 'See what your doctor recorded, organized into easy-to-read sections.', icon: ClipboardList },
   patient_medication_instructions: { title: 'My medicine instructions', description: 'Find the medicine instructions recorded by your doctor.', icon: Pill },
 }
@@ -64,17 +64,47 @@ function LabResultCard({ row }: { row: LaboratoryExplanationRow }) {
   </article>
 }
 
+function testChoiceLabel(test: string) {
+  if (test.toLowerCase() === 'white blood cell count') return 'White blood cell count (WBC)'
+  if (test.toLowerCase() === 'red blood cell count') return 'Red blood cell count (RBC)'
+  return test
+}
+
 function LabExplanation({ result }: { result: Extract<PatientInsight, { task: 'patient_lab_explanation' }> }) {
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const shouldFocus = useRef(false)
+  const selected = selectedIndex === null ? undefined : result.rows[selectedIndex]
+  useEffect(() => {
+    if (shouldFocus.current) {
+      shouldFocus.current = false
+      heading.current?.focus()
+    }
+  }, [selectedIndex])
+
+  function choose(index: number | null) {
+    shouldFocus.current = true
+    setSelectedIndex(index)
+  }
+
   return <>
     {result.incomplete && <div className="ai-notice" role="status"><Info size={20} aria-hidden="true"/><div><strong>{result.rows.length ? 'Some results could not be explained' : 'Not enough information to explain this report'}</strong><p>{result.rows.length ? 'Some entries do not have clear recorded details.' : 'We do not have enough recorded test details to compare your results.'} View the original report and ask your laboratory if you need help. We will not guess results from an attachment.</p></div></div>}
-    {result.rows.length > 0 && <section className="ai-results">
-      <h3 className="ai-section-heading">Your report, in simple words</h3>
-      <p className="ai-section-intro">See what each test checks and how your result compares with the range provided by your own laboratory.</p>
-      <div className="ai-result-grid">{result.rows.map((row,index) => <LabResultCard key={`${row.test}-${index}`} row={row}/>)}</div>
-      <div className="ai-interpretation-note"><Info size={18} aria-hidden="true"/><p>A result outside the lab’s range does not, by itself, tell you whether you have a health condition. Your clinician can interpret your report with the rest of your medical history.</p></div>
-      <Disclosure title="View original report values" description="Recorded results, units, reference ranges and laboratory flags.">
-        <OriginalLabValues rows={result.rows}/>
-      </Disclosure>
+    {result.rows.length > 0 && <section className="ai-results ai-lab-results">
+      {selected && <button type="button" className="ai-back-choice" onClick={() => choose(null)}><ArrowLeft size={17} aria-hidden="true"/> Choose another test</button>}
+      <h3 ref={heading} tabIndex={-1} className="ai-section-heading">{selected ? 'Your test, explained' : 'What would you like to understand?'}</h3>
+      {selected ? <div key={selectedIndex}>
+        <p className="ai-section-intro">Here’s what this test checks and what the recorded result means.</p>
+        <LabResultCard row={selected}/>
+        <div className="ai-interpretation-note"><Info size={18} aria-hidden="true"/><p>A result outside the lab’s range does not, by itself, tell you whether you have a health condition. Your clinician can interpret your report with the rest of your medical history.</p></div>
+        <Disclosure title="View original report values" description="See only this test’s exact result, unit, range and flag.">
+          <OriginalLabValues rows={[selected]}/>
+        </Disclosure>
+      </div> : <>
+        <p className="ai-section-intro">Select a test to see its explanation, one at a time.</p>
+        <div className="ai-test-choices">{result.rows.map((row, index) => <button type="button" key={`${row.test}-${index}`} className="ai-test-choice" onClick={() => choose(index)}>
+          <span className="ai-test-icon"><FlaskConical size={19} aria-hidden="true"/></span><span>{testChoiceLabel(row.test)}</span><ChevronRight size={19} aria-hidden="true"/>
+        </button>)}</div>
+      </>}
     </section>}
     {result.source.reviewStatus === 'reviewed_by_doctor' && <p className="ai-notice">This report has been marked doctor reviewed. The doctor’s interpretation is not included here; check the original clinical record.</p>}
   </>
@@ -145,11 +175,12 @@ function SourceCard({ source }: { source: PatientInsight['source'] }) {
   </div>
 }
 
-/** Mounted only on a selected owned record in development mock mode. No provider call. */
-export function PatientExplainer({ record }: { record: MedicalRecord }) {
+/** Timeline action for a patient record in development mock mode. Loads an authorized record on demand. */
+export function PatientExplainer({ record, onViewOriginalRecord }: { record: Pick<TimelineItem, 'id' | 'title' | 'recordType' | 'recordSource'>; onViewOriginalRecord: () => void }) {
   const task = taskForRecord(record)
   const [state, setState] = useState<{ status: 'closed' | 'loading' | 'error' } | { status: 'ready'; insight: PatientInsight }>({ status: 'closed' })
   const generation = useRef(0)
+  const recordDescriptionId = useId()
   const panelId = useId()
   const titleId = useId()
   const descriptionId = useId()
@@ -168,9 +199,9 @@ export function PatientExplainer({ record }: { record: MedicalRecord }) {
       if (generation.current === request) setState({ status: 'error' })
     }
   }
-  return <section className="ai-insight-card" aria-label={action.title}>
-    <div className="ai-card-header"><span className="ai-icon"><Icon size={22} aria-hidden="true"/></span><div className="min-w-0"><p className="ai-kicker"><Sparkles size={12} aria-hidden="true"/> CareLink Insights · demo</p><h3>{action.title}</h3><p>{action.description}</p></div></div>
-    <button className="b-button b-button-primary mt-4 w-full gap-2" type="button" aria-haspopup="dialog" aria-expanded={state.status !== 'closed'} aria-controls={state.status !== 'closed' ? panelId : undefined} onClick={() => void open()}><BookOpen size={16} aria-hidden="true"/> {action.title}</button>
+  return <>
+    <span id={recordDescriptionId} hidden>{record.title}</span>
+    <button className="ai-record-action" type="button" aria-describedby={recordDescriptionId} aria-haspopup="dialog" aria-expanded={state.status !== 'closed'} aria-controls={state.status !== 'closed' ? panelId : undefined} onClick={() => void open()}><Sparkles size={17} aria-hidden="true"/> <span>{action.title}</span></button>
     {state.status !== 'closed' && <AccessibleActionDialog id={panelId} labelledBy={titleId} describedBy={descriptionId} onClose={close} panelClassName="ai-dialog" lockBackgroundScroll>
       <div className="ai-dialog-header">
         <span className="ai-dialog-icon"><Icon size={28} aria-hidden="true"/></span>
@@ -185,8 +216,8 @@ export function PatientExplainer({ record }: { record: MedicalRecord }) {
       </div>
       <div className="ai-dialog-footer">
         <p>Fictional demo · No records sent to AI.</p>
-        <button type="button" className="b-button b-button-secondary" onClick={close}>Return to original record &amp; attachments</button>
+        <button type="button" className="b-button b-button-secondary" onClick={() => { close(); onViewOriginalRecord() }}>View original record &amp; attachments</button>
       </div>
     </AccessibleActionDialog>}
-  </section>
+  </>
 }
