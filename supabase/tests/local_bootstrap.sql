@@ -24,6 +24,9 @@ $$;
 create function auth.uid() returns uuid language sql stable as $$
   select (auth.jwt()->>'sub')::uuid
 $$;
+create function auth.role() returns text language sql stable as $$
+  select auth.jwt()->>'role'
+$$;
 grant usage on schema auth to authenticated, anon, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;

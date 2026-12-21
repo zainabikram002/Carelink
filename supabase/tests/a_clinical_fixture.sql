@@ -1,5 +1,7 @@
 -- Local integration only. Simulate a single synthetic allergy and acknowledgement
 -- of a write. There is no real record store. Reads and reviews fail closed.
+create function public.c_doctor_shared_details(uuid,uuid,uuid) returns jsonb language sql as $$ select '[]'::jsonb $$;
+revoke all on function public.c_doctor_shared_details(uuid,uuid,uuid) from public,anon,authenticated,service_role;
 create function public.c_demo_allergy_tags(p uuid) returns jsonb language sql stable as $$
   select case when p='10000000-0000-4000-8000-000000000041'::uuid
     then '["demo-penicillin-allergy"]'::jsonb end

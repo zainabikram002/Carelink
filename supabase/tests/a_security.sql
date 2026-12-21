@@ -35,6 +35,21 @@ insert into public.doctor_hospital_affiliations(doctor_id,hospital_id,initiated_
 insert into public.patients(id,user_id,carelink_id,identity_hash)
   select pg_temp.uid(40+n),pg_temp.uid(n),'CL-TEST-' || n,sha256(convert_to(n::text,'UTF8'))
   from generate_series(1,3) n;
+-- Seed only the synthetic patient inside this rollback-only test transaction.
+do $fixture$
+begin
+  if to_regclass('carelink_private.b_demo_allergy_allowlist') is not null then
+    insert into carelink_private.b_demo_allergy_allowlist(patient_id,allergy_tags)
+      values(pg_temp.uid(41),'["demo-penicillin-allergy"]');
+    insert into public.b_medical_records(patient_id,record_type,record_source,event_date,title,author_user_id,visibility)
+      values(pg_temp.uid(41),'imaging','lab_submitted',now(),'Synthetic scan',pg_temp.uid(6),'shared'),
+            (pg_temp.uid(41),'imaging','lab_submitted',now(),'Private scan',pg_temp.uid(6),'private');
+    insert into public.b_medical_records(id,patient_id,record_type,record_source,event_date,title,author_user_id,visibility,review_status)
+      values(pg_temp.uid(690),pg_temp.uid(41),'lab','patient_uploaded',now(),'Test upload',pg_temp.uid(1),'shared','unreviewed');
+    insert into public.b_record_attachments(record_id,object_path,file_mime,file_bytes,file_sha256)
+      values(pg_temp.uid(690),pg_temp.uid(41)::text||'/example.pdf','application/pdf',5,repeat('8',64));
+  end if;
+end $fixture$;
 create function pg_temp.bind(n int, website text, wanted public.user_role) returns jsonb
 language plpgsql as $$
 declare reservation jsonb;
@@ -208,8 +223,21 @@ begin
       values(pg_temp.uid(300+n),pg_temp.uid(33),pg_temp.uid(30),
         now()+make_interval(hours=>n+3),now()+make_interval(hours=>n+3,mins=>30));
     perform pg_temp.claims(1);
+    assert exists(select from jsonb_array_elements(public.c_bookable_providers()) entry
+      where entry->>'doctorId'=pg_temp.uid(33)::text and entry#>>'{location,id}'=pg_temp.uid(30)::text
+        and not entry ?| array['email','phone','registrationNumber']);
     booking := (public.book_appointment(pg_temp.uid(300+n),pg_temp.uid(41),'Test','Synthetic purpose')->>'id')::uuid;
     assert not exists(select from public.access_sessions where appointment_id=booking);
+    perform pg_temp.claims(4);
+    assert exists(select from jsonb_array_elements(public.list_appointments()) item
+      where item->>'id'=booking::text and item->>'patientId'='Masked'
+        and item->>'purpose'='' and item->>'visitType'='' and not item ? 'cancellationReason');
+    assert exists(select from jsonb_array_elements(public.list_appointment_slots(pg_temp.uid(33),pg_temp.uid(30))) item
+      where item->>'id'=pg_temp.uid(300+n)::text and not item ? 'patientId');
+    begin
+      perform public.list_appointment_slots(pg_temp.uid(33),pg_temp.uid(31));
+      raise exception 'Foreign hospital slots disclosed';
+    exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
     perform pg_temp.claims(3);
     begin
       perform public.request_access(booking::text,'appointment','Test',ctx||jsonb_build_object('id',pg_temp.uid(31)));
@@ -241,6 +269,24 @@ begin
     reset role;
     assert grant_data->>'patientId'=pg_temp.uid(41)::text and grant_data->>'scope'='shared';
     assert public.c_clinical_context(pg_temp.uid(41),'clinical_write')->>'sessionId'=grant_data->>'id';
+    assert public.c_clinical_context(pg_temp.uid(41),'chart_read')->>'sessionId'=grant_data->>'id';
+    perform pg_temp.no_clinical_access(pg_temp.uid(42),'report_read');
+    begin
+      perform public.c_clinical_event('patient.chart_read',jsonb_build_object(
+        'patientId',pg_temp.uid(41),'sessionId',pg_temp.uid(99)));
+      raise exception 'Accepted wrong session';
+    exception when raise_exception then assert sqlerrm='NO_ACTIVE_SESSION',sqlerrm; end;
+    if to_regprocedure('public.c_get_patient_chart(uuid,uuid)') is not null then
+      if to_regclass('public.b_medical_records') is not null then
+        assert (select count(*)=1 and bool_and(item->>'title'='Synthetic scan')
+          from jsonb_array_elements(public.c_get_patient_chart(pg_temp.uid(41),(grant_data->>'id')::uuid)->'records') item
+          where item->>'kind'='imaging');
+      else
+        perform public.c_get_patient_chart(pg_temp.uid(41),(grant_data->>'id')::uuid);
+      end if;
+      assert exists(select from public.audit_logs where action='patient.chart_read'
+        and metadata->>'sessionId'=grant_data->>'id' and entity_id=pg_temp.uid(41));
+    end if;
     perform pg_temp.no_clinical_access(pg_temp.uid(42),'clinical_write');
     if n=1 and to_regprocedure('public.check_prescription_safety(uuid,text,text)') is not null then
       set local role authenticated;
@@ -250,7 +296,38 @@ begin
         raise exception 'Missing override';
       exception when raise_exception then assert sqlerrm='OVERRIDE_REQUIRED',sqlerrm; end;
       perform public.create_prescription(pg_temp.uid(41),sample,'Synthetic override explanation');
-      assert public.get_active_medications(pg_temp.uid(41))='[]'::jsonb;
+      if to_regclass('public.b_medical_records') is null then
+        assert public.get_active_medications(pg_temp.uid(41))='[]'::jsonb;
+      else
+        assert jsonb_array_length(public.get_active_medications(pg_temp.uid(41)))=1
+          and public.get_active_medications(pg_temp.uid(41))->0->>'drug'='Amoxicillin (demo)';
+        declare
+          consultation uuid;
+          prescription uuid:=(public.get_active_medications(pg_temp.uid(41))->0->>'id')::uuid;
+          report jsonb;
+        begin
+          assert jsonb_array_length(public.b_list_doctor_timeline(pg_temp.uid(41),'{"type":"imaging"}',1)->'items')=1;
+          begin
+            perform public.create_medical_record(pg_temp.uid(41),'consultation',
+              '{"date":"2026-12-19","chiefComplaint":"Test"}',ctx||jsonb_build_object('id',pg_temp.uid(31)));
+            raise exception 'Wrong workplace accepted';
+          exception when insufficient_privilege then assert sqlerrm='NO_ACTIVE_SESSION',sqlerrm; end;
+          begin
+            perform public.create_medical_record(pg_temp.uid(41),'consultation',
+              '{"date":"2026-12-19","chiefComplaint":"Test"}',ctx||jsonb_build_object('userId',pg_temp.uid(3)));
+            raise exception 'Browser-supplied actor accepted';
+          exception when insufficient_privilege then assert sqlerrm='NO_ACTIVE_SESSION',sqlerrm; end;
+          consultation:=(public.create_medical_record(pg_temp.uid(41),'consultation',
+              '{"date":"2026-12-19","chiefComplaint":"Test"}',ctx)->>'id')::uuid;
+          assert consultation is not null;
+          assert public.create_medical_record(pg_temp.uid(41),'diagnosis',
+            jsonb_build_object('date','2026-12-19','name','Fictional','consultationId',consultation),ctx)->>'id' is not null;
+          report:=public.create_report_review(pg_temp.uid(690),'Test review');
+          assert report->>'recordId' is not null;
+          assert public.stop_prescription(prescription,'Fictional stop reason')->>'status'='stopped';
+          assert public.get_active_medications(pg_temp.uid(41))='[]'::jsonb;
+        end;
+      end if;
       reset role;
       assert exists(select from public.audit_logs where action='prescription.override'
         and actor_user_id=pg_temp.uid(3) and metadata->>'sessionId'=grant_data->>'id');
@@ -269,6 +346,7 @@ begin
     perform pg_temp.claims(3);
     assert not public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'shared');
     perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
+    perform pg_temp.no_clinical_access(pg_temp.uid(41),'chart_read');
     assert exists(select from public.access_sessions where appointment_id=booking and ended_at is not null);
     assert (select count(*) from public.notifications where entity_id=booking and type='appointment.'||outcome)=2;
     begin
@@ -381,6 +459,7 @@ begin
   assert not has_function_privilege('authenticated','public.a_confirm_private(uuid,uuid,uuid,text)','EXECUTE');
   perform pg_temp.claims(3);
   assert public.c_clinical_context(pg_temp.uid(41),'medications_read')->>'role'='doctor';
+  perform pg_temp.no_clinical_access(pg_temp.uid(41),'chart_read');
   perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
   assert not has_function_privilege('authenticated','public.has_private_emergency_access(uuid,uuid,text)','EXECUTE');
   assert pg_temp.bind(8,'portal','doctor')->>'ok'='true';

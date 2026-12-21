@@ -1,4 +1,12 @@
-# Zayan · Module A · Day 5 standalone verification
+# Zayan · Module A · A2 local build
+
+On `feature/core-security` from `1e1314d0d537f126305fc4802bdd247843ae03fb`. Local commits `62a0e82` (B mock factory), `fcc5d75` (four-module runner) and `daf4f47` (trusted enrollment, provider and chart bridges) are ready for code review. Integration remains blocked. No push, shared merge or hosted changes. Both local sites remain in mock mode.
+
+The [A2 handoff and draft PR](A2_HANDOFF.md) lists the proposed 121000 A slot, remaining evidence and hospital onboarding requirements, owner actions and deployment procedure. The hosted ledger has not been verified. The team must resolve B’s purge function return type and pending factory, C’s strict errors, and B/D version collisions. Do not deploy the SQL or expose enrollment grants. Recheck the new B/C/D commits and approved contracts before integration.
+
+See [verification results](SECURITY_TESTS.md) for local checks and [team runner](TEAM_INTEGRATION.md) for reproduction. Earlier phases below are historical.
+
+## Day 5 standalone verification
 
 GitHub accepted the 20 local commits through `3f69f27` on `feature/core-security`. Main stayed at `3051ad1`. Follow-up commits `03f29a3` and `4db403e` add production browser checks, a same-origin asset fix and a repeatable [mock demo recording](DEMO.md). No teammate branch, hosted database or deployment was changed.
 
@@ -121,3 +129,71 @@ The original project was prepared locally. The review branch is based on the tea
 Use git log --oneline for the current branch tip.
 
 See the [team review checklist](FOUNDATION_REVIEW.md) for open foundation decisions. Optional work remains behind the Day 3 gate.
+
+## Phase 2.5 | Local integration corrections
+
+7c2ec44 routes pending affiliation to the private D helper via a new
+121500 migration. faf9282 binds C and D mocks to workspace authentication,
+updates the foundation assertions and recognizes the two reviewed mock
+index revisions in the team runner. A typecheck, ESLint, 45 Vitest tests
+and both builds passed. A stays local. Review docs/A2_HANDOFF.md with B/C/D.
+
+The isolated snapshot used A faf9282, C 8083b4b, D 6337043 and B 29d9404
+(dfcb539 changes only documentation). A's reviewed mock composition was
+retained. The first assembly lacked D's test packages. With D's package
+files, matching cached lockfile dependencies and Tailwind config, strict
+TypeScript, all 207 Vitest tests across 29 files, both production builds
+and two build isolation checks passed. Manual snapshot, not a passing
+migration gate. No hosted changes or integration merges.
+
+Disposable PostgreSQL 15 ran the A and D migrations and all four C P0
+drafts with test-only B clinical helpers. Enrollment, pending hospital
+affiliation, security, D tests, repeated scheduler and seed checks and the
+booking race passed. All 30 public tables had RLS enabled. Live verification
+is BLOCKED by the trusted evidence service, B clinical helpers and protected
+files, unknown applied history, the duplicate 090000 version and B 42P13.
+Hold all four drafts and both P1 reservations. See the handoff for details.
+
+## Phase 2.6 | Local review
+
+6cca1bb adds service-only grant staging and owner-bound completion. The
+Edge Function is disabled by default. Trusted evidence processing, private
+storage controls and cleanup remain prerequisites. 3bfd650 composes the
+booking adapters, preserves the shared mock store and checks admin privacy.
+See docs/A2_HANDOFF.md. A typecheck, ESLint, 48 tests, both builds and
+Deno check for a-doctor-enrollment passed.
+
+Combined A 3bfd650, C d0c2344, B dfcb539 and D d3e06a7 in an isolated
+snapshot using matching cached dependencies. Preserved the reviewed D
+administration exports alongside A's data composition. Strict TypeScript,
+232 Vitest tests in 33 files and both production builds including two
+isolation checks passed. This was a manual snapshot. No hosted operations,
+PR merges, full clean-install runner or browser run in this pass.
+
+Local PostgreSQL 15 passed A/D migrations, four C P0 drafts, registration,
+hospital scoping and masking, security, job, seed and booking race checks.
+All 30 tested public tables had RLS enabled. B clinical helpers were test
+fixtures. B's version collision, purge repair and real clinical helpers
+remain open at dfcb539. The reported empty public schema and missing ledger
+do not establish manual migration history. Hold deployment and P1.
+
+## Phase 2.7 | Integration review
+
+96f0dae updates the disposable Auth role helper and tests real shared
+imaging, active medications, fictional allergy override, consultation,
+diagnosis, review, prescription stopping, wrong workplaces and forged
+actor rejection. The allergy fixture rolls back and is never a live seed.
+
+The isolated snapshot used A 96f0dae, B 5cfa778, C eea8cfe and D d3e06a7.
+With cached lockfile-matched dependencies, strict TypeScript, ESLint,
+233 Vitest tests, 110 Node tests, Portal and Admin builds, two build
+isolation checks, 20 mock browser tests and two separate B dialog tests
+passed. This was a local combined snapshot, not a hosted or clean-install run.
+
+PostgreSQL 15 passed the ordered A/B/D migrations and four C P0 drafts
+with real B clinical helpers. The B lab test, D admin test, enrollment,
+security, repeated jobs and seeds, and three-connection booking race passed.
+All 40 public tables had RLS enabled. Supabase Auth and Storage metadata
+were simulated locally. No actual file transfer or hosted deployment.
+Ready for PR review. Require review of shared exports, migration history
+and C draft promotion before any shared deployment.

@@ -1,0 +1,117 @@
+# Ayesha · Module D · integration review
+
+## Phase 3.2 — A+D ready for review
+
+Started at d3e06a7c7491812362791f96f975a6eb9d16a81f. Merge a867f74 brought approved integration/team 4a858620ea3cb716d5fff9fad1a8208b044dc6bc into feature/admin-portals. The only conflict was src/data/mock/index.ts. A's composer already passes both D arguments and owns session-bound B and the single C store. Kept it intact. src/data/index.ts combined both export sets automatically. Preserved D's admin-only Supabase adapter, frozen contracts and migration versions.
+
+ad3c80e wires the 13 portal routes into the existing shell. Registration and protected screens have pending states until B and C arrive. A's authentication, session management and RequireRole remain intact. Landing, administration switching, hospital and main admin route restrictions and private metadata were checked with mock browser journeys.
+
+- npm ci and npm ls --depth=0 passed. Strict TypeScript, ESLint, 114 Vitest tests including 66 D tests, 21 Playwright tests, both production builds, two build assertions and four offline release checks passed. Verified both SPA redirects and generated Netlify headers.
+- Local PGlite with pgcrypto and btree_gist ran bootstrap and ordered A+D migrations. d_admin, a_enrollment, a_trusted_enrollment, a_security, a_jobs and a_seed completed. Job installation and fictional seed ran twice. Auth, job dispatch and external services were simulated. C-dependent SQL paths remain for the combined candidate.
+- A separate snapshot with C e175b62 passed TypeScript and 15 adapter tests including D slot creation. No B/C implementation was copied into this branch.
+- A should review route placement and retain trusted enrollment gates. B supplies patient and lab mounts. C supplies doctor, booking, scoped hospital schedules and clinical providers. See [routing handoff](ROUTES_D.md) and [Netlify checklist](DEPLOYMENT_D.md). Repeat integrated checks after the remaining PRs. No deployment or hosted migration.
+
+## Phase 2.6 — ready for Module D review
+
+Started from 0302766 on feature/admin-portals. Fetched A 417651d, B dfcb539 and C b17ef5a. Previous phases below are historical. A has corrected the private enrollment call. No changes to auth, contracts, the shared composer, migrations, hosted data or deployments.
+
+- cdc4324 adds 13 injectable portal routes with role checks and loading feedback. c46a266 connects both admin shells to A's switch and sign-out operations, makes the mobile sidebar scrollable, supports Escape, confines the demo label to mock mode and validates scheduling eligibility and future times.
+- Standalone strict TypeScript and ESLint passed. 110 Vitest tests passed including 66 D tests. 20 mock Chromium tests passed including mobile sign-out on role change and clinic approval. Auth tests cover suspended accounts and approved, unapproved and unauthorized workplaces. No live workplace selector was added.
+- Both production builds, two build assertions and four offline release tests passed. Verified both generated SPA fallbacks and four security headers against [deployment instructions](DEPLOYMENT_D.md). Hosted settings were not inspected.
+- [Routing handoff](ROUTES_D.md) records isolated combined strict TypeScript, 21 Chromium visits and one D/C adapter test. Doctor data used synthetic props. Clinical and emergency checks covered restricted states only. Standalone D does not mount absent B or C modules.
+- Disposable PGlite passed D admin and A enrollment SQL tests. C appointments initially lacked btree_gist in the local harness. Enabled the bundled extension there and reran with pgcrypto, A and D migrations, C appointments and both SQL tests successfully. No changes to shared SQL.
+- Next review the combined mounts with A, B and C. Remaining work requires trusted registration staging, scoped clinical and workplace providers, B/C integrated screens and masked hospital listing APIs for existing bookings. Keep Phase 3 and deployment on hold.
+
+## Phase 2.5 — ready for Module D review
+
+Started on feature/admin-portals at 6337043. Reviewed A d9e54f7, B dfcb539 and C eb65b10 without merging. No changes to auth, shared contracts, mock composition or hosted services. Phase 2 history below predates the push.
+
+- 585844e adds doctor ID and department to the scoped affiliation queue in the unapplied D migration, keeps enrollment private, and strengthens SQL assertions. Admin changes cover decision context, stale queue and emergency results on errors, account action eligibility, responsive wrapping and review feedback.
+- Hospital schedules prepare slot creation using Karachi input and UTC payloads for verified approved affiliates. C's placeholder keeps creation unavailable on this branch. C must supply booking integration and scoped list operations for existing slots, masked bookings, editing, deletion and cancellation.
+- Strict TypeScript, ESLint, 93 Vitest tests including 49 D tests, both production builds, two asset/header checks, 18 mock Playwright tests and four offline release checks passed. Slot writes used a local test double. Local PGlite bootstrap, migrations and d_admin.sql passed, including hospital eligibility, queue fields, notification scope and denial of privileges.
+- The unmodified A registration rehearsal failed with AFFILIATION_UNAVAILABLE. Repeating with only the two private schema references corrected outside Git passed. A must update both calls, coordinate verification evidence access, and compose the shared adapters. B and C routes await integrated providers. Nine isolated export and path matches passed. No full combined browser run or hosted SQL validation.
+- See [route and helper handoff](ROUTES_D.md) and [deployment instructions](DEPLOYMENT_D.md). Keep P1/P2 gated. Next step is team review and combined testing after the initial PRs.
+
+## Phase 2 first pass
+
+The approved integration/team baseline `1e1314d0d537f126305fc4802bdd247843ae03fb` was already in
+`feature/admin-portals`. No merge needed. Phase 2 changes are local only. Mock mode remains enabled.
+No shared database changes, auth edits, frozen contract edits, or B/C component imports.
+
+- `d14c51b` moves the D migration to 20261219120500 and adds the private pending
+  affiliation helper for review. The helper is not wired to registration. A must validate
+  the trusted caller, doctor record ID and execution order before integration.
+- `bbd3e53` isolates dashboard query state by session context, checks admin scope, removes
+  emergency reasons and clinical categories from mock data, gates demo actions and connects
+  all eight affiliation and clinic methods to session-aware mock workflows.
+- [Route and component handoff](ROUTES_D.md) covers A, B and C. The existing role route
+  slots stay reserved until those components reach integration/team. C booking and A's
+  trusted registration call remain outstanding. Clinic info resubmission needs agreement.
+- Strict TypeScript, ESLint, 90 Vitest tests (including 46 D tests), both production builds
+  and two asset/header checks passed. Disposable PGlite with pgcrypto ran the bootstrap,
+  the migrations available on this branch and d_admin.sql successfully. This includes
+  helper privileges, pending status, duplicate handling, validation, auditing and recipients.
+  No combined team database or hosted Supabase validation was performed here.
+- All 18 mock browser tests passed, including /signin navigation, both admin route denials
+  and masked emergency details. One rerun stopped before tests due to a stale Vite process
+  lock. After confirming the old process had exited, both servers were restarted for the
+  successful full run. Four offline release guard checks passed.
+- Next step is team review of the helper and mock composer. Wait for authorization before
+  publishing, applying migrations or starting Phase 3.
+
+## Run the fictional demonstration
+
+Use Node 24 and npm 11. Run `npm ci` and start `npm run dev:portal` and
+`npm run dev:admin` in separate terminals. Development defaults to mock mode.
+The portal serves the landing page at /, public sign-in at /signin and the development gallery at /ui/gallery.
+The separate Administration site starts at staff sign-in. Use demo details only.
+
+1. Sign in as Hospital admin. Review Dr. Noor Aziz under Doctor affiliations and approve.
+   Confirm the row changes. Open Schedules and bookings for the fictional calendar.
+2. Sign out, select CareLink Admin and sign in. Open Verification queue and approve
+   Dr. Adeel Abbas. The licence decision does not grant a hospital affiliation.
+3. In Audit and emergency review, open Demo tools. Test Log Integrity affects only the
+   sample log. Reset it, simulate an emergency and check the alert and masked identifier.
+4. The demo state is local to the loaded page. Reloading resets changes.
+   Do not present it as cross-device or live Supabase evidence.
+
+## Implementation
+
+- de44330 adds the landing page, shared styles, controls, masking, formatting and gallery.
+- 3fab6d0 adds the eight affiliation and clinic RPCs from PRD page 23, private projections,
+  role-scoped queues and directories, investigation notes and a restricted emergency refresh signal.
+- 88031d1 integrates both dashboards with the shared session and role guards, adds mock journeys
+  and connects separate live screens to the shared API. Shared contracts and A migrations are unchanged.
+- Live account suspension calls A's confirmation helper. Organisation provisioning uses A's existing-account RPC.
+  The live audit page subscribes to refresh signals and polls every five seconds. Only the authenticated
+  metadata API returns masked emergency rows. Demo integrity controls stay out of production.
+
+## Previous checks before Phase 2
+
+- Original standalone harness after npm install, 38 tests passed.
+- npm run check passed, including strict TypeScript, ESLint, 84 Vitest tests and both
+  builds with two production asset and header checks.
+- npm run test:release passed all four offline sign-in guard checks using system Chromium.
+- Playwright with system Chromium and both mock Vite sites, 17 passed. Selected pages
+  checked for horizontal overflow at 1280, 1024, 768 and 390 pixels.
+- Disposable PGlite PostgreSQL with pgcrypto ran supabase/tests/local_bootstrap.sql,
+  all migrations in order, then supabase/tests/d_admin.sql. All completed. The test
+  uses fictional sessions, checks duplicate requests, hospital isolation, clinic transitions,
+  log integrity and signal permissions, then rolls back. Never run the bootstrap on hosted Supabase.
+
+## Review and dependencies before release
+
+- Confirm with A and C that accepting a hospital invitation approves the affiliation.
+  Doctor privileges still require separate checks. Clinic applications require payload.name.
+  Confirm re-submission after a clinic information request and the approved evidence fields.
+- Review D's d_dashboard, d_directory and refresh subscription helpers for inclusion in
+  the shared API. DApi in src/data/d-types.ts is a dashboard mock interface only.
+- C's booking adapter on this base is pending. The live schedules view and appointment
+  totals need the scoped slot listing and management contract. No direct table reads.
+- A needs to confirm the secure verification document preview and password re-entry
+  contract for policy edits. Organisation suspension and reactivation need an authorised
+  organisation API. No client-side substitute is enabled. Deferred items include
+  assisted registration, lookups and disputes.
+- Before release, verify the migration, notification delivery, Realtime and account changes
+  on an approved isolated Supabase project. Test with B and C, rehearse the seeded demo
+  and verify both Netlify sites. No hosted credentials were available in this workspace.
