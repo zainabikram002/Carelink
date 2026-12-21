@@ -299,3 +299,25 @@ Supabase-compatible database. Malware scanning, orphan cleanup, rate limits,
 patient enrollment transaction/guardian relation, full emergency expansion,
 and live Auth/Storage/Realtime verification remain outstanding. Keep the
 doctor enrollment feature gate off.
+
+## Phase 3.6R-A | Owner interface review | 2026-12-21
+
+Preserved local commit `e8ce846d3a00c9a711a4e39c0a717095a7a63fa3`. The fetched
+B branch has no `122600` attachment migration; its existing attachment lookup
+is patient-owned. Version `20261219122700` is free in the fetched candidate and
+is proposed for B after A `122600`, pending B's exact source and dependency
+review. Four C drafts remain drafts. See `PHASE36RA_OWNER_HANDOFFS.md` for
+typed doctor registration/evidence interfaces, Ayesha's 60-second Main Admin
+evidence viewer, B's proposed patient registration contract, C's attachment
+adapter requirements, touch-session limits, emergency recipients and the
+site-bundle ownership proposal.
+
+Applied the full ordered A/B/D migration set through A `122600` to an isolated
+PostgreSQL 19 cluster. `a_enrollment.sql`, `a_trusted_enrollment.sql` and
+`a_security.sql` all passed, including evidence-role denial and audit checks.
+This used synthetic Auth and Storage metadata, not hosted Supabase. Full lint,
+typecheck and 273 Vitest tests passed; Vitest excluded test files found in the
+separate temporary C test dependency directory. Both production builds and two
+build-isolation tests passed. The emitted Admin bundle still includes Portal
+and clinical modules; A/D must agree on the shared route and adapter split
+before changing shared composition files.

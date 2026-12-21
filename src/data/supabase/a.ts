@@ -18,7 +18,6 @@ type EmergencyState = { sessionId: string; eventId: string } & (
 export type DoctorEvidenceInput = {
   registrationNumber: string; fullName: string; phone: string; qualification: string; specialty: string
   yearsExperience: number | string; workplace: 'independent' | 'hospital'; hospitalId?: string; department?: string
-  email?: string; password?: string
   verificationConsent: true; documents: { photo: File; licence: File; degree: File }
 }
 
