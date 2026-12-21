@@ -6,7 +6,8 @@ export default defineConfig({
   webServer: ['portal', 'admin'].map((site, i) => ({
     command: `npm run dev:${site}`,
     url: `http://127.0.0.1:${5173 + i}`,
-    env: { VITE_DATA_MODE: 'mock' },
+    // Use the same per-site Vite caches as the auth setup suite.
+    env: { VITE_DATA_MODE: 'mock', CARELINK_SETUP_TEST: '1' },
     reuseExistingServer: process.env.CARELINK_REUSE_SERVERS === '1',
     timeout: 90_000,
   })),
