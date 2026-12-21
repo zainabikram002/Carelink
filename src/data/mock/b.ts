@@ -149,7 +149,7 @@ function makeRecord(input: {
   eventDate: string
   title: string
   provider: string
-  payload?: Record<string, string>
+  payload?: MedicalRecord['payload']
   authorUserId?: UUID
   orgType?: ContextType | null
   orgId?: UUID | null
@@ -195,6 +195,26 @@ function sampleRecords(patientId: UUID, patientUserId: UUID, doctorUserId: UUID,
     const patientUploaded = title === 'Knee X-ray'
     const orgId = provider === 'Central Hospital' ? centralId : isClinic ? clinicId
       : provider === 'City General Laboratory' ? cityLabId : provider === 'Northside Diagnostic Lab' ? northsideLabId : cityId
+    // AI preview data is fictional and confined to mock mode; these intervals
+    // belong to these sample results, not to a general clinical standard.
+    const payload: MedicalRecord['payload'] = { summary: `Fictional ${String(recordType)} information from ${provider}.` }
+    if (title === 'Complete blood count') {
+      payload.results = [
+        { testName: 'Hemoglobin', result: '11.8', unit: 'g/dL', referenceRange: { lower: '12.0', upper: '15.0', unit: 'g/dL', lowerInclusive: true, upperInclusive: true }, abnormalFlag: 'Low' },
+        { testName: 'White blood cell count', result: '7.5', unit: '10^9/L', referenceRange: { lower: '4.0', upper: '10.0', unit: '10^9/L', lowerInclusive: true, upperInclusive: true }, abnormalFlag: 'Normal' },
+        { testName: 'Platelets', result: '410', unit: '10^9/L', referenceRange: { lower: '150', upper: '400', unit: '10^9/L', lowerInclusive: true, upperInclusive: true }, abnormalFlag: 'High' },
+      ]
+    }
+    if (title === 'Annual follow-up') {
+      payload.chiefComplaint = 'Routine fictional follow-up.'
+      payload.findings = 'Follow-up visit documented in the fictional record.'
+      payload.plan = 'Review the recorded report at a follow-up visit.'
+    }
+    if (title === 'Vitamin D supplement') {
+      payload.drug = title
+      payload.frequency = 'Weekly'
+      payload.instructions = 'Fictional demonstration record; complete prescription instructions were not supplied.'
+    }
     return makeRecord({
       id: ids[i]!, patientId, recordType, title, provider, eventDate,
       visibility, recordSource,
@@ -202,7 +222,7 @@ function sampleRecords(patientId: UUID, patientUserId: UUID, doctorUserId: UUID,
       orgId: patientUploaded ? null : orgId,
       authorUserId: patientUploaded ? patientUserId : doctorUserId,
       bodyRegion: title === 'Knee X-ray' ? 'Knee' : title === 'Complete blood count' || title === 'Lipid profile' ? 'Systemic' : null,
-      payload: { summary: `Fictional ${String(recordType)} information from ${provider}.` },
+      payload,
     })
   })
 }
