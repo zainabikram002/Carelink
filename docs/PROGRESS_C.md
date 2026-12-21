@@ -619,3 +619,44 @@ Node 24.24.0 and the existing lockfile dependency snapshot:
 
 The Windows feature branch must still be synchronized to the approved
 baseline and the patch applied and verified there before local commit.
+
+## Phase 3.6C | Appointment navigation and safe closure — batch 2 | 2026-12-21
+
+Fatima verified batch 1 on Windows: 270 Vitest, 111 standalone C/booking
+Node tests, typecheck, ESLint and both builds/artifact checks passed.
+The local batch 1 commit is 6c811b2d5d82fc80953d6850e62888fd764d2f46.
+This patch is based on that exact content, not a new integration baseline.
+
+- Request chart access directly from a scoped appointment detail, or from
+  the clearer My patients list. The existing half-open appointment window
+  helper governs both routes; navigation itself never grants a chart.
+- Preserve unresolved bookings from earlier Karachi calendar days in a
+  Needs outcome tab. Finished/cancelled/no-show visits remain history.
+  Expired bookings do not reacquire clinical access when resolving outcomes.
+- After an unconfirmed outcome/cancellation, block further row actions
+  until the integrated schedule refresh succeeds.
+- Pin initial appointment grant requests to the expected doctor identity.
+  Explicit End access and Switch access conceal records and stop local
+  chart monitoring immediately. An unconfirmed closure shows a retry
+  screen; a late response after navigating away cannot reopen the chart or
+  navigate the new view. Unmount requests best-effort closure, without a
+  duplicate while a close is already pending.
+
+No grant, idle time, revision interval, RPC name, database draft or shared
+route map was changed. This batch does not add live authorization services.
+The current mock Portal still does not fabricate clinical records. A
+failure/timeout during a closure leaves its server status unconfirmed;
+client concealment is not a guarantee of database revocation. A remains
+responsible for enforcing grant expiry, closure and recovery. B/A report,
+emergency and prescription eligibility interfaces are still required.
+
+Local isolated verification (Linux, Node 24.24.0, unchanged lockfile):
+275/275 Vitest (38 files), 112/112 standalone C/booking Node tests, strict
+TypeScript, ESLint, both builds and 2/2 existing artifact checks passed.
+Six mock Portal Chromium scenarios and the intercepted chart-privacy
+scenario passed. The first new browser attempt hit the expected login
+inactivity boundary after a simulated day jump; the test was corrected to
+sign out and sign in at the new simulated time, without weakening guards.
+No hosted services were contacted. PostgreSQL was not rerun; all SQL
+drafts and scheduling serialization remain unchanged. Deployment,
+stronger site-bundle isolation and full live service checks remain gated.

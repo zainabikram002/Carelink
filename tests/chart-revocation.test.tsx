@@ -44,13 +44,14 @@ async function open(ttl = 60000, connected = true) {
   mocks.endAccessSession.mockResolvedValue(undefined)
   mocks.rpc.mockImplementation(async name => name === 'c_get_record_detail' ? detail : snapshot)
   const client = new QueryClient()
+  const back = vi.fn()
   render(<QueryClientProvider client={client}>
-    <AppointmentChart visit={visit} userId="doctor" ctx={ctx} back={vi.fn()} />
+    <AppointmentChart visit={visit} userId="doctor" ctx={ctx} back={back} />
   </QueryClientProvider>)
   fireEvent.click(screen.getByText('Request appointment access'))
   await tick(10)
   if (connected) expect(screen.getByText(record.title)).toBeTruthy()
-  return { snapshot, route, client, stop, signal: (event: Signal) => act(() => send(event)) }
+  return { snapshot, route, client, stop, back, signal: (event: Signal) => act(() => send(event)) }
 }
 
 afterEach(() => {
@@ -253,4 +254,54 @@ test('page hide cancels the pending probe and stops background requests', async 
   await tick(2000)
   expect(mocks.revision).not.toHaveBeenCalled()
   expect(screen.queryByText(record.title)).toBeNull()
+})
+
+test('ending access conceals the expanded chart immediately and never restores it on a failed close', async () => {
+  const { signal, back } = await open()
+  fireEvent.click(screen.getByText('View record'))
+  await tick()
+  expect(screen.getByText('Fictional finding')).toBeTruthy()
+  let reject!: (error: Error) => void
+  mocks.endAccessSession.mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail }))
+  fireEvent.click(screen.getByRole('button', { name: 'End access' }))
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(screen.queryByText('Fictional finding')).toBeNull()
+  expect(screen.getByText('Confirming session closure…')).toBeTruthy()
+  signal('changed')
+  await tick(5000)
+  reject(new Error('Network unavailable'))
+  await tick()
+  expect(screen.getByText(/Session closure could not be confirmed/)).toBeTruthy()
+  expect(back).not.toHaveBeenCalled()
+  expect(screen.queryByText(record.title)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry ending access' }))
+  await tick()
+  expect(back).toHaveBeenCalledTimes(1)
+  expect(screen.getByText('Session ended.')).toBeTruthy()
+  expect(mocks.endAccessSession.mock.calls).toEqual([['grant'], ['grant']])
+})
+
+test('switch access from a denied chart shares the same closure confirmation flow', async () => {
+  const { back } = await open()
+  mocks.revision.mockRejectedValueOnce(new Error('Access denied'))
+  await tick(450)
+  mocks.endAccessSession.mockRejectedValueOnce(new Error('Cannot confirm closure'))
+  fireEvent.click(screen.getByRole('button', { name: 'Switch access' }))
+  await tick()
+  expect(screen.getByText(/Session closure could not be confirmed/)).toBeTruthy()
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(back).not.toHaveBeenCalled()
+  expect(mocks.endAccessSession).toHaveBeenCalledWith('grant')
+})
+
+test('a close response after leaving the chart never navigates the new workspace', async () => {
+  const { back } = await open()
+  let finish!: () => void
+  mocks.endAccessSession.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+  fireEvent.click(screen.getByRole('button', { name: 'End access' }))
+  cleanup()
+  finish()
+  await tick()
+  expect(back).not.toHaveBeenCalled()
+  expect(mocks.endAccessSession).toHaveBeenCalledTimes(1)
 })

@@ -107,6 +107,13 @@ test('appointment uses A access RPC and rejects wrong patient, wrong workplace, 
   expect(requestAccess).toHaveBeenCalledWith(visit.id, 'appointment', 'Scheduled consultation', ctx)
   for (let i = 0; i < 3; i++) await expect(openBookedAppointment(api, visit.id, route.patientId, ctx, () => now)).rejects.toMatchObject({ code: 'FORBIDDEN' })
 })
+test('a replaced doctor cannot request an appointment grant from the old chart route', async () => {
+  const requestAccess = vi.fn().mockResolvedValue(access)
+  const api = { auth: { ...pendingA.auth, getSession: async () => session }, access: { ...pendingA.access, requestAccess } }
+  await expect(openBookedAppointment(api, visit.id, route.patientId, ctx, () => now, 'different-doctor'))
+    .rejects.toMatchObject({ code: 'FORBIDDEN' })
+  expect(requestAccess).not.toHaveBeenCalled()
+})
 test('clinical writes use B context and cannot reuse a stale or different doctor route', async () => {
   let clock = now
   let signedIn: Session = session

@@ -12,6 +12,7 @@ import { DoctorProfessionalProfile } from './pages/DoctorProfile'
 import { DoctorAvailability } from './pages/Availability'
 import { cancelDoctorVisit, visitTime } from './schedule'
 import { AppointmentChart } from './AppointmentChart'
+import { appointmentAccessWindow } from './access-window'
 import { createScopedAppointmentNotifications } from './backend/scoped-notifications'
 import { DoctorNotificationBell, DoctorNotifications, useDoctorNotifications, type NotificationState } from './pages/Notifications'
 import { unreadCount, type DoctorNotificationPort } from './notifications'
@@ -123,16 +124,22 @@ function WorkplaceView({ actor, ctx, doctorId, workplace, view, notificationPort
       locationId={ctx.id} locationKind="clinic" locationName={workplace} eligible mode={data.mode} /> :
     <p>Select your approved private clinic to edit availability.</p>
   if (view === 'patients' || view === 'clinical') {
-    const eligible = rows.filter(r => r.status === 'booked' && now >= Date.parse(r.startsAt) - 86400000 && now < Date.parse(r.startsAt) + 86400000)
+    const eligible = rows.filter(r => appointmentAccessWindow(r.status, r.startsAt, now)).sort((a,b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     if (view === 'clinical') {
       const visit = eligible.find(r => r.id === id)
       return visit ? <AppointmentChart key={JSON.stringify([visit.id, visit.patientId])} visit={visit} ctx={ctx} userId={actor.userId}
         back={() => navigate(home + '/patients')} /> : <p role="alert">No eligible appointment at this workplace.</p>
     }
-    return <section className="space-y-3"><h2 className="font-bold">My patients</h2>
+    return <section className="space-y-3 rounded-card border border-line bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold text-navy">My patients</h2>
+        <button className={button} onClick={() => void query.refetch()}>Refresh</button></div>
+      <p className="text-sm text-muted">Appointments in the current access window at {workplace}. Each chart requires a separate authorized request.</p>
       {!eligible.length && <p>No appointments in the current access window.</p>}
-      {eligible.map(r => <Link className={button + ' block'} key={r.id} to={home + '/patients/' + encodeURIComponent(r.id)}>
-        {visitTime.format(new Date(r.startsAt))} · {r.visitType}</Link>)}</section>
+      {eligible.map(r => <article key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line p-3">
+        <div><h3 className="font-semibold text-navy">Appointment · {r.id.slice(-8)}</h3>
+          <p className="text-sm">{visitTime.format(new Date(r.startsAt))} PKT · {r.visitType}</p></div>
+        <Link className={button} to={home + '/patients/' + encodeURIComponent(r.id)}>Request chart access</Link>
+      </article>)}</section>
   }
   const visits = rows.map(r => ({
     id: r.id, patientLabel: 'Appointment · ' + r.id.slice(-8), visitType: r.visitType, startsAt: r.startsAt,
@@ -148,7 +155,13 @@ function WorkplaceView({ actor, ctx, doctorId, workplace, view, notificationPort
     navigate: screen => navigate(home + (screen === 'schedule' ? '/schedule' : screen === 'patients' ? '/patients' : screen === 'notifications' ? '?inbox=1' : '')),
     notificationCount: notificationState.kind === 'ready' ? unreadCount(notificationState.rows) : undefined,
     focusAppointmentId: params.get('visit') ?? undefined,
-    retry: () => void query.refetch(), canEditClinic: ctx.type === 'clinic',
+    openChart: id => {
+      const visit = rows.find(r => r.id === id)
+      if (visit && appointmentAccessWindow(visit.status, visit.startsAt, Date.now())) {
+        navigate(home + '/patients/' + encodeURIComponent(visit.id))
+      } else void query.refetch()
+    },
+    retry: async () => !(await query.refetch()).isError, canEditClinic: ctx.type === 'clinic',
     recordOutcome: async (visitId, outcome) => {
       const result = await backend.setAppointmentOutcome(visitId, outcome)
       if (result.id !== visitId || result.status !== outcome) throw new Error('Outcome not confirmed')

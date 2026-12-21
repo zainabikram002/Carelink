@@ -26,7 +26,7 @@ test("cancelled visits are hidden and finished visits do not count as waiting",(
   assert.deepEqual(result.history.map(v=>v.id),["23","11","10","9"]);
 });
 test("empty schedule has no invented appointments",()=>{
-  assert.deepEqual(splitSchedule(day([])),{today:[],upcoming:[],history:[],booked:0,checkedIn:0});
+  assert.deepEqual(splitSchedule(day([])),{today:[],upcoming:[],overdue:[],history:[],booked:0,checkedIn:0});
 });
 
 
@@ -68,4 +68,17 @@ test("terminal appointment history is sorted and never counts as a new booking",
   assert.deepEqual(result.history.map(v=>v.id),["23","1"]);
   assert.deepEqual(result.upcoming.map(v=>v.id),["20"]);
   assert.equal(result.booked,0);
+});
+
+
+test("past unresolved appointments remain visible separately from terminal history",()=>{
+  const old={...visit(10),id:"old",startsAt:"2026-12-18T00:00:00Z"};
+  const recent={...visit(11),id:"recent",startsAt:"2026-12-18T18:59:00Z"};
+  const oldClosed={...old,id:"closed",status:"no_show" as const};
+  const result=splitSchedule(day([old,oldClosed,recent,visit(8),visit(20)]));
+  assert.deepEqual(result.overdue.map(v=>v.id),["recent","old"]);
+  assert.deepEqual(result.history.map(v=>v.id),["closed"]);
+  assert.deepEqual(result.today.map(v=>v.id),["8"]);
+  assert.deepEqual(result.upcoming.map(v=>v.id),["20"]);
+  assert.equal(result.booked,1);
 });

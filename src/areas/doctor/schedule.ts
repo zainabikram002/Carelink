@@ -20,10 +20,14 @@ export function splitSchedule(data: DoctorDay) {
   const upcoming = data.visits.filter(v => v.status === "booked" &&
     !ids.has(v.id) && Date.parse(v.startsAt) > now.getTime())
     .sort((a,b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  // An unresolved past visit must not disappear at the local midnight boundary.
+  const overdue = data.visits.filter(v => v.status === "booked" &&
+    !ids.has(v.id) && Number.isFinite(Date.parse(v.startsAt)) && Date.parse(v.startsAt) <= now.getTime())
+    .sort((a,b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
   const booked = today.filter(v => v.status === "booked");
   const history = data.visits.filter(v => v.status !== "booked" && Number.isFinite(Date.parse(v.startsAt)))
     .sort((a,b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
-  return { today, upcoming, history, booked: booked.length,
+  return { today, upcoming, overdue, history, booked: booked.length,
     checkedIn: booked.filter(v => v.checkedIn).length };
 }
 export const visitTime = new Intl.DateTimeFormat("en-GB", {

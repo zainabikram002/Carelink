@@ -18,8 +18,9 @@ async function doctorAt(api: Pick<Api, 'auth'>, ctx: Workplace, now: number) {
 }
 
 /** The server decides eligibility, session opening and time limits. */
-export async function openBookedAppointment(api: AuthAccess, appointmentId: string, expectedPatient: string, ctx: Workplace, clock = Date.now): Promise<AccessSession> {
+export async function openBookedAppointment(api: AuthAccess, appointmentId: string, expectedPatient: string, ctx: Workplace, clock = Date.now, expectedDoctorUserId?: string): Promise<AccessSession> {
   const actor = await doctorAt(api, ctx, clock())
+  if (expectedDoctorUserId !== undefined && actor.userId !== expectedDoctorUserId) throw new ApiError('FORBIDDEN')
   const result = await api.access.requestAccess(appointmentId, 'appointment', 'Scheduled consultation', ctx)
   const current = await doctorAt(api, ctx, clock())
   if (current.userId !== actor.userId || !result || typeof result !== 'object' || !('type' in result) || result.type !== 'appointment' ||
