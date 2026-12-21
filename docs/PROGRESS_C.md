@@ -543,3 +543,23 @@ Starting from 0751c5e on feature/doctor-appointments. Previously, simultaneous i
 Disposable PostgreSQL 15.20 on Windows used the local native launcher in place of the test package's embedded launcher. Two 500-pair standalone runs and one 500-pair combined rehearsal produced one winner and one validation error in every pair, with zero deadlocks. The final standalone suite passed 33 groups including partial overlaps, competing edits, a deletion racing an edit and a clinic insert, and unrelated doctor progress. The separate combined run used A's login, workplace and audit routines and verified 500 slots and 500 matching audit rows. The shared audit append still serializes independently of scheduling. All 27 ordered SQL sources applied on disposable instances with 40/40 public tables under RLS. Booking and lab reservation races passed.
 
 Dependency tree, TypeScript, ESLint, 251 Vitest, 110 standalone Node, 27 Chrome mock scenarios, four intercepted setup tests, both production builds, two isolation checks and four release checks passed. Auth infrastructure, storage metadata and scheduler calls were simulated. No hosted changes. P0 SQL remains in draft locations and P1 remains on hold. Refresh the rehearsal manifest digest for c_appointments.sql before any promotion. Request fresh reviews of the final PR head from C, D and B.
+
+## Phase 3.4H | Patient privacy revocation | 2026-12-21
+
+PR #4 at `2fb102d` still displayed revoked records until a full refresh.
+Zayan's A/C changes in `6383881` and `7e7993b` subscribe before rendering
+clinical content. A signal immediately unmounts the old chart, including
+open details and unsaved drafts. Reconnection requires a fresh authorized
+read. Late responses from an earlier view are ignored. A missing subscription
+keeps the chart hidden. The Portal still requires a live grant for clinical use.
+
+While visible, the chart checks its opaque revision every 400 ms and locks
+if the last check is 900 ms old, measured from request start. The five-second
+clinical refresh remains. The new checks add about 2.5 small requests per
+second per open foreground chart plus a confirmation after each full read.
+Slow connections may require reopening access. Browser stalls and delivery
+delays mean the local timing result cannot guarantee hosted performance.
+
+[Local verification](SECURITY_TESTS.md) passed, including the Chrome test
+for a delivered event and a missed event. Request fresh B, C and D review
+of the same head. Keep the SQL drafts, P1 and hosted deployment on hold.
