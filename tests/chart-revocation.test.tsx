@@ -6,11 +6,11 @@ import { AppointmentChart } from '../src/areas/doctor/AppointmentChart'
 import type { AppointmentWithTime } from '../src/areas/booking/backend/rpc'
 
 const mocks = vi.hoisted(() => ({
-  getSession: vi.fn(), requestAccess: vi.fn(), endAccessSession: vi.fn(), rpc: vi.fn(),
+  watch: vi.fn(), revision: vi.fn(), getSession: vi.fn(), requestAccess: vi.fn(), endAccessSession: vi.fn(), rpc: vi.fn(),
 }))
 vi.mock('../src/data', () => ({
   api: { auth: { getSession: mocks.getSession }, access: mocks },
-  clinicalRpc: mocks.rpc,
+  clinicalRpc: mocks.rpc, watchChartSignals: mocks.watch, readChartRevision: mocks.revision,
 }))
 
 const ctx = { id: 'hospital', type: 'hospital' } as const
@@ -23,13 +23,23 @@ const record = {
 const detail = { data: { record, facts: [{ section: 'notes', text: 'Fictional finding' }] } }
 const tick = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
-async function open(ttl = 60000) {
+type Signal = 'ready' | 'changed' | 'disconnected'
+async function open(ttl = 60000, connected = true) {
+  let send!: (signal: Signal) => void
+  const stop = vi.fn()
+  mocks.watch.mockImplementation((marker: string, listener: typeof send) => {
+    expect(marker).toBe('marker')
+    send = listener
+    if (connected) listener('ready')
+    return stop
+  })
   vi.useFakeTimers()
   const expiresAt = new Date(Date.now() + ttl).toISOString()
   const route = { id: 'grant', patientId: visit.patientId, workplaceId: ctx.id, active: true,
     expiresAt, label: 'Fictional patient', maskedRef: 'CL-**', visit: 'Consultation' }
   const snapshot = { data: { route, records: [record] } }
   mocks.getSession.mockResolvedValue({ active: actor, expiresAt })
+  mocks.revision.mockResolvedValue({ id: 'marker', revision: 'first' })
   mocks.requestAccess.mockResolvedValue({ ...route, ctx, type: 'appointment', scope: 'shared', doctorUserId: 'doctor' })
   mocks.endAccessSession.mockResolvedValue(undefined)
   mocks.rpc.mockImplementation(async name => name === 'c_get_record_detail' ? detail : snapshot)
@@ -39,8 +49,8 @@ async function open(ttl = 60000) {
   </QueryClientProvider>)
   fireEvent.click(screen.getByText('Request appointment access'))
   await tick(10)
-  expect(screen.getByText(record.title)).toBeTruthy()
-  return { snapshot, route, client }
+  if (connected) expect(screen.getByText(record.title)).toBeTruthy()
+  return { snapshot, route, client, stop, signal: (event: Signal) => act(() => send(event)) }
 }
 
 afterEach(() => {
@@ -113,4 +123,134 @@ test('page return requires fresh authorization and ignores old in-flight details
   await tick()
   expect(screen.getByText(/Shared records and reports \(0\)/)).toBeTruthy()
   expect(screen.queryByText('Fictional finding')).toBeNull()
+})
+
+test('no initial chart read without a confirmed subscription, and timeout stays locked', async () => {
+  const { signal } = await open(60000, false)
+  expect(mocks.rpc).not.toHaveBeenCalled()
+  await tick(20000)
+  signal('ready')
+  await tick()
+  expect(screen.getByText(/Access unavailable/)).toBeTruthy()
+  expect(mocks.rpc).not.toHaveBeenCalled()
+})
+
+test('invalidation conceals the expanded record before a replacement read resolves', async () => {
+  const { signal, route } = await open()
+  fireEvent.click(screen.getByText('View record'))
+  await tick()
+  expect(screen.getByText('Fictional finding')).toBeTruthy()
+  let finish!: (result: unknown) => void
+  mocks.rpc.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  signal('changed')
+  expect(screen.queryByText('Fictional finding')).toBeNull()
+  expect(screen.queryByText(record.title)).toBeNull()
+  await tick()
+  finish({ data: { route, records: [] } })
+  await tick()
+  expect(screen.getByText(/Shared records and reports \(0\)/)).toBeTruthy()
+})
+
+test('disconnect discards a late poll and reconnect requires a fresh authorized read', async () => {
+  const { signal, snapshot, stop } = await open()
+  let finish!: (result: unknown) => void
+  mocks.rpc.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  await tick(5000)
+  signal('disconnected')
+  expect(screen.queryByText(record.title)).toBeNull()
+  finish(snapshot)
+  await tick(6000)
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(mocks.rpc).toHaveBeenCalledTimes(2)
+  mocks.rpc.mockResolvedValue({ error: { message: 'FORBIDDEN' } })
+  signal('ready')
+  await tick()
+  expect(screen.getByText(/Access unavailable/)).toBeTruthy()
+  cleanup()
+  expect(stop).toHaveBeenCalledTimes(1)
+  signal('changed')
+  await tick()
+  expect(mocks.rpc).toHaveBeenCalledTimes(3)
+})
+
+test('a signal supersedes an in-flight poll even if its response arrives last', async () => {
+  const { snapshot, signal, route } = await open()
+  let late!: (result: unknown) => void
+  mocks.rpc.mockReturnValueOnce(new Promise(resolve => { late = resolve }))
+  await tick(5000)
+  mocks.rpc.mockResolvedValue({ data: { route, records: [] } })
+  signal('changed')
+  await tick()
+  late(snapshot)
+  await tick()
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(screen.getByText(/Shared records and reports \(0\)/)).toBeTruthy()
+})
+
+test('reconnect restores only the newly approved chart', async () => {
+  const { signal, route } = await open()
+  signal('disconnected')
+  expect(screen.queryByText(record.title)).toBeNull()
+  mocks.rpc.mockResolvedValue({ data: { route, records: [] } })
+  signal('ready')
+  await tick()
+  expect(screen.getByText(/Shared records and reports \(0\)/)).toBeTruthy()
+})
+
+test('a missed event still removes a record and its open preview before one second', async () => {
+  const { route } = await open()
+  fireEvent.click(screen.getByText('View record'))
+  await tick()
+  expect(screen.getByText('Fictional finding')).toBeTruthy()
+  mocks.revision.mockResolvedValue({ id: 'marker', revision: 'private' })
+  mocks.rpc.mockResolvedValue({ data: { route, records: [] } })
+  await tick(450)
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(screen.queryByText('Fictional finding')).toBeNull()
+  expect(screen.getByText(/Shared records and reports \(0\)/)).toBeTruthy()
+})
+
+test('a stalled revision check hides the chart before one second and ignores late renewal', async () => {
+  const { stop } = await open()
+  let finish!: (value: unknown) => void
+  mocks.revision.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  await tick(910)
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(screen.getByText(/Access unavailable/)).toBeTruthy()
+  expect(stop).toHaveBeenCalledTimes(1)
+  expect(mocks.revision.mock.lastCall?.[1].aborted).toBe(true)
+  finish({ id: 'marker', revision: 'first' })
+  await tick()
+  expect(screen.queryByText(record.title)).toBeNull()
+})
+
+test('a denied revision locks the chart without fetching another clinical snapshot', async () => {
+  await open()
+  mocks.revision.mockRejectedValueOnce(new Error('Access ended'))
+  await tick(450)
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(mocks.rpc).toHaveBeenCalledTimes(1)
+  expect(screen.getByText(/Access unavailable/)).toBeTruthy()
+})
+
+test('a revision change during a read discards the returned snapshot before display', async () => {
+  const { signal, snapshot } = await open()
+  mocks.revision.mockResolvedValueOnce({ id: 'marker', revision: 'first' })
+    .mockResolvedValue({ id: 'marker', revision: 'second' })
+  mocks.rpc.mockResolvedValueOnce(snapshot).mockReturnValueOnce(new Promise(() => {}))
+  signal('changed')
+  await tick()
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(mocks.rpc).toHaveBeenCalledTimes(3)
+})
+
+test('page hide cancels the pending probe and stops background requests', async () => {
+  await open()
+  const signal = mocks.revision.mock.lastCall?.[1]
+  fireEvent(window, new Event('pagehide'))
+  expect(signal.aborted).toBe(true)
+  mocks.revision.mockClear()
+  await tick(2000)
+  expect(mocks.revision).not.toHaveBeenCalled()
+  expect(screen.queryByText(record.title)).toBeNull()
 })

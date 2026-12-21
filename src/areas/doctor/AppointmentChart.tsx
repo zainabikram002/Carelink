@@ -53,7 +53,7 @@ export function AppointmentChart({ visit, ctx, userId, back }: {
 function Chart({ route, ctx, userId, back }: { route: CareRoute; ctx: Workplace; userId: string; back: () => void }) {
   const [ended, setEnded] = useState(false)
   const reads = createScopedPatientReads(api, route, ctx, userId, clinicalRpc!)
-  const { chart, revision, refresh, lock } = useVerifiedChart(reads.chart, route.expiresAt, ended)
+  const { chart, revision, refresh, lock } = useVerifiedChart(reads.chart, route.id, route.expiresAt, ended)
   const actions = createScopedClinicalPort(api, route, ctx, userId, clinicalRpc!, Date.now, lock)
   if (ended) return <p>Chart closed. Verify session status before reopening.</p>
   return <ClinicalRecords key={revision} workplaceId={ctx.id} workplace="Active workplace"
