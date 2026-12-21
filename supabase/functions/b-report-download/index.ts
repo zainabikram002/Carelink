@@ -25,8 +25,33 @@ Deno.serve(async request => {
   })
   const { data: authData, error: authError } = await userClient.auth.getUser(accessToken)
   if (authError || !authData.user) return respond({ error: 'Unauthenticated.' }, 401)
-  const requestBody = await request.json().catch(() => null) as { attachmentId?: unknown } | null
-  if (typeof requestBody?.attachmentId !== 'string') {
+  const declaredLength = Number(request.headers.get('content-length') ?? 0)
+  if (!Number.isFinite(declaredLength) || declaredLength > 1024) {
+    return respond({ error: 'Invalid request.' }, 413)
+  }
+  let body = ''
+  const reader = request.body?.getReader()
+  if (!reader) return respond({ error: 'Invalid request.' }, 400)
+  try {
+    const decoder = new TextDecoder()
+    let size = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      size += value.byteLength
+      if (size > 1024) return respond({ error: 'Invalid request.' }, 413)
+      body += decoder.decode(value, { stream: true })
+    }
+    body += decoder.decode()
+  } catch {
+    return respond({ error: 'Invalid request.' }, 400)
+  } finally {
+    await reader.cancel().catch(() => {})
+  }
+  let requestBody: { attachmentId?: unknown } | null
+  try { requestBody = JSON.parse(body) as { attachmentId?: unknown } }
+  catch { return respond({ error: 'Invalid request.' }, 400) }
+if (typeof requestBody?.attachmentId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestBody.attachmentId)) {
     return respond({ error: 'A valid attachment ID is required.' }, 400)
   }
   const { data: location, error: pathError } = await userClient.rpc('b_get_my_attachment_location', {
