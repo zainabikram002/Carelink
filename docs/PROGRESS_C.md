@@ -463,3 +463,36 @@ All 40 public tables had RLS enabled. Supabase Auth and Storage metadata
 were simulated locally. No actual file transfer or hosted deployment.
 Ready for PR review. Require review of shared exports, migration history
 and C draft promotion before any shared deployment.
+
+## Phase 3.4A | Local pre-integration, 2026-12-21
+
+Zayan working on Fatima's behalf. Local merge 490881d includes approved
+integration/team 3509293400e3f5e1bcaf34d33ec82b3e9f472d0c on e175b62.
+5bfbfd7 connects session and data adapters. d461bdf mounts the Portal
+screens and adds regression coverage. B f97d093 was tested only in a
+separate copy. No feature push, pull request or hosted operation.
+
+| Local snapshot | Vitest | Playwright Chrome | Build isolation | Offline release |
+| --- | --- | --- | --- | --- |
+| A+D+C | 131/131 | 25/25 | 2/2 | 4/4 |
+| A+D+B+C preview | 242/242 | 27/27 | 2/2 | 4/4 |
+
+Both passed strict TypeScript, ESLint and Portal and Administration builds.
+Used cached dependencies with identical lockfile hashes. The two snapshots
+used distinct directories. B's screen mounts and browser assertions were
+preserved in the preview alongside the new C routes. The older placeholder
+assertions now check the registration, doctor navigation and appointment UI.
+The booking test fixes the browser date to the shared December fixture week.
+
+C standalone Node tests passed 110/110. C PostgreSQL groups passed 31/31
+using a disposable PostgreSQL 15 launcher and pg in place of the absent
+embedded-postgres launcher. This included test-only P1 exercises.
+The four-module SQL rehearsal used the actual 23 A+D+B migrations, C P0
+drafts in reserved order, local Auth and Storage metadata fixtures and no
+B clinical stubs. B, D, booking, enrollment, trusted enrollment, security,
+repeat seed and concurrent booking checks passed. All 40 public tables
+had RLS enabled. No live browser, evidence upload or file transfer tests.
+
+Wait for B review and its official merge before Phase 3.4B. Recheck the
+actual merged baseline, resolve shared mounts and tests, and rerun the
+combined checks. See the Phase 3.4A handoff for remaining live dependencies.

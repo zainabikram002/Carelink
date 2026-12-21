@@ -152,3 +152,48 @@ optional summary/body-map props while gated. No additional websites.
 ## Verification
 
 See docs/PROGRESS_C.md for measured results. Keep P1 and P2 disabled.
+
+## Phase 3.4A | Pre-integration handoff
+
+The local Portal uses A's SessionProvider and D's existing route map.
+The doctor chooses a verified mock practice through switchRoleContext.
+After switching, the provider verifies the returned login, workplace and
+role and clears queries. Demo profile requests go through D. Local receipts
+are display-only and cannot grant access. The directory is fixture-based
+and cannot reflect concurrent D approvals without a shared read service.
+
+The patient booking route uses B's authenticated profile id. The A+D+C
+preview can fall back to A's authenticated fictional patient fixture only
+on a pending mock adapter. D can call hospitalSchedule() in src/data/c-portal.ts
+for masked listings and scoped slot operations. D retains its admin screen.
+
+The clinical :id is an appointment identifier. The route checks the current
+workplace listing and time window. Only an explicit request can obtain an
+A-issued grant. Live records, consultations, diagnoses, medications and
+reviews use the scoped ports. A URL alone never supplies a grant. Leaving
+the chart attempts to end the grant. Server expiration remains authoritative.
+Do not enable a mock chart, live registration, prescription demo, emergency
+content or file downloads by substituting sample data for missing services.
+
+- A and D need verified live doctor profile, approved workplace and hospital
+  directory reads. Live booking needs an active role and the approved SQL.
+- A must provide trusted evidence staging and ownership confirmation before
+  live onboarding. The demo receipt creates no account or verification grant.
+- A and B must confirm identity matching, emergency state and authorized
+  detail/file transport, session recovery and fictional formulary eligibility.
+  The prescription demo remains off until the allowlist is approved.
+- B should confirm navigation to /app/patient/appointments and /app/book.
+  Preserve B registration, patient and lab screens in mountAccess.tsx and
+  both teams' assertions in auth.spec.ts and d-admin.spec.ts in Phase 3.4B.
+
+Keep SQL in draft form until review and migration history confirmation.
+The local rehearsal applied these sources in the following reserved order.
+
+| Source under src/areas | Reserved migration |
+| --- | --- |
+| doctor/backend/c_doctor_registration.sql | 20261219123000_c_doctor_registration.sql |
+| booking/backend/c_appointments.sql | 20261219124000_c_appointments.sql |
+| doctor/backend/c_clinical.sql | 20261219125000_c_clinical.sql |
+| doctor/backend/c_patient_read.sql | 20261219130000_c_patient_read.sql |
+
+Hold 131000 and 132000. Neither draft is in the P0 rehearsal or enabled in the Portal.
