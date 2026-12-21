@@ -59,3 +59,18 @@ Step 22 verifies doctor notification recipient/event metadata, reschedule dedupl
 
 Step 23 verifies explicit bodyRegion projection for authorized records, no
 private region leakage, and malformed metadata rejection.
+
+## Phase 3.4F scheduling races
+
+The create test sends 500 pairs of overlapping writes through separate
+authenticated connections. Half share exact endpoints and half overlap
+partially. For each pair expect one success and one P0001 VALIDATION_FAILED.
+A deadlock, timeout or second success fails the test. Verify 500 active slots
+and 500 event calls. Concurrent edits must preserve the losing slot.
+
+The deletion test holds an uncommitted hospital removal. A clinic insert
+and an edit for the same doctor must both wait on the schedule lock. Another
+doctor must be able to insert during that wait. The stale edit must fail
+after commit and the released time must be reusable. The fixture writes
+events locally. In combined tests the shared audit chain also takes its own
+short transaction lock to maintain audit order.

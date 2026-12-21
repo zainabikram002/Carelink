@@ -157,10 +157,78 @@ try {
   assert.equal(await count('select count(*) from public.appointments where id=$1',[r.id]),1);
   await denies(()=>rpc(doctor(),'upsert_availability',[{...slot,op:'delete'}]),'FORBIDDEN');
  });
- await check('concurrent overlapping hospital and clinic times: one write succeeds',async()=>{
-  const results=await Promise.allSettled([rpc(admin(),'manage_hospital_slots',['create',payload(80)]),rpc(doctor(clinic),'upsert_availability',[payload(80,clinic)])]);
-  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
-  assert.equal(results.find(x=>x.status==='rejected').reason.message,'VALIDATION_FAILED');
+ // Use independent long-lived connections so connection setup cannot mask contention.
+ const hospitalWrite=(client,op,slot)=>client.query('select public.manage_hospital_slots($1,$2)',[op,slot]);
+ const clinicWrite=(client,slot)=>client.query('select public.upsert_availability($1)',[slot]);
+ async function expectOneSlot(writes){
+  const results=await Promise.allSettled(writes);
+  const errors=results.filter(r=>r.status==='rejected').map(r=>[r.reason.code,r.reason.message]);
+  assert.deepEqual(errors,[['P0001','VALIDATION_FAILED']]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+ }
+ await check('500 hospital/clinic create races: one write and one validation error per overlap',async()=>{
+  const h=await connect('authenticated',admin()),c=await connect('authenticated',doctor(clinic));
+  const ids=[];
+  try{
+   for(let i=0;i<500;i++){
+    const a=payload(500+i),b={...a,id:randomUUID(),locationId:clinic};
+    // Alternate identical times with partial overlaps.
+    if(i%2)Object.assign(b,times(500+i+0.25));
+    ids.push(a.id,b.id);
+    await expectOneSlot([hospitalWrite(h,'create',a),clinicWrite(c,b)]);
+   }
+   assert.equal(await count('select count(*) from public.appointment_slots where id=any($1::uuid[]) and removed_at is null',[ids]),500);
+   assert.equal(await count("select count(*) from c_test.events where payload->>'slotId'=any($1::text[])",[ids]),500);
+  }finally{await close(h);await close(c);}
+ });
+ await check('overlapping edits across locations keep the losing slot unchanged',async()=>{
+  const a=payload(1100),b=payload(1101,clinic),target=times(1102);
+  await rpc(admin(),'manage_hospital_slots',['create',a]);
+  await rpc(doctor(clinic),'upsert_availability',[b]);
+  await expectOneSlot([rpc(admin(),'manage_hospital_slots',['edit',{...a,...target}]),
+   rpc(doctor(clinic),'upsert_availability',[{...b,...target}])]);
+  const rows=(await owner.query('select id,starts_at from public.appointment_slots where id=any($1::uuid[])',[[a.id,b.id]])).rows;
+  assert.equal(rows.filter(r=>r.starts_at.toISOString()===target.startsAt).length,1);
+  assert.equal(rows.filter(r=>r.starts_at.toISOString()===(r.id===a.id?a:b).startsAt).length,1);
+ });
+ await check('pending deletion blocks only the same doctor, even across workplaces',async()=>{
+  const a=payload(1200),b={...a,id:randomUUID(),locationId:clinic},independent=uid(9001);
+  await owner.query('insert into c_test.providers values($1)',[provider(independent,hospital,'hospital')]);
+  const h=await connect('authenticated',admin()),c=await connect('authenticated',doctor(clinic));
+  const other=await connect('authenticated',admin());
+  const editor=await connect('authenticated',admin());
+  try{
+   await hospitalWrite(h,'create',a);
+   await h.query('begin');
+   await hospitalWrite(h,'delete',a);
+   await other.query("set lock_timeout='2s'");
+   await hospitalWrite(other,'create',{...a,doctorId:independent,id:randomUUID()});
+   // A non-overlapping clinic write must wait too: the exclusion index alone cannot ensure this.
+   const waiting=Promise.allSettled([
+    clinicWrite(c,payload(1201,clinic)),
+    hospitalWrite(editor,'edit',{...a,...times(1202)})
+   ]);
+   let blocked=false;
+   for(let i=0;i<100&&!blocked;i++){
+    const {rows}=await owner.query(
+     "select count(*) from pg_locks where pid=any($1::int[]) and locktype='advisory' and not granted",
+     [[c.processID,editor.processID]]);
+    blocked=Number(rows[0].count)===2;
+    if(!blocked)await owner.query('select pg_sleep(0.01)');
+   }
+   assert.ok(blocked,'clinic writer did not wait for the doctor schedule lock');
+   await h.query('commit');
+   const [created,edited]=await waiting;
+   assert.equal(created.status,'fulfilled');
+   assert.equal(edited.status,'rejected');
+   assert.equal(edited.reason.message,'FORBIDDEN');
+   await clinicWrite(c,b);
+   assert.equal(await count('select count(*) from public.appointment_slots where id=$1 and removed_at is not null',[a.id]),1);
+  }finally{
+   await h.query('rollback');
+   await close(h);await close(c);await close(other);await close(editor);
+   await owner.query("delete from c_test.providers where data->>'doctorId'=$1",[independent]);
+  }
  });
  await check('rescheduling contention across separate connections preserves loser and releases winner old slot',async()=>{
   const a=await add(91),b=await add(92),target=await add(93);
