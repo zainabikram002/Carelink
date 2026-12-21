@@ -2,6 +2,28 @@
 
 ## Phase 3.6R defensive security audit
 
+### Fatima correction pass | 22 December 2026
+
+Working from candidate `8df9438` on `feature/core-security`. Corrected the
+Bearer header expression; gated doctor downloads behind
+`B_DOCTOR_REPORT_DOWNLOADS_ENABLED=true` (unset/false disables them); fixed
+patient versus doctor RPC overload selection; and made the reported signed URL
+expiry use the instant Storage signing begins, then reject it if caller-JWT
+confirmation shows a shorter access deadline. The ticket flow binds exact
+appointment session and workplace, caps pending patient access by login and
+submission expiry, and checks that attachment location is unchanged at consume
+and confirmation. Browser RPC responses do not contain Storage paths.
+
+Added TypeScript regression coverage for default-off gating and expiry after a
+signing delay, plus SQL regression assertions for the selected doctor session,
+workplace, no-path ticket, changed login, expired session, privacy revocation,
+audit failure, confirmation replay and changed attachment location. Pending
+inbox expiry is also asserted. These SQL additions are unexecuted: PostgreSQL/
+Supabase CLI and Deno are not available in this environment. The focused
+attachment suite passed 10/10; the full Vitest run had 287/288 pass due to an
+unrelated admin UI timing failure, after which production builds were run
+separately. No hosted settings changed; the doctor route remains disabled.
+
 Static review recorded in [SECURITY_AUDIT_PHASE36R.md](SECURITY_AUDIT_PHASE36R.md).
 The local tree is at `420ba4a` on `feature/core-security` and 76 commits ahead
 of its tracking remote; the supplied integration handover describes separate,

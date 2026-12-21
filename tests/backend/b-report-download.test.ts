@@ -16,7 +16,8 @@ function ports(overrides: Partial<DownloadPorts> = {}) {
   const value: DownloadPorts = {
     prepare: async id => {
       calls.push(['prepare', id])
-      return { ticket, audience: 'doctor', expiresAt: new Date(fixedNow + 90_000).toISOString() }
+      return { ticket, audience: 'doctor', expiresAt: new Date(fixedNow + 90_000).toISOString(),
+        sessionId: id.sessionId, workplaceId: id.workplaceId }
     },
     consume: async id => {
       calls.push(['consume', id])
@@ -24,6 +25,7 @@ function ports(overrides: Partial<DownloadPorts> = {}) {
         path: '30000000-0000-4000-8000-000000000003/report.pdf',
         bucket: 'medical-files', audience: 'doctor',
         expiresAt: new Date(fixedNow + 90_000).toISOString(),
+        sessionId: '40000000-0000-4000-8000-000000000004', workplaceId: '50000000-0000-4000-8000-000000000005',
       }
     },
     sign: async (bucket, path, seconds) => {
@@ -32,7 +34,8 @@ function ports(overrides: Partial<DownloadPorts> = {}) {
     },
     confirm: async id => {
       calls.push(['confirm', id])
-      return true
+      return { audience: 'doctor', expiresAt: new Date(fixedNow + 90_000).toISOString(),
+        sessionId: '40000000-0000-4000-8000-000000000004', workplaceId: '50000000-0000-4000-8000-000000000005' }
     },
     now: () => fixedNow,
     ...overrides,
@@ -43,7 +46,11 @@ function ports(overrides: Partial<DownloadPorts> = {}) {
 describe('private attachment signing flow', () => {
   it('accepts only a bounded, strict JSON attachment request', async () => {
     await expect(parseDownloadRequest(request(JSON.stringify({ attachmentId: attachment }))))
-      .resolves.toEqual({ ok: true, attachmentId: attachment })
+      .resolves.toEqual({ ok: true, attachmentId: attachment, sessionId: null, workplaceId: null })
+    await expect(parseDownloadRequest(request(JSON.stringify({ attachmentId: attachment,
+      sessionId: '40000000-0000-4000-8000-000000000004',
+      workplaceId: '50000000-0000-4000-8000-000000000005' }))))
+      .resolves.toMatchObject({ ok: true, sessionId: '40000000-0000-4000-8000-000000000004' })
     await expect(parseDownloadRequest(request(JSON.stringify({ attachmentId: attachment, path: 'x' }))))
       .resolves.toEqual({ ok: false, status: 400 })
     await expect(parseDownloadRequest(request('not json')))
@@ -69,12 +76,15 @@ describe('private attachment signing flow', () => {
 
   it('keeps the Storage path internal and caps doctor URLs at 60 seconds', async () => {
     const { value, calls } = ports()
-    await expect(createAttachmentDownload(attachment, value)).resolves.toEqual({
+    const requestScope = { attachmentId: attachment,
+      sessionId: '40000000-0000-4000-8000-000000000004',
+      workplaceId: '50000000-0000-4000-8000-000000000005' }
+    await expect(createAttachmentDownload(requestScope, value, true)).resolves.toEqual({
       url: 'https://storage.example/private-signed',
       expiresAt: new Date(fixedNow + 60_000).toISOString(),
     })
     expect(calls).toEqual([
-      ['prepare', attachment],
+      ['prepare', requestScope],
       ['consume', ticket],
       ['sign', 'medical-files', '30000000-0000-4000-8000-000000000003/report.pdf', 60],
       ['confirm', ticket],
@@ -83,33 +93,53 @@ describe('private attachment signing flow', () => {
 
   it('caps signing lifetime at the remaining active access window', async () => {
     const { value, calls } = ports({
-      prepare: async () => ({ ticket, audience: 'doctor', expiresAt: new Date(fixedNow + 17_000).toISOString() }),
+      prepare: async requestScope => ({ ticket, audience: 'doctor', expiresAt: new Date(fixedNow + 17_000).toISOString(),
+        sessionId: requestScope.sessionId, workplaceId: requestScope.workplaceId }),
       consume: async () => ({
         path: '30000000-0000-4000-8000-000000000003/report.pdf',
         bucket: 'medical-files', audience: 'doctor',
         expiresAt: new Date(fixedNow + 17_000).toISOString(),
+        sessionId: '40000000-0000-4000-8000-000000000004', workplaceId: '50000000-0000-4000-8000-000000000005',
       }),
     })
-    await createAttachmentDownload(attachment, value)
+    await createAttachmentDownload({ attachmentId: attachment, sessionId: '40000000-0000-4000-8000-000000000004',
+      workplaceId: '50000000-0000-4000-8000-000000000005' }, value, true)
     expect(calls.find(call => call[0] === 'sign')?.[3]).toBe(17)
   })
 
   it('preserves patient downloads with a maximum five-minute URL lifetime', async () => {
     const { value, calls } = ports({
-      prepare: async () => ({ ticket, audience: 'patient', expiresAt: new Date(fixedNow + 600_000).toISOString() }),
+      prepare: async () => ({ ticket, audience: 'patient', expiresAt: new Date(fixedNow + 600_000).toISOString(),
+        sessionId: null, workplaceId: null }),
       consume: async () => ({
         path: '30000000-0000-4000-8000-000000000003/report.pdf',
         bucket: 'quarantine', audience: 'patient',
         expiresAt: new Date(fixedNow + 600_000).toISOString(),
+        sessionId: null, workplaceId: null,
       }),
+      confirm: async () => ({ audience: 'patient', expiresAt: new Date(fixedNow + 600_000).toISOString(),
+        sessionId: null, workplaceId: null }),
     })
-    await createAttachmentDownload(attachment, value)
+    await createAttachmentDownload({ attachmentId: attachment, sessionId: null, workplaceId: null }, value)
     expect(calls.find(call => call[0] === 'sign')?.[3]).toBe(300)
   })
 
   it('does not return a URL when post-sign authorization or audit fails', async () => {
-    const { value } = ports({ confirm: async () => false })
-    await expect(createAttachmentDownload(attachment, value)).rejects.toBeInstanceOf(AttachmentUnavailable)
+    const { value } = ports({ confirm: async () => null })
+    await expect(createAttachmentDownload({ attachmentId: attachment,
+      sessionId: '40000000-0000-4000-8000-000000000004',
+      workplaceId: '50000000-0000-4000-8000-000000000005' }, value, true))
+      .rejects.toBeInstanceOf(AttachmentUnavailable)
+  })
+
+  it('keeps doctor downloads disabled by default and requires the exact chart grant', async () => {
+    const { value, calls } = ports()
+    const scope = { attachmentId: attachment, sessionId: '40000000-0000-4000-8000-000000000004',
+      workplaceId: '50000000-0000-4000-8000-000000000005' }
+    await expect(createAttachmentDownload(scope, value)).rejects.toBeInstanceOf(AttachmentUnavailable)
+    expect(calls.some(call => call[0] === 'consume' || call[0] === 'sign')).toBe(false)
+    const wrongScope = { ...scope, sessionId: '60000000-0000-4000-8000-000000000006' }
+    await expect(createAttachmentDownload(wrongScope, value, true)).rejects.toBeInstanceOf(AttachmentUnavailable)
   })
 
   it('rejects expired, inconsistent, or unsafe signer results', async () => {
@@ -118,25 +148,47 @@ describe('private attachment signing flow', () => {
       { consume: async () => ({
         path: '30000000-0000-4000-8000-000000000003/../../secret.pdf',
         bucket: 'medical-files', audience: 'doctor', expiresAt: new Date(fixedNow + 30_000).toISOString(),
+        sessionId: '40000000-0000-4000-8000-000000000004', workplaceId: '50000000-0000-4000-8000-000000000005',
       }) },
       { consume: async () => ({
         path: '30000000-0000-4000-8000-000000000003/report.pdf',
         bucket: 'medical-files', audience: 'doctor', expiresAt: new Date(fixedNow + 100_000).toISOString(),
+        sessionId: '40000000-0000-4000-8000-000000000004', workplaceId: '50000000-0000-4000-8000-000000000005',
       }) },
       { consume: async () => ({
         path: '30000000-0000-4000-8000-000000000003/report.pdf',
         bucket: 'public', audience: 'doctor', expiresAt: new Date(fixedNow + 30_000).toISOString(),
+        sessionId: '40000000-0000-4000-8000-000000000004', workplaceId: '50000000-0000-4000-8000-000000000005',
       }) },
     ]
     for (const override of cases) {
       const { value } = ports(override)
-      await expect(createAttachmentDownload(attachment, value)).rejects.toBeInstanceOf(AttachmentUnavailable)
+      await expect(createAttachmentDownload({ attachmentId: attachment,
+        sessionId: '40000000-0000-4000-8000-000000000004',
+        workplaceId: '50000000-0000-4000-8000-000000000005' }, value, true))
+        .rejects.toBeInstanceOf(AttachmentUnavailable)
     }
   })
 
   it('rejects a signing result that leaves too little time to return safely', async () => {
     const now = vi.fn().mockReturnValueOnce(fixedNow).mockReturnValueOnce(fixedNow + 59_000)
     const { value } = ports({ now })
-    await expect(createAttachmentDownload(attachment, value)).rejects.toBeInstanceOf(AttachmentUnavailable)
+    await expect(createAttachmentDownload({ attachmentId: attachment,
+      sessionId: '40000000-0000-4000-8000-000000000004',
+      workplaceId: '50000000-0000-4000-8000-000000000005' }, value, true))
+      .rejects.toBeInstanceOf(AttachmentUnavailable)
+  })
+
+  it('rejects a URL whose actual expiration exceeds the latest confirmed session deadline', async () => {
+    const now = vi.fn().mockReturnValueOnce(fixedNow).mockReturnValueOnce(fixedNow + 1_000).mockReturnValue(fixedNow + 1_001)
+    const { value } = ports({
+      now,
+      confirm: async () => ({ audience: 'doctor', expiresAt: new Date(fixedNow + 59_000).toISOString(),
+        sessionId: '40000000-0000-4000-8000-000000000004', workplaceId: '50000000-0000-4000-8000-000000000005' }),
+    })
+    await expect(createAttachmentDownload({ attachmentId: attachment,
+      sessionId: '40000000-0000-4000-8000-000000000004',
+      workplaceId: '50000000-0000-4000-8000-000000000005' }, value, true))
+      .rejects.toBeInstanceOf(AttachmentUnavailable)
   })
 })

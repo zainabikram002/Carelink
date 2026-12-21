@@ -19,7 +19,7 @@ Deno.serve(async request => {
   if (request.method !== 'POST') return corsText(request, allowedOrigins, 'Method not allowed', 405)
 
   const authorization = request.headers.get('authorization')
-  const accessToken = authorization?.match(/^Bearer\\s+(.+)$/i)?.[1]
+  const accessToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
   const url = Deno.env.get('SUPABASE_URL')
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY')
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
@@ -39,11 +39,17 @@ Deno.serve(async request => {
   const serverClient = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
 
   try {
-    const result = await createAttachmentDownload(body.attachmentId, {
-      prepare: async attachmentId => {
-        const { data, error } = await userClient.rpc('b_get_my_attachment_location', {
-          p_attachment_id: attachmentId,
-        })
+    const result = await createAttachmentDownload(body, {
+      prepare: async requestBody => {
+        const { data, error } = requestBody.sessionId && requestBody.workplaceId
+          ? await userClient.rpc('b_get_my_attachment_location', {
+            p_attachment_id: requestBody.attachmentId,
+            p_session_id: requestBody.sessionId,
+            p_workplace_id: requestBody.workplaceId,
+          })
+          : await userClient.rpc('b_get_my_attachment_location', {
+            p_attachment_id: requestBody.attachmentId,
+          })
         if (error) throw error
         return data
       },
@@ -62,10 +68,10 @@ Deno.serve(async request => {
         return data?.signedUrl ?? null
       },
       confirm: async ticket => {
-        const { error } = await userClient.rpc('b_confirm_my_attachment_download', { p_ticket: ticket })
-        return !error
+        const { data, error } = await userClient.rpc('b_confirm_my_attachment_download', { p_ticket: ticket })
+        return error ? null : data
       },
-    })
+    }, Deno.env.get('B_DOCTOR_REPORT_DOWNLOADS_ENABLED') === 'true')
     return respond(result)
   } catch {
     // SQL, Storage, ticket and audit details stay out of the browser response.

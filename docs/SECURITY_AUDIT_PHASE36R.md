@@ -1,12 +1,12 @@
 ﻿# CareLink defensive security audit — Phase 3.6R
 
-**Scope:** local working tree plus the four supplied Phase 3.6 archives and integration handover. Static review only; no hosted service was contacted. The local branch is feature/core-security at 420ba4a, 76 commits ahead of its tracking remote. The handover reports a different merged integration baseline and unpushed module snapshots, so archive claims are not treated as checked-in or approved code.
+**Scope:** local working tree plus the four supplied Phase 3.6 archives, the 8df9438 candidate, and Fatima's follow-up review. This correction pass is on `feature/core-security` at 8df9438; source changes are uncommitted while verification is in progress. No hosted service was contacted.
 
 ## Findings
 
 | ID | Severity | Status | Finding and evidence | Secure resolution |
 | --- | --- | --- | --- | --- |
-| A-01 | High before release | Locally corrected; SQL/runtime verification pending | The B archive proposed authenticated path access through b_get_my_attachment_location, and the legacy b_get_my_attachment_path RPC also returned object_path to authenticated users. The original signer issued 300-second URLs and did not recheck/audit doctor access. The local corrective migration revokes the legacy path RPC and changes location lookup to a one-use login-bound ticket. The Edge signer exchanges that ticket with a service-only routine, signs privately, then rechecks authorization and audits with the original user JWT before returning. Doctor lifetime is capped at 60 seconds and remaining appointment-session time; patient and pending-inbox flows remain supported. | Keep live doctor access disabled until the new migration passes disposable SQL tests and the Edge handler passes a Deno/runtime test. Verify exact session/workplace binding, no path in any browser RPC, ticket single-use, invalidation after role/session revocation, private/pending/declined report denial, audit failure, and patient flow compatibility. |
+| A-01 | High before release | Corrections implemented; SQL/runtime verification pending | The 8df9438 candidate had a Bearer parsing regression, no doctor-download gate, an expiry calculation that could exceed the actual signed URL deadline, and no exact doctor session/workplace request binding. The corrective migration retains path-free browser tickets, one-use service exchange, login binding, authorization recheck and audit. The Edge handler now has a default-off server-side doctor gate, separate patient/doctor RPC overloads, exact grant binding, and conservative expiration based on the instant Storage starts signing. SQL regression source covers wrong session/workplace, changed login, expired appointment session, privacy revocation, audit failure, ticket replay, pending-inbox expiry bound and changed attachment location. | Keep doctor access disabled until disposable SQL and Deno/runtime verification passes. |
 | A-02 | Medium | Fixed | The login guard previously called request.text() before checking the 4 KB limit (supabase/functions/a-login-guard/login.ts). That allocates the full body before the intended bound. | Fixed in this review by bounded streamed reads and a regression test. Apply the same pattern to remaining JSON endpoints below. |
 | A-03 | Medium | Open | a-emergency-open/open.ts:21, b-report-download/index.ts:27, and b-lab-decision/index.ts:30 call request.json() without a byte cap. The doctor evidence viewer checks Content-Length but does not count streamed bytes if the header is absent or false (a-doctor-evidence/viewer.ts:28-35). These endpoints authenticate, but oversized requests can still consume Edge memory and CPU. | Read and count a small bounded stream before JSON parsing; reject unsupported content types, malformed JSON, and excess bytes. Add absent/understated Content-Length tests. |
 | A-04 | Medium | Open | The current production Administration build contains Portal-only chunk files such as PatientWorkspace, DoctorPortal, LaboratoryPortal, and PatientRegistration (verified in dist/admin/assets). Existing tests/build.test.mjs only checks a short list of adapter strings, so it does not catch these modules. This is not by itself a server-side authorization bypass, but it violates the two-site isolation requirement and ships patient/clinical UI code to the admin origin. | Restore strict artifact assertions based on module/chunk markers or a Vite manifest. Ensure admin route composition does not import Portal screens or their data adapters. Keep the server-side route, RPC and RLS checks as the actual security boundary. |
@@ -24,15 +24,14 @@
 
 ## Verification performed
 
-- npm.cmd run check: passed after the login and attachment signer changes (strict typecheck, ESLint, 286 Vitest tests across 40 files, both builds and 4 artifact assertions).
+- The Fatima correction-pass focused attachment suite passed (10/10). TypeScript and ESLint passed. The full Vitest run had 287/288 pass; the admin UI test `src/test/ui.test.tsx` failed waiting for “Log Verified”. Both production builds and 4 build assertions passed separately.
 - Focused attachment signer and B adapter checks passed 27/27; login guard focused tests passed 11/11.
 - Both production builds were inspected. Current build assertions pass but do not test the Portal-only chunk leakage described in A-04.
 - No PostgreSQL, SQL, Deno/Edge runtime, Supabase deployment, RLS-on-hosted-project, Storage, scheduler, or real browser-session test was run in this audit. Historical results in docs/SECURITY_TESTS.md are recorded separately and are not new results from this run.
 
 ## Required integration gates
 
-1. Ask B to provide the complete changed Edge Function, helper dependencies and tests; do not apply its proposed migration yet.
-2. Keep all doctor report-file access disabled until A/B/C agree on the exact session/workplace DTO and the 60-second signing + audit behavior passes disposable SQL and Edge tests.
+1. Keep all doctor report-file access disabled until the exact session/workplace DTO and 60-second signing + audit behavior pass disposable SQL and Edge tests.
 3. Fix body caps on A-03 and strict module isolation on A-04.
 4. Run the complete combined SQL/RLS/concurrency suite on a disposable Supabase-compatible database, then verify the same authorization behavior in an approved hosted test environment before release.
 5. Preserve the user's existing uncommitted AGENTS.md change and unrelated untracked files; this audit did not inspect local environment secret values or change Git history.

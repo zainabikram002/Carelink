@@ -8,6 +8,11 @@ create function pg_temp.claims(n int) returns void language sql as $$
   select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.uid(n),
     'session_id',pg_temp.uid(100+n),'role','authenticated')::text,true)::text
 $$;
+create function pg_temp.reject_file_url_audit() returns trigger language plpgsql as $$
+begin
+  if new.action='file.url_issued' then raise exception 'synthetic attachment audit failure'; end if;
+  return new;
+end $$;
 
 insert into auth.users (id) select pg_temp.uid(n) from generate_series(1,9) n;
 insert into auth.sessions (id,user_id) select pg_temp.uid(100+n),pg_temp.uid(n) from generate_series(1,9) n;
@@ -299,6 +304,80 @@ begin
     exception when raise_exception then assert sqlerrm='DUPLICATE_ACTIVE_REQUEST',sqlerrm; end;
     reset role;
     assert grant_data->>'patientId'=pg_temp.uid(41)::text and grant_data->>'scope'='shared';
+    if n=1 and to_regprocedure('public.b_get_my_attachment_location(uuid,uuid,uuid)') is not null
+       and exists(select from public.b_record_attachments where record_id=pg_temp.uid(690)) then
+      declare attachment_id uuid; prepared jsonb; consumed jsonb; ticket uuid; original_expiry timestamptz;
+      begin
+        select id into strict attachment_id from public.b_record_attachments where record_id=pg_temp.uid(690);
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        prepared:=public.b_get_my_attachment_location(attachment_id,(grant_data->>'id')::uuid,pg_temp.uid(30));
+        assert not (prepared ? 'path') and not (prepared ? 'bucket') and prepared->>'ticket' is not null;
+        ticket:=(prepared->>'ticket')::uuid;
+        begin
+          perform public.b_get_my_attachment_location(attachment_id,pg_temp.uid(99),pg_temp.uid(30));
+          raise exception 'Unselected chart grant was accepted';
+        exception when insufficient_privilege then null; end;
+        begin
+          perform public.b_get_my_attachment_location(attachment_id,(grant_data->>'id')::uuid,pg_temp.uid(31));
+          raise exception 'Changed workplace was accepted';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        update carelink_private.logins set ended_at=statement_timestamp() where id=pg_temp.uid(103);
+        set local role service_role;
+        perform set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
+        begin
+          perform public.b_consume_attachment_download_ticket(ticket);
+          raise exception 'Ended login consumed a ticket';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        update carelink_private.logins set ended_at=null where id=pg_temp.uid(103);
+        select expires_at into strict original_expiry from public.access_sessions where id=(grant_data->>'id')::uuid;
+        update public.access_sessions set expires_at=started_at+interval '1 second'
+          where id=(grant_data->>'id')::uuid;
+        set local role service_role;
+        perform set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
+        begin
+          perform public.b_consume_attachment_download_ticket(ticket);
+          raise exception 'Expired appointment session consumed a ticket';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        update public.access_sessions set expires_at=original_expiry where id=(grant_data->>'id')::uuid;
+        set local role service_role;
+        perform set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
+        consumed:=public.b_consume_attachment_download_ticket(ticket);
+        assert consumed->>'sessionId'=grant_data->>'id' and consumed->>'workplaceId'=pg_temp.uid(30)::text;
+        reset role;
+        update public.b_medical_records set visibility='private' where id=pg_temp.uid(690);
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        begin
+          perform public.b_confirm_my_attachment_download(ticket);
+          raise exception 'Privacy-revoked record was confirmed';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        update public.b_medical_records set visibility='shared' where id=pg_temp.uid(690);
+        execute 'create trigger reject_file_url_audit before insert on public.audit_logs for each row execute function pg_temp.reject_file_url_audit()';
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        begin
+          perform public.b_confirm_my_attachment_download(ticket);
+          raise exception 'Audit failure was accepted';
+        exception when raise_exception then
+          if sqlerrm<>'synthetic attachment audit failure' then raise; end if;
+        end;
+        reset role;
+        execute 'drop trigger reject_file_url_audit on public.audit_logs';
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        perform public.b_confirm_my_attachment_download(ticket);
+        begin
+          perform public.b_confirm_my_attachment_download(ticket);
+          raise exception 'Ticket confirmation replay was accepted';
+        exception when insufficient_privilege then null; end;
+        reset role;
+      end;
+    end if;
     assert public.c_clinical_context(pg_temp.uid(41),'clinical_write')->>'sessionId'=grant_data->>'id';
     assert public.c_clinical_context(pg_temp.uid(41),'chart_read')->>'sessionId'=grant_data->>'id';
     perform pg_temp.no_clinical_access(pg_temp.uid(42),'report_read');

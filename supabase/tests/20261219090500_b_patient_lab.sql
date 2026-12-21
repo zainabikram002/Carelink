@@ -245,7 +245,8 @@ begin
   end if;
   location:=public.b_get_my_attachment_location(ids.own_attachment);
   if location ? 'path' or location ? 'bucket' or location->>'audience' is distinct from 'patient'
-     or location->>'ticket' is null then
+     or location->>'ticket' is null
+     or (location->>'expiresAt')::timestamptz > (select expires_at from public.b_report_submissions where id=ids.own_submission) then
     raise exception 'Pending inbox download must return an opaque ticket without Storage metadata';
   end if;
   update b_patient_lab_test_ids set own_download_ticket=(location->>'ticket')::uuid;
@@ -432,9 +433,19 @@ set local role service_role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
   'role','service_role')::text,true) from b_patient_lab_test_ids;
 do $b_pending_attachment_path$
-declare ids b_patient_lab_test_ids%rowtype; location jsonb;
+declare ids b_patient_lab_test_ids%rowtype; location jsonb; original_path text;
 begin
   select * into strict ids from b_patient_lab_test_ids;
+  select object_path into strict original_path from public.b_record_attachments where id=ids.own_attachment;
+  update public.b_record_attachments set object_path=ids.patient_id::text||'/changed-during-signing.pdf'
+    where id=ids.own_attachment;
+  begin
+    perform public.b_consume_attachment_download_ticket(ids.own_download_ticket);
+    raise exception 'Changed attachment location was accepted';
+  exception when raise_exception then
+    if sqlerrm<>'ATTACHMENT_UNAVAILABLE' then raise; end if;
+  end;
+  update public.b_record_attachments set object_path=original_path where id=ids.own_attachment;
   location:=public.b_consume_attachment_download_ticket(ids.own_download_ticket);
   if location->>'bucket' is distinct from 'quarantine'
      or location->>'path' is distinct from (ids.patient_id::text||'/own-attachment.pdf') then
