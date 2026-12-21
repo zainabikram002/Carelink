@@ -28,13 +28,21 @@ test('patient books a fixture slot without access to doctor controls', async ({ 
   await login(page, 'patient')
   await page.getByRole('link', { name: 'View appointments' }).click()
   await expect(page).toHaveURL(portal + '/app/patient/appointments')
-  await page.getByRole('button', { name: /Book appointment/ }).click()
-  await page.getByRole('button', { name: /Samira Khan.*City General/ }).click()
-  await page.getByRole('radio').first().check()
-  await page.getByLabel('Purpose of visit').fill('Fictional follow-up')
-  await page.getByRole('button', { name: /^Review/ }).click()
-  await page.getByRole('button', { name: 'Confirm booking' }).click()
-  await expect(page.getByText('Appointment confirmed.')).toBeVisible()
+  // The first slot is only one hour away. Check the two-hour cancellation cutoff
+  // before booking the next day's slot and exercising the allowed cancellation.
+  async function bookFirstAvailable() {
+    await page.getByRole('button', { name: /Book appointment/ }).click()
+    await page.getByRole('button', { name: /Samira Khan.*City General/ }).click()
+    await page.getByRole('radio').first().check()
+    await page.getByLabel('Purpose of visit').fill('Fictional follow-up')
+    await page.getByRole('button', { name: /^Review/ }).click()
+    await page.getByRole('button', { name: 'Confirm booking' }).click()
+    await expect(page.getByText('Appointment confirmed.')).toBeVisible()
+  }
+  await bookFirstAvailable()
+  await expect(page.getByText('Cancellation unavailable')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
+  await bookFirstAvailable()
   await expect(page.getByRole('button', { name: 'Reschedule' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   await page.getByLabel('Cancellation reason').fill('Fictional change of plans')
