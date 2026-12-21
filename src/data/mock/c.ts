@@ -1,5 +1,6 @@
 import type { ModuleA, ModuleC } from '../../contract/api'
 import { ApiError } from '../../contract/errors'
+import { createBookingNotificationDemo, type DoctorNotificationPort } from '../../areas/doctor/notifications'
 import { createBookingMock } from '../../areas/booking/mock'
 import { createMockBookingBackend } from '../../areas/booking/backend/mock-adapter'
 import type { BookingBackend } from '../../areas/booking/backend/rpc'
@@ -50,7 +51,8 @@ export function createMockCWorkspace(auth?: ModuleA['auth'], clock = () => new D
     throw new ApiError('FORBIDDEN')
   }
   async function bound() { return createMockBookingBackend(store, await actor()) }
-  const booking: BookingBackend = {
+  const booking: BookingBackend & { doctorNotifications: DoctorNotificationPort } = {
+    doctorNotifications: createBookingNotificationDemo(() => store.snapshot().events, actor, clock),
     searchProviders: async filters => (await bound()).searchProviders(filters),
     listSlots: async (d,l) => (await bound()).listSlots(d,l),
     listAppointments: async () => (await bound()).listAppointments(),

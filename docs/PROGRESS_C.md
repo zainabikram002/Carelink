@@ -563,3 +563,59 @@ delays mean the local timing result cannot guarantee hosted performance.
 [Local verification](SECURITY_TESTS.md) passed, including the Chrome test
 for a delivered event and a missed event. Request fresh B, C and D review
 of the same head. Keep the SQL drafts, P1 and hosted deployment on hold.
+
+## Phase 3.6C | Independent Portal completion — batch 1 | 2026-12-21
+
+PR #4 was human-merged into integration/team at
+bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6. Fatima verified its tracked
+tree matches reviewed head 39a44bc65de69519ec88f736136cfd9787862857;
+the combined candidate runner passed install, types, adapter compatibility,
+C Node tests, unit tests and build.
+
+This batch was developed against that reviewed source archive in an isolated
+workspace. Mount appointment inbox and unread badge in the existing doctor
+Portal, reuse the shared C mock booking store, add scoped notification read
+state, and provide read-only terminal appointment history. Appointment
+references distinguish rows while verified patient labels are pending.
+Keep live inbox calls on the existing A service, with C presentation
+filtering by the authorized appointment list; server-side workplace-specific
+notification scope and event/recipient handling remain A's responsibility.
+Use no clinical text in C demo notifications. Patient cancellation, history,
+mark-read and a different workplace are exercised in the actual mock Portal.
+No chart authorization or SQL draft changes.
+
+Next handoffs:
+- A (Zayan): approved signup evidence staging and verification, live provider
+  directory/profile and roles, emergency identity and scoped read/expansion,
+  workplace-scoped notification reads/writes and hospital-recipient delivery.
+- B (Zainab): approved scoped record and attachment DTO/transport, emergency
+  category mapping, and tested fictional-only allergy fixture integration.
+- D (Ayesha): consume existing hospital scheduling adapter; notifications
+  need an A-authorized hospital inbox projection. No C slot RPC signature change.
+- C (Fatima): connect the remaining P0 interfaces when the reviewed handoffs
+  are available, verify appointment closure and clinical operations on an
+  approved disposable backend, and maintain the patient privacy regressions.
+
+No source migrations promoted, no P1/P2 or AI paths enabled, no hosted
+requests, deployment, merge or push by this batch. Live verification
+and full Module C completion remain outstanding.
+
+Verification of this batch in a clean-source Linux scratch workspace with
+Node 24.24.0 and the existing lockfile dependency snapshot:
+- Strict TypeScript and ESLint passed.
+- Vitest: 270/270 (37 files), including seven new scoped inbox regressions.
+- Standalone doctor/booking Node: 111/111.
+- Both production-mode builds with mock environment and both existing
+  build artifact assertions passed. Stricter cross-site bundle composition
+  remains D/A's separate release blocker.
+- Local Chromium: five Module C mock browser scenarios passed, including
+  the new booking/cancellation/inbox/history/workplace test. Its first
+  attempt found an ambiguous accessible label; the bell label was fixed.
+- Local Chromium intercepted chart privacy case: 1/1 passed (delivered and
+  missed signals). Not Google Chrome or hosted Realtime verification.
+- Database tests were not repeated in this batch; SQL and migration
+  digests are unchanged. Earlier database results belong to the reviewed
+  Phase 3.4H baseline, not a new database run.
+
+The Windows feature branch must still be synchronized to the approved
+baseline and the patch applied and verified there before local commit.

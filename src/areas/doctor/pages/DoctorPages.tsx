@@ -54,7 +54,7 @@ function Page({ props, schedule }: { props: Props; schedule: boolean }) {
     </header>
     {schedule ? <>
       <Stats items={[["Booked",groups.booked,"Today at this location",CalendarCheck],["Checked in",groups.checkedIn,"Waiting for care",UserCheck],["Completed",groups.today.filter(v=>v.status==="completed").length,"Today at this location",CheckCircle2]]} />
-      <VisitList key={day.contextId+":"+(props.focusAppointmentId??"")} focusAppointmentId={props.focusAppointmentId} today={groups.today} upcoming={groups.upcoming} save={props.recordOutcome} cancel={props.cancelAppointment} retry={retry}/>
+      <VisitList key={day.contextId+":"+(props.focusAppointmentId??"")} focusAppointmentId={props.focusAppointmentId} today={groups.today} upcoming={groups.upcoming} history={groups.history} save={props.recordOutcome} cancel={props.cancelAppointment} retry={retry}/>
     </> : <>
       <Stats items={[["Today’s visits",groups.today.length,"At active workplace",CalendarDays],...(props.lookupEnabled?[["Pending lookups",day.pendingLookups??"—","Awaiting review",Clock3] as [string,number|string,string,LucideIcon]]:[]),...(props.notificationCount!==undefined?[["Unread notifications",props.notificationCount,"At active workplace",Bell] as [string,number|string,string,LucideIcon]]:[])]} />
       <section className="overflow-hidden rounded-xl border border-[#DDE3EA] bg-white"><h2 className="px-5 py-4 text-lg font-extrabold text-[#0F2744]">Workspace</h2>
@@ -71,11 +71,11 @@ function Page({ props, schedule }: { props: Props; schedule: boolean }) {
 export function DoctorDashboard(props: Props) { return <Page props={props} schedule={false}/>; }
 export function DoctorSchedule(props: Props) { return <Page props={props} schedule/>; }
 
-function VisitList({ today, upcoming, save, cancel, retry, focusAppointmentId }: {
-  today: VisitSummary[]; upcoming: VisitSummary[]; focusAppointmentId?: string; save: Props["recordOutcome"]; cancel?: Props["cancelAppointment"]; retry: () => void;
+function VisitList({ today, upcoming, history, save, cancel, retry, focusAppointmentId }: {
+  today: VisitSummary[]; upcoming: VisitSummary[]; history: VisitSummary[]; focusAppointmentId?: string; save: Props["recordOutcome"]; cancel?: Props["cancelAppointment"]; retry: () => void;
 }) {
-  const [future, setFuture] = React.useState(()=>upcoming.some(v=>v.id===focusAppointmentId));
-  const [selected, select] = React.useState<string|undefined>(()=>[...today,...upcoming].find(v=>v.id===focusAppointmentId)?.id);
+  const [period,setPeriod] = React.useState<"today"|"upcoming"|"history">(()=>upcoming.some(v=>v.id===focusAppointmentId)?"upcoming":history.some(v=>v.id===focusAppointmentId)?"history":"today");
+  const [selected, select] = React.useState<string|undefined>(()=>[...today,...upcoming,...history].find(v=>v.id===focusAppointmentId)?.id);
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState("");
   const [needsRefresh,setNeedsRefresh] = React.useState(false);
@@ -85,7 +85,7 @@ function VisitList({ today, upcoming, save, cancel, retry, focusAppointmentId }:
   React.useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
   function resetCancel(){setCancelling(false);setReason("");}
   function choose(id?: string){select(id);resetCancel();setMessage("");}
-  const rows = future ? upcoming : today;
+  const rows = period === "history" ? history : period === "upcoming" ? upcoming : today;
   const current = rows.find(v => v.id === selected);
   async function update(outcome: Outcome) {
     if (!current || lock.current || cancelling || !current.canRecordOutcome || current.status !== "booked") return;
@@ -109,8 +109,8 @@ function VisitList({ today, upcoming, save, cancel, retry, focusAppointmentId }:
   }
   return <section className={panel}>
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-lg font-bold">{future ? "Upcoming appointments" : "Today’s appointments"}</h2>
-      <button className={button} disabled={busy||needsRefresh} onClick={() => {setFuture(!future);choose(undefined);}}>{future ? "Today" : "Upcoming days"}</button>
+      <h2 className="text-lg font-bold">{period === "history" ? "Appointment history" : period === "upcoming" ? "Upcoming appointments" : "Today’s appointments"}</h2>
+      <div className="flex flex-wrap gap-2" aria-label="Appointment periods">{([ ["today","Today"], ["upcoming","Upcoming days"], ["history","History"] ] as const).map(([key,label])=><button key={key} className={button+(period===key?" bg-[#DBEAFE]":"")} aria-pressed={period===key} disabled={busy||needsRefresh} onClick={()=>{setPeriod(key);choose(undefined);}}>{label}</button>)}</div>
     </div>
     {!rows.length ? <p>No appointments for this period. <button className={button} onClick={retry}>Refresh</button></p> :
       <div className="overflow-x-auto"><table className="w-full text-left text-sm">

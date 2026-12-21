@@ -21,7 +21,9 @@ export function splitSchedule(data: DoctorDay) {
     !ids.has(v.id) && Date.parse(v.startsAt) > now.getTime())
     .sort((a,b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const booked = today.filter(v => v.status === "booked");
-  return { today, upcoming, booked: booked.length,
+  const history = data.visits.filter(v => v.status !== "booked" && Number.isFinite(Date.parse(v.startsAt)))
+    .sort((a,b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
+  return { today, upcoming, history, booked: booked.length,
     checkedIn: booked.filter(v => v.checkedIn).length };
 }
 export const visitTime = new Intl.DateTimeFormat("en-GB", {
