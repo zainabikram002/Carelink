@@ -9,7 +9,7 @@ import { site } from '../data'
 import copy from '../i18n/en.json'
 import { SessionProvider, useSession } from './SessionProvider'
 import { SignIn, Unavailable } from './SignIn'
-import { RequireRole, SignedIn } from './RequireRole'
+import { RequireRole } from './RequireRole'
 import { portalRoutes, type PortalScreens } from '../areas/shared/PortalRoutes'
 import { Dashboard } from '../areas/shared/Dashboard'
 import { Landing } from '../areas/public/Landing'
@@ -22,23 +22,23 @@ const PatientRegistration = lazy(() => import('../areas/patient/PatientRegistrat
 const PatientWorkspace = lazy(() => import('../areas/patient/PatientWorkspace').then(module => ({ default: module.PatientWorkspace })))
 const LaboratoryPortal = lazy(() => import('../areas/lab/LaboratoryPortal').then(module => ({ default: module.LaboratoryPortal })))
 
-// Replace these elements as each owner's screens become available.
-// SignedIn keeps A's session switcher and logout available on pending routes.
-const pending = <SignedIn />
+const Doctor = lazy(() => import('../areas/doctor/DoctorPortal'))
+const Registration = lazy(() => import('../areas/doctor/PortalEntry').then(m => ({ default: m.Registration })))
+const Booking = lazy(() => import('../areas/doctor/PortalEntry').then(m => ({ default: m.Booking })))
 const portalScreens: PortalScreens = {
   patientRegistration: <AuthFrame><PatientRegistration /></AuthFrame>,
-  doctorRegistration: <AuthFrame><SignIn signup="doctor" /></AuthFrame>,
+  doctorRegistration: <AuthFrame><Registration /></AuthFrame>,
   patient: <PatientWorkspaceRoute />,
-  appointments: pending,
-  booking: pending,
+  appointments: <Booking book={false} />,
+  booking: <Booking book />,
   laboratory: <LaboratoryRoute />,
-  doctor: pending,
-  schedule: pending,
-  patients: pending,
-  clinical: pending,
-  emergency: pending,
-  profile: pending,
-  clinic: pending,
+  doctor: <Doctor view="overview" />,
+  schedule: <Doctor view="schedule" />,
+  patients: <Doctor view="patients" />,
+  clinical: <Doctor view="clinical" />,
+  emergency: <Doctor view="emergency" />,
+  profile: <Doctor view="profile" />,
+  clinic: <Doctor view="clinic" />,
 }
 
 function PatientWorkspaceRoute() {

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 620" role="img" aria-labelledby="title desc">
+  <title id="title">Posterior anatomy illustration</title>
+  <desc id="desc">Stylized back view showing the brain, lungs, spine, kidneys and major muscles.</desc>
+  <defs>
+    <radialGradient id="bg"><stop stop-color="#fffdf5"/><stop offset="1" stop-color="#ede9df"/></radialGradient>
+    <linearGradient id="skin" x1="0" x2="1" y1="0" y2=".3"><stop stop-color="#8daec9" stop-opacity=".75"/><stop offset=".42" stop-color="#d4e6ef" stop-opacity=".65"/><stop offset=".72" stop-color="#a6c5d9" stop-opacity=".8"/><stop offset="1" stop-color="#719bb9" stop-opacity=".8"/></linearGradient>
+    <linearGradient id="muscle" x1="0" x2="1"><stop stop-color="#6c9abd" stop-opacity=".55"/><stop offset=".5" stop-color="#abcbdc" stop-opacity=".5"/><stop offset="1" stop-color="#527fa5" stop-opacity=".6"/></linearGradient>
+    <linearGradient id="lung" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#bdc7d4"/><stop offset=".55" stop-color="#a596a7"/><stop offset="1" stop-color="#847b91"/></linearGradient>
+    <linearGradient id="kidney" x1="0" x2="1"><stop stop-color="#885e75"/><stop offset=".48" stop-color="#b48191"/><stop offset="1" stop-color="#745871"/></linearGradient>
+    <linearGradient id="bone" x1="0" x2="1"><stop stop-color="#769cb9"/><stop offset=".5" stop-color="#dbe8eb"/><stop offset="1" stop-color="#86aac3"/></linearGradient>
+    <g id="vertebra" fill="url(#bone)" stroke="#6c91ad" stroke-width="1">
+      <path d="M-8 0 Q0-3 8 0 L8 5 Q4 8 0 7 Q-4 8-8 5Z"/>
+      <path d="M-4 4 0 12 4 4" fill="#a7c4d5"/>
+    </g>
+    <g id="half" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M111 70 Q104 82 92 86 Q73 87 59 99 Q48 108 45 130 L36 174 26 218 16 260 12 289 Q6 304 7 316 L9 330 Q11 334 13 329 L14 310 14 335 Q17 339 19 332 L21 309 20 336 Q23 340 25 333 L27 309 28 328 Q31 332 32 325 L33 305 39 311 Q44 312 41 306 L34 292 42 270 54 238 63 202 70 166 78 142 83 187 82 223 Q78 249 83 272 L90 292 Q82 316 84 350 L90 402 93 435 Q89 460 94 493 L101 555 99 581 Q93 590 87 597 Q84 604 91 607 L110 609 Q116 608 118 602 L119 581 118 551 116 498 119 442 120 395 120 302 120 74Z" fill="url(#skin)" stroke="#719ab7" stroke-width="1.8"/>
+      <path d="M109 83 Q91 88 80 104 L75 137 Q91 148 105 170 L116 134 116 88Z" fill="url(#muscle)" stroke="#7099b6"/>
+      <path d="M76 105 Q58 110 55 132 L48 170 57 178 72 146Z M47 174 36 216 25 260 31 268 48 232 58 191Z" fill="url(#muscle)" stroke="#7299b7"/>
+      <path d="M82 143 Q79 177 91 206 L108 226 114 182 104 153Z M85 221 Q80 248 91 274 Q101 284 115 276 L117 236Z" fill="url(#muscle)" stroke="#7096b0"/>
+      <path d="M92 291 Q85 313 91 354 L99 402 104 429 112 428 114 389 113 340 116 300Z M96 445 Q93 471 101 508 L108 559 115 565 117 502 115 453 110 440Z" fill="url(#muscle)" stroke="#7198b4"/>
+      <g fill="none" stroke="#678eaa" stroke-width="1" opacity=".8">
+        <path d="M89 105 Q103 120 110 146 M83 115 Q96 131 105 152 M81 127 Q94 144 102 160 M90 237 Q102 252 112 262 M89 246 Q100 266 111 270"/>
+        <path d="M95 305 Q92 345 105 409 M101 304 Q100 355 109 410 M108 308 112 394 M100 455 Q99 486 110 545 M107 453 Q107 490 114 536"/>
+        <path d="M60 122 51 164 M64 125 56 165 M44 188 30 250 M49 187 37 244"/>
+      </g>
+      <g fill="none" stroke="#a76c78" stroke-width="1.7" opacity=".8">
+        <path d="M109 89 Q85 101 73 128 L57 178 45 221 31 269 22 300 M106 287 Q98 327 103 372 L108 429 104 481 111 554 110 585"/>
+      </g>
+      <g fill="none" stroke="#567fa4" stroke-width="1.6" opacity=".8">
+        <path d="M115 92 Q89 104 79 132 L62 181 50 226 35 273 M113 285 Q106 332 109 372 L113 430 112 480 115 552"/>
+      </g>
+      <path d="M90 111 Q101 108 109 121 L105 145 93 154 85 137Z" fill="url(#bone)" opacity=".56" stroke="#6e94ad"/>
+      <path d="M89 268 Q99 278 113 279 L117 293 Q101 299 91 288Z" fill="url(#bone)" opacity=".7" stroke="#6e94ad"/>
+    </g>
+    <g id="ribs" fill="none" stroke="#779bb3" stroke-width="2" opacity=".75">
+      <path d="M113 114 Q99 105 87 116 M113 122 Q96 111 82 126 M113 130 Q96 118 80 136 M113 138 Q94 125 80 146 M113 146 Q94 134 82 156 M113 154 Q95 143 84 166 M113 162 Q97 152 87 176 M113 170 Q100 162 90 185 M113 178 Q103 174 95 194"/>
+    </g>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h460v620H0z"/>
+  <g transform="translate(110 0)">
+    <use href="#half"/><use href="#half" transform="translate(240 0) scale(-1 1)"/>
+    <path d="M120 9 Q100 9 97 30 L98 49 Q100 63 108 72 L109 81 Q120 87 131 81 L132 72 Q140 63 142 49 L143 30 Q140 9 120 9Z" fill="url(#skin)" stroke="#719ab7" stroke-width="1.8"/>
+    <path d="M120 17 Q104 15 101 31 Q99 42 106 49 Q108 57 118 57 L120 51 122 57 Q132 57 134 49 Q141 42 139 31 Q136 15 120 17Z" fill="#acafc1" stroke="#798da6" stroke-width="1.4"/>
+    <g fill="none" stroke="#7f8fa8" stroke-width="1.2">
+      <path d="M120 19v32 M109 22q-6 5 0 10t-2 12 M115 20q-5 6 0 11t-2 13 M131 22q6 5 0 10t2 12 M125 20q5 6 0 11t2 13"/>
+    </g>
+    <path d="M91 122 Q83 132 84 153 Q84 176 98 187 Q108 182 111 164 L111 127 Q103 119 99 118Z M149 122 Q157 132 156 153 Q156 176 142 187 Q132 182 129 164 L129 127 Q137 119 141 118Z" fill="url(#lung)" stroke="#7c8fa5" stroke-width="1.3" opacity=".85"/>
+    <path d="M91 153 Q100 156 110 167 M149 153 Q140 156 130 167" fill="none" stroke="#78879a" stroke-width="1.5"/>
+    <use href="#ribs"/><use href="#ribs" transform="translate(240 0) scale(-1 1)"/>
+    <path d="M104 191 Q94 187 92 198 Q90 212 101 221 Q107 224 110 218 Q113 211 107 207 Q103 204 108 200 Q111 195 104 191Z M136 188 Q146 184 148 195 Q150 209 139 218 Q133 221 130 215 Q127 208 133 204 Q137 201 132 197 Q129 192 136 188Z" fill="url(#kidney)" stroke="#795e77" stroke-width="1.4"/>
+    <g fill="none" stroke="#9a7080" stroke-width="1.5"><path d="M107 208 Q113 218 112 238 L115 255 M133 205 Q127 216 128 235 L125 255"/></g>
+    <path d="M120 72 Q116 114 120 155 Q123 205 120 252 L120 280" fill="none" stroke="#698ba6" stroke-width="9" opacity=".65"/>
+    <g>
+      <use href="#vertebra" x="120" y="74"/><use href="#vertebra" x="119" y="84"/><use href="#vertebra" x="119" y="94"/>
+      <use href="#vertebra" x="119" y="104"/><use href="#vertebra" x="120" y="114"/><use href="#vertebra" x="120" y="124"/>
+      <use href="#vertebra" x="120" y="134"/><use href="#vertebra" x="121" y="144"/><use href="#vertebra" x="121" y="154"/>
+      <use href="#vertebra" x="121" y="164"/><use href="#vertebra" x="121" y="174"/><use href="#vertebra" x="121" y="184"/>
+      <use href="#vertebra" x="121" y="194"/><use href="#vertebra" x="121" y="204"/><use href="#vertebra" x="120" y="214"/>
+      <use href="#vertebra" x="120" y="224"/><use href="#vertebra" x="120" y="234"/><use href="#vertebra" x="120" y="244"/>
+      <use href="#vertebra" x="120" y="254"/>
+    </g>
+    <path d="M110 267 Q120 263 130 267 L126 284 120 292 114 284Z" fill="url(#bone)" stroke="#7395ad"/>
+  </g>
+</svg>

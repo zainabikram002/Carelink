@@ -197,3 +197,28 @@ All 40 public tables had RLS enabled. Supabase Auth and Storage metadata
 were simulated locally. No actual file transfer or hosted deployment.
 Ready for PR review. Require review of shared exports, migration history
 and C draft promotion before any shared deployment.
+
+## Phase 3.4D | Cross-tab session regression | 2026-12-21
+
+PR #4 on feature/doctor-appointments. Replaced the retired placeholder headings in tests/setup-e2e/session.spec.ts with both the authenticated sign-out control and a site-specific protected marker (patient navigation or hospital overview). The tests retain the same-identity token renewal check, require removal of protected UI after logout and repeat that check on account replacement. All four Chrome setup tests passed with loopback Auth responses intercepted. No live Auth requests or session policy changes. These checks exercise UI teardown, not hosted token invalidation.
+
+## Phase 3.4H | Appointment privacy | 2026-12-21
+
+Zayan coordinated the A/C correction on `feature/doctor-appointments` for PR #4.
+`6383881` adds the A migration at 122500, after B's clinical bridges and before
+C's four P0 drafts. `7e7993b` connects the Portal through the typed data adapter.
+No changes to frozen contracts, B tables or existing migrations.
+
+The proposed A/C helper `a_chart_revision(p_session_id uuid)` returns only an
+opaque marker ID and revision for the current doctor's usable appointment grant.
+It returns null for a closed or unauthorized grant. It never renews idle time.
+The audit trigger uses B's existing patient visibility and quarantine actions
+and A's session closure action. An RLS policy lets the original active doctor
+login at that workplace receive a final opaque signal for up to 30 seconds
+after closure. That signal grants no clinical access.
+
+See [security verification](SECURITY_TESTS.md) for evidence and rollout checks.
+B should confirm revocation on an open record and retain the audit events when
+changing privacy writes. Future non-patient quarantine or new visibility write
+paths need an equivalent signal before activation. Review the migration order,
+real Realtime behavior and load with B, C and D before deployment.
