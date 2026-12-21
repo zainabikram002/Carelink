@@ -34,6 +34,7 @@ export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin
 
 // Compose with the C route adapters only after the team handoff.
 export const mockBooking = workspace?.booking
+export const clinicalRpc = live?.clinicalRpc
 export const bookingRpc = live?.bookingRpc
 export const completeDoctorEnrollment = site === 'portal' ? live?.completeEnrollment : undefined
 

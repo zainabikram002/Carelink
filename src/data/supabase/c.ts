@@ -132,3 +132,15 @@ export function createSharedC(rpc: RpcTransport): ModuleC {
 
 export const supabaseC: SupabaseAdapter<ModuleC> = getClient =>
   createSharedC((name, args) => getClient().rpc(name, args))
+
+const chartMethods = new Set([
+  'c_get_patient_chart', 'c_get_record_detail', 'check_prescription_safety',
+  'create_prescription', 'get_active_medications', 'stop_prescription', 'create_report_review',
+])
+
+export function clinicalTransport(getClient: Parameters<SupabaseAdapter<ModuleC>>[0]): RpcTransport {
+  return (name, args) => {
+    if (!chartMethods.has(name)) throw new ApiError('FORBIDDEN')
+    return getClient().rpc(name, args ?? {})
+  }
+}
