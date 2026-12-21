@@ -197,3 +197,7 @@ All 40 public tables had RLS enabled. Supabase Auth and Storage metadata
 were simulated locally. No actual file transfer or hosted deployment.
 Ready for PR review. Require review of shared exports, migration history
 and C draft promotion before any shared deployment.
+
+## Phase 3.4D | Cross-tab session regression | 2026-12-21
+
+PR #4 on feature/doctor-appointments. Replaced the retired placeholder headings in tests/setup-e2e/session.spec.ts with both the authenticated sign-out control and a site-specific protected marker (patient navigation or hospital overview). The tests retain the same-identity token renewal check, require removal of protected UI after logout and repeat that check on account replacement. All four Chrome setup tests passed with loopback Auth responses intercepted. No live Auth requests or session policy changes. These checks exercise UI teardown, not hosted token invalidation.
