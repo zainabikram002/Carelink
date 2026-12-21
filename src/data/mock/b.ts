@@ -434,7 +434,7 @@ export function mockB(): ModuleB {
       },
       async quarantineRecord(id, reason) {
         if (reason.trim().length < 3 || reason.trim().length > 500) throw new ApiError('VALIDATION_FAILED')
-        const record = currentRecords.find(r => r.id === id)
+        const record = currentRecords.find(r => r.id === id && r.patientId === patientId && r.status === 'active')
         if (!record) throw new ApiError('VALIDATION_FAILED')
         record.status = 'quarantined'
         log('record.quarantined', id)

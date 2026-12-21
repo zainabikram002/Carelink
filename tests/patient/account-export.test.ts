@@ -3,7 +3,7 @@ import type { HealthProfile, MedicalRecord, PatientProfile } from '../../src/con
 import type { LabSubmissionDetail } from '../../src/data/b-mock'
 import { createPatientAccountPdf, patientAccountExportJson, type PatientAccountExport } from '../../src/areas/patient/account-export'
 import { exportPatientAccountData } from '../../src/areas/patient/service'
-import { mockB } from '../../src/data/mock/b'
+import { api, demo } from '../../src/data'
 
 const profile: PatientProfile = {
   id: 'patient-1', carelinkId: 'CL-DEMO-0042', fullName: 'Amina Yusuf', dateOfBirth: '1998-05-14',
@@ -33,9 +33,14 @@ const accountData: PatientAccountExport = {
 }
 
 describe('patient account-data export', () => {
+  it('rejects account export while signed out', async () => {
+    await expect(exportPatientAccountData()).rejects.toMatchObject({ code: 'UNAUTHENTICATED' })
+  })
+
   it('collects available B-owned profile, health, inbox, records and attachment metadata through patient services', async () => {
-    mockB()
-    const data = await exportPatientAccountData()
+    const { email, password } = demo!.credentials('patient')
+    await api.auth.signIn(email, password, 'patient')
+    const data = await exportPatientAccountData().finally(() => api.auth.signOut())
 
     expect(data.profile.carelinkId).toBe('CL-DEMO-0042')
     expect(data.healthProfile.bloodGroup).toBe('O-negative')

@@ -2,8 +2,30 @@
 
 **Owner:** Zainab
 **Branch:** `feature/patient-lab`
-**Phase:** 3.3 Module B integration
+**Phase:** 3.3.1 Session correction
 **Updated:** 2026-12-21
+
+## Phase 3.3.1 session correction
+
+Zayan reviewed b02873e against integration/team 3509293. The Portal now uses
+the shared API for contract calls. Private demo helpers recheck the same
+login, role, account, patient and workplace rules on every call. The lab
+dashboard no longer requests the patient inbox. Mock quarantine follows
+b_quarantine_my_record for active records owned by the patient.
+
+The original signed-out browser check now returns UNAUTHENTICATED for
+the shared profile, patient service and lab workspace. Regression tests
+also cover logout, wrong roles, workplace, identity, suspension, signup,
+quarantine and account export. Cached lockfile-matched checks passed
+with strict TypeScript, ESLint, 225 Vitest tests, both builds, two build
+isolation tests, four release tests and 23 Playwright cases plus the
+separate signed-out Chrome probe. Disposable PostgreSQL passed all 23
+ordered migrations and B and D SQL tests. All 33 public tables had RLS
+enabled. Auth and Storage metadata were simulated.
+
+Pending independent PR review. Live patient enrollment, clinician file
+transport, emergency private categories and C integration remain pending.
+No hosted changes. Earlier reports below describe their respective commits.
 
 PRD v6 is the functional/security reference and HTML v6 is the UI reference. The patient and laboratory components remain B-owned; B's screens are now connected through D's existing Portal route slots while the route structure and all C placeholders remain intact.
 

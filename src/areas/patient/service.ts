@@ -5,20 +5,14 @@ import type { PatientRegistration, Contact } from '../../contract/types'
 import type { PatientAccountExport } from './account-export'
 import { assertGuardianRegistrationAvailable } from './registration-validation'
 import { api, data } from '../../data'
-import type { LabSubmissionDetail, ModuleBMock, PatientConsentItem, PatientRecordAttachment, TimelineFilterOptions } from '../../data/b-mock'
+import type { LabSubmissionDetail, PatientConsentItem, PatientRecordAttachment, TimelineFilterOptions } from '../../data/b-mock'
 
 export type { LabSubmissionDetail, PatientConsentItem, PatientRecordAttachment, TimelineFilterOptions } from '../../data/b-mock'
 
-async function mockModuleB(): Promise<ModuleBMock | undefined> {
+async function mockModuleB() {
   if (!import.meta.env.DEV || data.mode !== 'mock') return undefined
-  const { getModuleBMock } = await import('../../data/b-mock')
-  const mock = getModuleBMock()
-  if (!mock) throw new Error('Module B mock adapter was not initialized.')
-  return mock
-}
-
-async function moduleB(): Promise<ModuleB> {
-  return (await mockModuleB()) ?? api
+  const { privateBExtras } = await import('../../data/b-mock')
+  return privateBExtras()
 }
 
 export function isPatientMockMode(): boolean {
@@ -42,17 +36,17 @@ export const patientService = {
       const mock = await mockModuleB()
       if (mock) return mock.patient.registerMinor({ ...payload, guardian })
     }
-    return (await moduleB()).patient.registerPatient(payload)
+    return api.patient.registerPatient(payload)
   },
-  profile: async () => (await moduleB()).patient.getProfile(),
-  overview: async () => (await moduleB()).patient.getOverview(),
-  healthProfile: async () => (await moduleB()).patient.getHealthProfile(),
-  activity: async () => (await moduleB()).patient.getAccessActivity(),
-  timeline: async (filters: TimelineFilters = {}, page = 1) => (await moduleB()).records.listTimeline(filters, page),
+  profile: async () => api.patient.getProfile(),
+  overview: async () => api.patient.getOverview(),
+  healthProfile: async () => api.patient.getHealthProfile(),
+  activity: async () => api.patient.getAccessActivity(),
+  timeline: async (filters: TimelineFilters = {}, page = 1) => api.records.listTimeline(filters, page),
   async timelineFilterOptions(): Promise<TimelineFilterOptions | null> {
     const mock = await mockModuleB()
-    if (mock) return mock.timelineFilterOptions.list()
-    const records = (await moduleB()).records as ModuleB['records'] & {
+    if (mock) return mock.patient.timelineFilterOptions()
+    const records = api.records as ModuleB['records'] & {
       listTimelineFilterOptions?: () => Promise<TimelineFilterOptions>
     }
     return records.listTimelineFilterOptions ? records.listTimelineFilterOptions() : null
@@ -60,82 +54,77 @@ export const patientService = {
   async consentHistory(): Promise<PatientConsentItem[] | null> {
     return (await mockModuleB())?.patient.listConsentHistory() ?? null
   },
-  record: async (id: UUID) => (await moduleB()).records.getRecord(id),
+  record: async (id: UUID) => api.records.getRecord(id),
   async recordAttachments(recordId: UUID): Promise<PatientRecordAttachment[]> {
-    const records = (await moduleB()).records as ModuleB['records'] & {
+    const mock = await mockModuleB()
+    if (mock) return mock.patient.listAttachments(recordId)
+    const records = api.records as ModuleB['records'] & {
       listAttachments?: (id: UUID) => Promise<PatientRecordAttachment[]>
     }
     if (records.listAttachments) return records.listAttachments(recordId)
     throw new Error('B_RECORD_ATTACHMENT_LOOKUP_NOT_WIRED')
   },
-  signedFileUrl: async (attachmentId: UUID) => (await moduleB()).records.getSignedFileUrl(attachmentId),
-  setVisibility: async (id: UUID, visibility: 'shared' | 'private') => (await moduleB()).records.setRecordVisibility(id, visibility),
-  quarantineRecord: async (id: UUID, reason: string) => (await moduleB()).records.quarantineRecord(id, reason),
-  requestCorrection: async (id: UUID, payload: { reason: string }) => (await moduleB()).records.submitCorrectionRequest(id, payload),
-  upload: async (payload: Parameters<typeof api.records.uploadExternal>[0]) => (await moduleB()).records.uploadExternal(payload),
-  updateProfile: async (fields: Parameters<typeof api.patient.updateProfile>[0]) => (await moduleB()).patient.updateProfile(fields),
+  signedFileUrl: async (attachmentId: UUID) => api.records.getSignedFileUrl(attachmentId),
+  setVisibility: async (id: UUID, visibility: 'shared' | 'private') => api.records.setRecordVisibility(id, visibility),
+  quarantineRecord: async (id: UUID, reason: string) => api.records.quarantineRecord(id, reason),
+  requestCorrection: async (id: UUID, payload: { reason: string }) => api.records.submitCorrectionRequest(id, payload),
+  upload: async (payload: Parameters<typeof api.records.uploadExternal>[0]) => api.records.uploadExternal(payload),
+  updateProfile: async (fields: Parameters<typeof api.patient.updateProfile>[0]) => api.patient.updateProfile(fields),
   reverifySensitiveChange: (phone: string, code: string) => api.auth.verifyOtp(phone, code),
-  updateHealthProfile: async (payload: Parameters<typeof api.patient.upsertEmergencyProfile>[0]) => (await moduleB()).patient.upsertEmergencyProfile(payload),
+  updateHealthProfile: async (payload: Parameters<typeof api.patient.upsertEmergencyProfile>[0]) => api.patient.upsertEmergencyProfile(payload),
   async incomingReports(): Promise<LabSubmissionDetail[]> {
     if (data.mode === 'mock') {
       const mock = await mockModuleB()
-      if (mock) return mock.lab.listIncoming()
+      if (mock) return mock.patient.listIncoming()
     }
-    const patient = (await moduleB()).patient as ModuleB['patient'] & { listIncomingReports?: () => Promise<LabSubmissionDetail[]> }
+    const patient = api.patient as ModuleB['patient'] & { listIncomingReports?: () => Promise<LabSubmissionDetail[]> }
     if (patient.listIncomingReports) return patient.listIncomingReports()
     throw new ApiError('VALIDATION_FAILED')
   },
   async notifications() {
-    if (data.mode === 'mock') return (await mockModuleB())?.inbox.list() ?? []
+    if (data.mode === 'mock') return (await mockModuleB())?.patient.listNotifications() ?? []
     return api.notifications.list()
   },
   async markNotificationRead(id: UUID) {
-    if (data.mode === 'mock') return (await mockModuleB())?.inbox.markRead(id)
+    if (data.mode === 'mock') return (await mockModuleB())?.patient.markNotificationRead(id)
     return api.notifications.markNotificationRead(id)
   },
   async markAllNotificationsRead() {
-    if (data.mode === 'mock') return (await mockModuleB())?.inbox.markAllRead()
+    if (data.mode === 'mock') return (await mockModuleB())?.patient.markAllNotificationsRead()
     return api.notifications.markAllNotificationsRead()
   },
   async issueCardToken(patientId: UUID) {
     if (data.mode === 'mock') {
       const mock = await mockModuleB()
-      if (mock) return mock.patientHealthCard.issueToken(patientId)
+      if (mock) return mock.patient.issueToken(patientId)
     }
     const result = await api.healthCard.issueHealthCardToken(patientId)
     return { tokenId: result.id, token: result.token }
   },
   async revokeCardToken(tokenId: UUID) {
-    if (data.mode === 'mock') return (await mockModuleB())?.patientHealthCard.revokeToken(tokenId)
+    if (data.mode === 'mock') return (await mockModuleB())?.patient.revokeToken(tokenId)
     return api.healthCard.revokeHealthCardToken(tokenId)
   },
 }
 
 export const labService = {
-  verify: async (carelinkId: string, confirmation: string) => (await moduleB()).lab.labVerifyPatient(carelinkId, confirmation),
+  verify: async (carelinkId: string, confirmation: string) => api.lab.labVerifyPatient(carelinkId, confirmation),
   submit: async (payload: Parameters<typeof api.lab.submit>[0], duplicateConfirmed = false) => {
-    const lab = (await moduleB()).lab as ModuleB['lab'] & {
+    const lab = api.lab as ModuleB['lab'] & {
       submitWithDuplicateConfirmation?: (input: Parameters<ModuleB['lab']['submit']>[0], confirmed: boolean) => Promise<LabSubmission>
     }
     return lab.submitWithDuplicateConfirmation
       ? lab.submitWithDuplicateConfirmation(payload, duplicateConfirmed)
       : lab.submit(payload)
   },
-  decide: async (id: UUID, decision: 'accept' | 'decline', reason?: string) => (await moduleB()).lab.decideLabSubmission(id, decision, reason),
-  cancel: async (id: UUID) => (await moduleB()).lab.cancelLabSubmission(id),
-  async incomingReports(): Promise<LabSubmissionDetail[]> {
-    if (data.mode === 'mock') {
-      const mock = await mockModuleB()
-      if (mock) return mock.lab.listIncoming()
-    }
-    return patientService.incomingReports()
-  },
+  decide: async (id: UUID, decision: 'accept' | 'decline', reason?: string) => api.lab.decideLabSubmission(id, decision, reason),
+  cancel: async (id: UUID) => api.lab.cancelLabSubmission(id),
   async ownSubmissions(): Promise<LabSubmissionDetail[]> {
     if (data.mode === 'mock') {
       const mock = await mockModuleB()
       if (mock) return mock.lab.listOwnSubmissions()
     }
-    const lab = (await moduleB()).lab as ModuleB['lab'] & { listOwnSubmissions?: () => Promise<LabSubmissionDetail[]> }
+    const lab = api.lab as ModuleB['lab'] & { listOwnSubmissions?: () => Promise<LabSubmissionDetail[]> }
     if (lab.listOwnSubmissions) return lab.listOwnSubmissions()
     throw new ApiError('VALIDATION_FAILED')
   },
@@ -144,7 +133,7 @@ export const labService = {
       const mock = await mockModuleB()
       if (mock) return mock.lab.getWorkspace()
     }
-    const lab = (await moduleB()).lab as ModuleB['lab'] & {
+    const lab = api.lab as ModuleB['lab'] & {
       getWorkspace?: () => Promise<{ name: string; location: string | null }>
     }
     if (lab.getWorkspace) {
