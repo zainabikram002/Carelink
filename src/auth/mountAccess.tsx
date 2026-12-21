@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
@@ -7,7 +7,7 @@ import { siteRoles, type Site } from '../contract/enums'
 import { roleHome } from '../contract/routes'
 import { site } from '../data'
 import copy from '../i18n/en.json'
-import { SessionProvider } from './SessionProvider'
+import { SessionProvider, useSession } from './SessionProvider'
 import { SignIn, Unavailable } from './SignIn'
 import { RequireRole, SignedIn } from './RequireRole'
 import { portalRoutes, type PortalScreens } from '../areas/shared/PortalRoutes'
@@ -15,20 +15,23 @@ import { Dashboard } from '../areas/shared/Dashboard'
 import { Landing } from '../areas/public/Landing'
 import { Gallery } from '../ui/Gallery'
 import { ToastProvider } from '../ui/components'
-import { Outlet } from 'react-router-dom'
 import '../base.css'
 import './auth.css'
+
+const PatientRegistration = lazy(() => import('../areas/patient/PatientRegistration').then(module => ({ default: module.PatientRegistration })))
+const PatientWorkspace = lazy(() => import('../areas/patient/PatientWorkspace').then(module => ({ default: module.PatientWorkspace })))
+const LaboratoryPortal = lazy(() => import('../areas/lab/LaboratoryPortal').then(module => ({ default: module.LaboratoryPortal })))
 
 // Replace these elements as each owner's screens become available.
 // SignedIn keeps A's session switcher and logout available on pending routes.
 const pending = <SignedIn />
 const portalScreens: PortalScreens = {
-  patientRegistration: <SignIn signup="patient" />,
-  doctorRegistration: <SignIn signup="doctor" />,
-  patient: pending,
+  patientRegistration: <AuthFrame><PatientRegistration /></AuthFrame>,
+  doctorRegistration: <AuthFrame><SignIn signup="doctor" /></AuthFrame>,
+  patient: <PatientWorkspaceRoute />,
   appointments: pending,
   booking: pending,
-  laboratory: pending,
+  laboratory: <LaboratoryRoute />,
   doctor: pending,
   schedule: pending,
   patients: pending,
@@ -36,6 +39,29 @@ const portalScreens: PortalScreens = {
   emergency: pending,
   profile: pending,
   clinic: pending,
+}
+
+function PatientWorkspaceRoute() {
+  const { signOut } = useSession()
+  return <PatientWorkspace onSignOut={signOut} />
+}
+
+function LaboratoryRoute() {
+  const { signOut } = useSession()
+  return <LaboratoryPortal onSignOut={signOut} />
+}
+
+function AuthFrame({ children }: { children: ReactNode }) {
+  return <div className="auth-page">
+    <header className="auth-header">
+      <Link to="/" className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-tight">
+        <Plus aria-hidden className="size-[34px] rounded-[10px] bg-navy p-1.5 text-ice" strokeWidth={4} />
+        {site === 'admin' ? copy.admin : 'CareLink'}
+      </Link>
+      <span className="text-xs font-medium text-slate-600">{copy.demo}</span>
+    </header>
+    {children}
+  </div>
 }
 
 export function mountAccess(expected: Site) {
@@ -52,24 +78,10 @@ export function mountAccess(expected: Site) {
             {import.meta.env.DEV && site === 'portal' && <Route path="/ui/gallery" element={<ToastProvider><Gallery /></ToastProvider>} />}
             {site === 'admin' && siteRoles[site].map(role => <Route key={role} path={roleHome[role] + '/*'}
               element={<RequireRole roles={[role]}><Dashboard /></RequireRole>} />)}
-            <Route element={
-        <div className="auth-page">
-          <header className="auth-header">
-            <Link to="/" className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-tight">
-              <Plus aria-hidden className="size-[34px] rounded-[10px] bg-navy p-1.5 text-ice" strokeWidth={4} />
-              {site === 'admin' ? copy.admin : 'CareLink'}
-            </Link>
-            <span className="text-xs font-medium text-slate-600">{copy.demo}</span>
-          </header>
-          <main>
-            <Outlet />
-          </main>
-        </div>}>
-                {site === 'admin' && <Route path="/" element={<SignIn />} />}
-                <Route path="/signin" element={<SignIn />} />
-                {site === 'portal' && portalRoutes(portalScreens)}
-                <Route path="*" element={<Unavailable />} />
-            </Route>
+            {site === 'admin' && <Route path="/" element={<AuthFrame><SignIn /></AuthFrame>} />}
+            <Route path="/signin" element={<AuthFrame><SignIn /></AuthFrame>} />
+            {site === 'portal' && portalRoutes(portalScreens)}
+            <Route path="*" element={<AuthFrame><Unavailable /></AuthFrame>} />
           </Routes>
         </SessionProvider>
       </BrowserRouter>
