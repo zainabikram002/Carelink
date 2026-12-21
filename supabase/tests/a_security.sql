@@ -204,6 +204,7 @@ declare
   ctx jsonb := jsonb_build_object('type','hospital','id',pg_temp.uid(30));
   booking uuid;
   grant_data jsonb;
+  marker uuid;
   sample jsonb := '{"drug":"amoxicillin","strength":"demo","dose":"demo","route":"demo",
     "frequency":"demo","duration":"demo","startDate":"2026-12-18"}';
   outcome text;
@@ -288,6 +289,58 @@ begin
         and metadata->>'sessionId'=grant_data->>'id' and entity_id=pg_temp.uid(41));
     end if;
     perform pg_temp.no_clinical_access(pg_temp.uid(42),'clinical_write');
+    if n=1 and to_regclass('public.a_chart_signal') is not null and to_regclass('public.b_medical_records') is not null then
+      assert not has_function_privilege('anon','public.a_chart_revision(uuid)','execute');
+      set local role authenticated;
+      marker := (public.a_chart_revision((grant_data->>'id')::uuid)->>'revision')::uuid;
+      assert marker is not null and marker <> (grant_data->>'id')::uuid;
+      assert public.a_chart_revision(pg_temp.uid(99)) is null;
+      reset role;
+      assert not has_table_privilege('anon','public.a_chart_signal','select');
+      assert not has_table_privilege('authenticated','public.a_chart_signal','insert,update,delete');
+      if exists(select from pg_publication where pubname='supabase_realtime') then
+        assert exists(select from pg_publication_tables where pubname='supabase_realtime'
+          and schemaname='public' and tablename='a_chart_signal');
+      end if;
+      insert into public.b_medical_records(id,patient_id,record_type,record_source,event_date,title,author_user_id,visibility)
+        values(pg_temp.uid(695),pg_temp.uid(41),'lab','patient_uploaded',now(),'Privacy example',pg_temp.uid(1),'shared');
+      perform pg_temp.claims(1);
+      set local role authenticated;
+      perform public.b_set_my_record_visibility(pg_temp.uid(695),'private');
+      -- No signal or version is visible to either patient, either admin, or lab staff.
+      for other_actor in 1..6 loop
+        if other_actor=3 then continue; end if;
+        perform pg_temp.claims(other_actor);
+        assert not exists(select from public.a_chart_signal);
+        assert public.a_chart_revision((grant_data->>'id')::uuid) is null;
+      end loop;
+      perform set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.uid(3),
+        'session_id',pg_temp.uid(101),'role','authenticated')::text,true);
+      assert not exists(select from public.a_chart_signal);
+      assert public.a_chart_revision((grant_data->>'id')::uuid) is null;
+      perform pg_temp.claims(3);
+      assert public.a_chart_revision((grant_data->>'id')::uuid)->>'id' = marker::text;
+      assert public.a_chart_revision((grant_data->>'id')::uuid)->>'revision' <> marker::text;
+      select revision into strict marker from public.a_chart_signal;
+      assert public.a_chart_revision((grant_data->>'id')::uuid)->>'revision' = marker::text;
+      reset role;
+      if to_regprocedure('public.c_get_patient_chart(uuid,uuid)') is not null then
+        assert not exists(select from jsonb_array_elements(public.c_get_patient_chart(pg_temp.uid(41),
+          (grant_data->>'id')::uuid)->'records') r where r->>'id'=pg_temp.uid(695)::text);
+      end if;
+      perform pg_temp.claims(1);
+      set local role authenticated;
+      perform public.b_set_my_record_visibility(pg_temp.uid(695),'shared');
+      perform pg_temp.claims(3);
+      assert exists(select from public.a_chart_signal where revision<>marker);
+      select revision into strict marker from public.a_chart_signal;
+      perform pg_temp.claims(1);
+      perform public.b_quarantine_my_record(pg_temp.uid(695),'Incorrect association');
+      perform pg_temp.claims(3);
+      assert exists(select from public.a_chart_signal where revision<>marker);
+      select revision into strict marker from public.a_chart_signal;
+      reset role;
+    end if;
     if n=1 and to_regprocedure('public.check_prescription_safety(uuid,text,text)') is not null then
       set local role authenticated;
       assert public.check_prescription_safety(pg_temp.uid(41),'amoxicillin','demo')->0->>'severity'='severe';
@@ -345,6 +398,14 @@ begin
     reset role;
     perform pg_temp.claims(3);
     assert not public.has_active_access(pg_temp.uid(3),pg_temp.uid(41),'shared');
+    if to_regclass('public.a_chart_signal') is not null then
+      set local role authenticated;
+      assert public.a_chart_revision((grant_data->>'id')::uuid) is null;
+      if n=1 and marker is not null then
+        assert exists(select from public.a_chart_signal where revision<>marker);
+      end if;
+      reset role;
+    end if;
     perform pg_temp.no_clinical_access(pg_temp.uid(41),'clinical_write');
     perform pg_temp.no_clinical_access(pg_temp.uid(41),'chart_read');
     assert exists(select from public.access_sessions where appointment_id=booking and ended_at is not null);
