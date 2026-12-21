@@ -1,5 +1,15 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.6R-D · Local only · BLOCKED
+
+Baseline bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6 and previous local commit 295c2d7394fc2bc65b26c198d06b1060f6e9e266 preserved. Published A 95cb1a5 and C 39a44bc did not contain new interface or ownership approvals. Integration questions are in ROUTES_D.md. No shared authentication or data composition edits.
+
+D separated route imports at each app entry (f270dc5), retained existing guards, fixed disappearing review confirmations, added queue retries, directory filtering and a non-editable policy status page (d3389d1). No evidence, policy or organization status mutations were invented. The new remote-outcome test simulates C metadata and verifies refresh feedback, masking and cancellation. A second intercepted case checks verification, failed and successful suspension confirmation, reactivation and laboratory assignment. No persistent delivery or hosted verification claimed.
+
+Local npm run check passed types, ESLint, 264 Vitest tests, independent builds and two existing artifact tests. Chromium mock e2e passed 29 including 10 D cases and the 320px keyboard scenario. Intercepted setup passed 7. Release checks passed 4. No SQL changes or new database run.
+
+Unchanged node scripts/check-carelink-sites.mjs failed both site assertions. Portal has zero flagged modules but shared SignIn still includes Platform oversight. Admin dropped from 41 flagged modules to one, data/supabase/chart-signals.ts. A must separate the shared sign-in resources and chart adapter factory or authorize the scoped edits. Repeat both gates and browser tests after coordination. No merge, push or deployment.
+
 ## Phase 3.6D · Local build · BLOCKED
 
 Fast-forwarded clean feature/admin-portals from 2031947 to verified integration/team bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6. No conflicts. Local commits 2c2ec14 and b078af3. No push, deployment, hosted data change, shared auth edit, contract edit or migration change.
