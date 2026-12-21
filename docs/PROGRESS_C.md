@@ -496,3 +496,30 @@ had RLS enabled. No live browser, evidence upload or file transfer tests.
 Wait for B review and its official merge before Phase 3.4B. Recheck the
 actual merged baseline, resolve shared mounts and tests, and rerun the
 combined checks. See the Phase 3.4A handoff for remaining live dependencies.
+
+## Phase 3.4B | Final integration candidate
+
+PR #3 merged into integration/team at 3e8fd01783c6d252fbf4fed06dcf09dc7ac07a65.
+Module C incorporated that exact baseline in 0ef4655. Resolved the shared
+Portal route map and registration checks with both B and C screens intact.
+9df6d00 removed the temporary patient identity fallback. An unavailable
+B profile now fails closed, including in development.
+
+The clean team candidate runner passed install, strict types, A/C adapter
+compatibility, 110 standalone Node tests, 243 Vitest tests and both builds.
+Both isolation tests, ESLint, four release checks and 27 Chrome tests passed.
+The final browser test revision verified the two-hour cancellation cutoff,
+next-day cancellation and navigation back to B. TypeScript was repeated
+after updating the test. npm warned about jsdom and w3c-xmlserializer on
+Node 24.11.1. Use Node 24.15 or later within the 24.x release line for CI.
+
+Disposable PostgreSQL passed 31 standalone groups using the local PostgreSQL
+launcher. The combined rehearsal staged C's four P0 drafts under their
+reserved names in the temporary copy only. All 27 ordered migrations,
+B and D SQL checks, registration, security, repeated seed and booking race
+passed. All 40 public tables had RLS enabled. Auth and Storage metadata
+were simulated. No hosted data, file transfers or deployments were tested.
+
+Next step is independent review of the Module C PR. Keep live deployment
+on hold pending migration history confirmation and the outstanding live
+interfaces in the handoff. P1 remains disabled.

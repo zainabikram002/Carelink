@@ -197,3 +197,16 @@ The local rehearsal applied these sources in the following reserved order.
 | doctor/backend/c_patient_read.sql | 20261219130000_c_patient_read.sql |
 
 Hold 131000 and 132000. Neither draft is in the P0 rehearsal or enabled in the Portal.
+
+## Phase 3.4B | Integrated A+D+B baseline
+
+This supersedes the temporary patient identity fallback in 3.4A. B's
+authenticated profile is mandatory for all booking views. Both registration
+screens use the common Portal frame. The appointment route is reachable
+from B's dashboard and returns to that dashboard after a booking. Chrome
+verified the booking and cancellation rules and wrong-role denial.
+
+The four draft filenames above passed a disposable ordered migration
+rehearsal. Reconfirm history and get review before promoting them into
+supabase/migrations. Do not run both draft and promoted copies.
+The live-service limitations noted above remain open.
