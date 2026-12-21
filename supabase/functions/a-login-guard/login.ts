@@ -9,6 +9,31 @@ interface Settings {
 
 const roles = { portal: ['patient', 'doctor', 'lab_staff'], admin: ['hospital_admin', 'main_admin'] }
 const denied = { code: 'UNAUTHENTICATED' }
+const maxRequestBytes = 4096
+
+async function readBoundedText(request: Request): Promise<string | null> {
+  if (!request.body) return null
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxRequestBytes) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+}
 
 // Parse tokens only after the password endpoint or authenticated state RPC verifies them.
 function sessionId(token: string) {
@@ -51,8 +76,8 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
     if (request.method !== 'POST') return reply(denied, 405)
     let discard: string | undefined
     try {
-      const raw = await request.text()
-      if (raw.length > 4096) return reply(denied, 400)
+      const raw = await readBoundedText(request)
+      if (raw === null) return reply(denied, 413)
       const input = JSON.parse(raw)
       if (typeof input?.email !== 'string' || typeof input.password !== 'string' ||
           !roles[website].includes(input.role) || input.site !== website) return reply(denied)

@@ -1,0 +1,142 @@
+﻿import { describe, expect, it, vi } from 'vitest'
+import {
+  AttachmentUnavailable, createAttachmentDownload, parseDownloadRequest, type DownloadPorts,
+} from '../../supabase/functions/b-report-download/download'
+
+const attachment = '10000000-0000-4000-8000-000000000001'
+const ticket = '20000000-0000-4000-8000-000000000002'
+const fixedNow = Date.parse('2026-12-22T10:00:00.000Z')
+
+function request(body: string, headers: Record<string, string> = { 'content-type': 'application/json' }) {
+  return new Request('https://edge.example/download', { method: 'POST', headers, body })
+}
+
+function ports(overrides: Partial<DownloadPorts> = {}) {
+  const calls: unknown[][] = []
+  const value: DownloadPorts = {
+    prepare: async id => {
+      calls.push(['prepare', id])
+      return { ticket, audience: 'doctor', expiresAt: new Date(fixedNow + 90_000).toISOString() }
+    },
+    consume: async id => {
+      calls.push(['consume', id])
+      return {
+        path: '30000000-0000-4000-8000-000000000003/report.pdf',
+        bucket: 'medical-files', audience: 'doctor',
+        expiresAt: new Date(fixedNow + 90_000).toISOString(),
+      }
+    },
+    sign: async (bucket, path, seconds) => {
+      calls.push(['sign', bucket, path, seconds])
+      return 'https://storage.example/private-signed'
+    },
+    confirm: async id => {
+      calls.push(['confirm', id])
+      return true
+    },
+    now: () => fixedNow,
+    ...overrides,
+  }
+  return { value, calls }
+}
+
+describe('private attachment signing flow', () => {
+  it('accepts only a bounded, strict JSON attachment request', async () => {
+    await expect(parseDownloadRequest(request(JSON.stringify({ attachmentId: attachment }))))
+      .resolves.toEqual({ ok: true, attachmentId: attachment })
+    await expect(parseDownloadRequest(request(JSON.stringify({ attachmentId: attachment, path: 'x' }))))
+      .resolves.toEqual({ ok: false, status: 400 })
+    await expect(parseDownloadRequest(request('not json')))
+      .resolves.toEqual({ ok: false, status: 400 })
+    await expect(parseDownloadRequest(request(JSON.stringify({ attachmentId: attachment }), {
+      'content-type': 'text/plain',
+    }))).resolves.toEqual({ ok: false, status: 415 })
+  })
+
+  it('counts streamed bytes instead of trusting Content-Length', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(1024).fill(0x20))
+        controller.enqueue(new Uint8Array([0x20]))
+        controller.close()
+      },
+    })
+    const response = new Request('https://edge.example/download', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body, duplex: 'half',
+    } as RequestInit)
+    await expect(parseDownloadRequest(response)).resolves.toEqual({ ok: false, status: 413 })
+  })
+
+  it('keeps the Storage path internal and caps doctor URLs at 60 seconds', async () => {
+    const { value, calls } = ports()
+    await expect(createAttachmentDownload(attachment, value)).resolves.toEqual({
+      url: 'https://storage.example/private-signed',
+      expiresAt: new Date(fixedNow + 60_000).toISOString(),
+    })
+    expect(calls).toEqual([
+      ['prepare', attachment],
+      ['consume', ticket],
+      ['sign', 'medical-files', '30000000-0000-4000-8000-000000000003/report.pdf', 60],
+      ['confirm', ticket],
+    ])
+  })
+
+  it('caps signing lifetime at the remaining active access window', async () => {
+    const { value, calls } = ports({
+      prepare: async () => ({ ticket, audience: 'doctor', expiresAt: new Date(fixedNow + 17_000).toISOString() }),
+      consume: async () => ({
+        path: '30000000-0000-4000-8000-000000000003/report.pdf',
+        bucket: 'medical-files', audience: 'doctor',
+        expiresAt: new Date(fixedNow + 17_000).toISOString(),
+      }),
+    })
+    await createAttachmentDownload(attachment, value)
+    expect(calls.find(call => call[0] === 'sign')?.[3]).toBe(17)
+  })
+
+  it('preserves patient downloads with a maximum five-minute URL lifetime', async () => {
+    const { value, calls } = ports({
+      prepare: async () => ({ ticket, audience: 'patient', expiresAt: new Date(fixedNow + 600_000).toISOString() }),
+      consume: async () => ({
+        path: '30000000-0000-4000-8000-000000000003/report.pdf',
+        bucket: 'quarantine', audience: 'patient',
+        expiresAt: new Date(fixedNow + 600_000).toISOString(),
+      }),
+    })
+    await createAttachmentDownload(attachment, value)
+    expect(calls.find(call => call[0] === 'sign')?.[3]).toBe(300)
+  })
+
+  it('does not return a URL when post-sign authorization or audit fails', async () => {
+    const { value } = ports({ confirm: async () => false })
+    await expect(createAttachmentDownload(attachment, value)).rejects.toBeInstanceOf(AttachmentUnavailable)
+  })
+
+  it('rejects expired, inconsistent, or unsafe signer results', async () => {
+    const cases: Partial<DownloadPorts>[] = [
+      { consume: async () => null },
+      { consume: async () => ({
+        path: '30000000-0000-4000-8000-000000000003/../../secret.pdf',
+        bucket: 'medical-files', audience: 'doctor', expiresAt: new Date(fixedNow + 30_000).toISOString(),
+      }) },
+      { consume: async () => ({
+        path: '30000000-0000-4000-8000-000000000003/report.pdf',
+        bucket: 'medical-files', audience: 'doctor', expiresAt: new Date(fixedNow + 100_000).toISOString(),
+      }) },
+      { consume: async () => ({
+        path: '30000000-0000-4000-8000-000000000003/report.pdf',
+        bucket: 'public', audience: 'doctor', expiresAt: new Date(fixedNow + 30_000).toISOString(),
+      }) },
+    ]
+    for (const override of cases) {
+      const { value } = ports(override)
+      await expect(createAttachmentDownload(attachment, value)).rejects.toBeInstanceOf(AttachmentUnavailable)
+    }
+  })
+
+  it('rejects a signing result that leaves too little time to return safely', async () => {
+    const now = vi.fn().mockReturnValueOnce(fixedNow).mockReturnValueOnce(fixedNow + 59_000)
+    const { value } = ports({ now })
+    await expect(createAttachmentDownload(attachment, value)).rejects.toBeInstanceOf(AttachmentUnavailable)
+  })
+})

@@ -35,7 +35,7 @@ begin
     'public.b_get_my_health_profile()', 'public.b_upsert_my_health_profile(jsonb)',
     'public.b_list_my_timeline(jsonb,integer)', 'public.b_get_my_record(uuid)',
     'public.b_set_my_record_visibility(uuid,text)', 'public.b_quarantine_my_record(uuid,text)',
-    'public.b_submit_my_correction_request(uuid,jsonb)', 'public.b_get_my_attachment_path(uuid)',
+    'public.b_submit_my_correction_request(uuid,jsonb)',
     'public.b_list_my_record_attachments(uuid)', 'public.b_lab_verify_patient(text,text)',
     'public.b_get_my_lab_submission_context(text,text,date,boolean)',
     'public.b_list_my_lab_inbox()', 'public.b_list_my_lab_submissions()',
@@ -46,6 +46,10 @@ begin
       raise exception 'Authenticated patient RPC unavailable: %', t;
     end if;
   end loop;
+  if has_function_privilege('authenticated','public.b_get_my_attachment_path(uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.b_consume_attachment_download_ticket(uuid)','EXECUTE') then
+    raise exception 'Browser role can directly obtain a private attachment path';
+  end if;
   if has_function_privilege('authenticated',
       'public.b_create_external_upload(uuid,uuid,text,text,text,text,date,text,text,bigint,text)', 'EXECUTE')
      or not has_function_privilege('service_role',
@@ -96,10 +100,11 @@ create temporary table b_patient_lab_test_ids(
   other_patient_login uuid, lab_user uuid, lab_login uuid, other_lab_login uuid,
   other_submission uuid, own_submission uuid,
   declined_submission uuid, expired_submission uuid, own_attachment uuid, other_attachment uuid,
+  own_download_ticket uuid,
   declined_attachment uuid, expired_attachment uuid,
   no_attachment_record uuid, other_lab_user uuid, other_lab_id uuid, foreign_submission uuid
 ) on commit drop;
-grant select on b_patient_lab_test_ids to authenticated, service_role;
+grant select, update on b_patient_lab_test_ids to authenticated, service_role;
 
 do $b_require_a$
 begin
@@ -205,7 +210,7 @@ begin
   insert into b_patient_lab_test_ids values(p_user,patient,p_login,other_login,lab_user,lab_login,other_lab_login,
     other_submission,own_submission,
     declined_submission,expired_submission,own_attachment,other_attachment,
-    declined_attachment,expired_attachment,no_attachment_record,
+    declined_attachment,expired_attachment,null,no_attachment_record,
     other_lab_user,other_lab_id,foreign_submission);
 end $$;
 
@@ -214,7 +219,7 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'se
   'role','authenticated')::text,true) from b_patient_lab_test_ids;
 do $$
 declare ids b_patient_lab_test_ids%rowtype; response jsonb; timeline jsonb; profile jsonb; options jsonb; inbox jsonb; lab_history jsonb; context jsonb;
-  attempt integer; v_message text; record_id uuid;
+  attempt integer; v_message text; record_id uuid; location jsonb;
 begin
   select * into ids from b_patient_lab_test_ids;
   if public.b_my_patient_id() <> ids.patient_id then raise exception 'Patient identity isolation failed'; end if;
@@ -238,10 +243,12 @@ begin
       where inbox_item.value->>'id'=ids.other_submission::text) then
     raise exception 'Patient inbox attachment metadata was missing or crossed patient scope';
   end if;
-  if public.b_get_my_attachment_path(ids.own_attachment) is distinct from (select patient_id::text||'/own-attachment.pdf' from b_patient_lab_test_ids)
-     or public.b_get_my_attachment_path(ids.other_attachment) is not null then
-    raise exception 'Pending attachment path lookup was not patient scoped';
+  location:=public.b_get_my_attachment_location(ids.own_attachment);
+  if location ? 'path' or location ? 'bucket' or location->>'audience' is distinct from 'patient'
+     or location->>'ticket' is null then
+    raise exception 'Pending inbox download must return an opaque ticket without Storage metadata';
   end if;
+  update b_patient_lab_test_ids set own_download_ticket=(location->>'ticket')::uuid;
   options := public.b_list_my_timeline_filter_options();
   if jsonb_array_length(options->'labs') <> 0 or jsonb_typeof(options->'doctors') <> 'array'
      or jsonb_typeof(options->'hospitals') <> 'array' or jsonb_typeof(options->'episodes') <> 'array'
@@ -420,6 +427,30 @@ begin
 end $$;
 reset role;
 
+-- Pending inbox downloads also use the one-use private signer ticket.
+set local role service_role;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','service_role')::text,true) from b_patient_lab_test_ids;
+do $b_pending_attachment_path$
+declare ids b_patient_lab_test_ids%rowtype; location jsonb;
+begin
+  select * into strict ids from b_patient_lab_test_ids;
+  location:=public.b_consume_attachment_download_ticket(ids.own_download_ticket);
+  if location->>'bucket' is distinct from 'quarantine'
+     or location->>'path' is distinct from (ids.patient_id::text||'/own-attachment.pdf') then
+    raise exception 'Trusted signer could not resolve the pending inbox file';
+  end if;
+end
+$b_pending_attachment_path$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+do $$ begin
+  perform public.b_confirm_my_attachment_download((select own_download_ticket from b_patient_lab_test_ids));
+end $$;
+reset role;
+
 -- Verify private effects as fixture owner after the authenticated RPCs.
 do $effects$
 declare ids b_patient_lab_test_ids%rowtype;
@@ -512,18 +543,63 @@ begin
     raise exception 'Accepted record attachment identities were not preserved';
   end if;
   location:=public.b_get_my_attachment_location(ids.own_attachment);
-  if location->>'bucket' is distinct from 'medical-files'
-     or location->>'path' is distinct from (ids.patient_id::text||'/own-attachment.pdf') then
-    raise exception 'Patient accepted attachment location was not protected in medical-files';
+  if location ? 'path' or location ? 'bucket' or location->>'audience' is distinct from 'patient'
+     or (location->>'ticket') !~ '^[0-9a-f-]{36}$'
+     or location->>'expiresAt' is null then
+    raise exception 'Patient attachment authorization must return an opaque short-lived ticket only';
   end if;
-  if public.b_get_my_attachment_location(ids.other_attachment) is not null then
-    raise exception 'Patient could resolve another patient attachment';
-  end if;
-  if public.b_get_my_attachment_location(ids.declined_attachment) is not null then
+  update b_patient_lab_test_ids set own_download_ticket=(location->>'ticket')::uuid;
+  begin
+    perform public.b_get_my_attachment_location(ids.other_attachment);
+    raise exception 'Patient resolved another patient attachment';
+  exception when sqlstate '42501' then null;
+  end;
+  begin
+    perform public.b_get_my_attachment_location(ids.declined_attachment);
     raise exception 'Declined report attachment remained downloadable';
-  end if;
+  exception when sqlstate '42501' then null;
+  end;
 end
 $b_patient_attachment_read$;
+reset role;
+
+-- The browser may request a one-use ticket but cannot exchange it for a path.
+do $$ begin
+  if has_function_privilege('authenticated','public.b_consume_attachment_download_ticket(uuid)','EXECUTE') then
+    raise exception 'Browser role can consume a private attachment ticket';
+  end if;
+end $$;
+set local role service_role;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','service_role')::text,true) from b_patient_lab_test_ids;
+do $b_service_attachment_path$
+declare ids b_patient_lab_test_ids%rowtype; location jsonb;
+begin
+  select * into strict ids from b_patient_lab_test_ids;
+  location:=public.b_consume_attachment_download_ticket(ids.own_download_ticket);
+  if location->>'bucket' is distinct from 'medical-files'
+     or location->>'path' is distinct from (ids.patient_id::text||'/own-attachment.pdf') then
+    raise exception 'Trusted signer could not resolve the authorized patient file';
+  end if;
+  begin
+    perform public.b_consume_attachment_download_ticket(ids.own_download_ticket);
+    raise exception 'Attachment ticket was reusable';
+  exception when sqlstate '42501' then null;
+  end;
+end
+$b_service_attachment_path$;
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+do $b_confirm_attachment_url$
+declare ids b_patient_lab_test_ids%rowtype;
+begin
+  select * into strict ids from b_patient_lab_test_ids;
+  perform public.b_confirm_my_attachment_download(ids.own_download_ticket);
+end
+$b_confirm_attachment_url$;
 reset role;
 
 -- Enforce the 30 submissions/hour lab cap at the live context RPC boundary.
@@ -618,10 +694,16 @@ do $b_expired_file$
 declare ids b_patient_lab_test_ids%rowtype;
 begin
   select * into strict ids from b_patient_lab_test_ids;
-  if public.b_get_my_attachment_location(ids.expired_attachment) is not null
-     or public.b_get_my_attachment_location(ids.declined_attachment) is not null then
-    raise exception 'Expired or declined report remained downloadable after purge';
-  end if;
+  begin
+    perform public.b_get_my_attachment_location(ids.expired_attachment);
+    raise exception 'Expired report remained downloadable after purge';
+  exception when sqlstate '42501' then null;
+  end;
+  begin
+    perform public.b_get_my_attachment_location(ids.declined_attachment);
+    raise exception 'Declined report remained downloadable after purge';
+  exception when sqlstate '42501' then null;
+  end;
 end
 $b_expired_file$;
 reset role;

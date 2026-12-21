@@ -82,6 +82,24 @@ describe('server login guard', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
+  it('rejects an oversized streamed body before contacting Auth or the database', async () => {
+    const { send, handle } = scenario()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(4096).fill(0x20))
+        controller.enqueue(new Uint8Array(1).fill(0x20))
+        controller.close()
+      },
+    })
+    const response = await handle(new Request(config.url, {
+      method: 'POST', headers: { origin: config.portal, 'content-type': 'application/json' }, body,
+      // A streaming request has no trustworthy Content-Length; the handler must count bytes.
+      duplex: 'half',
+    } as RequestInit))
+    expect(response.status).toBe(413)
+    expect(send).not.toHaveBeenCalled()
+  })
+
   it.each(['short', 'Common-Pass'])('records a weak password attempt without forwarding it to Auth', async password => {
     const { send, handle } = scenario({ attempt: 'a1' }, { code: 'UNAUTHENTICATED' })
     expect(await (await handle(request({ password }))).json()).toEqual({ code: 'UNAUTHENTICATED' })

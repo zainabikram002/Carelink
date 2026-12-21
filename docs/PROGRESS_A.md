@@ -1,5 +1,30 @@
 # Zayan · Module A · Integration review
 
+## Phase 3.6R defensive security audit
+
+Static review recorded in [SECURITY_AUDIT_PHASE36R.md](SECURITY_AUDIT_PHASE36R.md).
+The local tree is at `420ba4a` on `feature/core-security` and 76 commits ahead
+of its tracking remote; the supplied integration handover describes separate,
+unpublished snapshots. Fixed the login guard's unbounded pre-check body read
+with a 4 KB streamed cap. Its focused 11-test suite, strict TypeScript and
+ESLint pass. The full local check passed before that fix (277 Vitest tests,
+both builds and 4 artifact assertions).
+
+Open review gates: B's proposed doctor attachment SQL has no matching Edge
+Function in the supplied archive and does not match the checked-in 300-second
+signer. A local B corrective migration and signer now use one-use, login-bound
+tickets: browser RPCs return no Storage path, a service-only routine exchanges
+the ticket, and the caller JWT rechecks authorization and audits after signing.
+The legacy patient path RPC is revoked. Patient and pending-inbox downloads
+remain in the same flow; doctor links cap at 60 seconds and the remaining
+appointment window. Several other JSON Edge handlers lack byte caps. Current Administration artifacts
+include Portal screen chunks not caught by the existing artifact assertions.
+The full npm check passed with 286 Vitest tests. Focused signer/adapter tests
+passed 27/27. SQL migrations/tests and Deno Edge runtime remain unverified
+because PostgreSQL, Deno, Docker and Supabase CLI are unavailable here. No
+hosted services or database were contacted. Keep doctor files disabled until
+the disposable SQL/Edge integration review passes.
+
 ## Phase 3.4H handoff to Fatima · 21 December 2026
 
 [PR #4](https://github.com/zainabikram002/Carelink/pull/4) now contains the
