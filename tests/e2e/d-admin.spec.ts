@@ -100,8 +100,8 @@ test('Portal screens stay guarded and separate from administration',async({page}
   const portal='http://127.0.0.1:5173'
   for (const role of ['doctor','patient']) {
     await page.goto(portal+'/signup/'+role)
-    if (role === 'doctor') await expect(page.getByRole('heading',{name:'Doctor registration'})).toBeVisible()
-    else await expect(page.getByText('Registration is still in development.')).toBeVisible()
+    if (role === 'patient') await expect(page.getByRole('heading',{name:'Create your patient account'})).toBeVisible()
+    else await expect(page.getByRole('heading',{name:'Doctor registration'})).toBeVisible()
   }
   await page.goto(portal+'/app/doctor/patients/fictional')
   await expect(page).toHaveURL(/signin\?role=doctor/)

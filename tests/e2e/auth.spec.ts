@@ -13,7 +13,7 @@ const accounts = [
 async function login(page: Page) {
   await page.getByRole('button', { name: /Use demo details/ }).click()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByText('Mock mode · Signed in')).toBeVisible()
+  await expect(page).toHaveURL(/\/(app\/patient|app\/doctor|lab|hospital|admin)(\/.*)?$/)
 }
 
 for (const { name, site, path, width } of accounts) {
@@ -33,7 +33,9 @@ for (const { name, site, path, width } of accounts) {
     await login(page)
     await expect(page).toHaveURL(site + path)
     await page.reload()
-    const heading = path === '/hospital' ? 'City General operations' : path === '/admin' ? 'Platform oversight' : name
+    const heading = path === '/app/patient' ? 'Welcome back, Amina' :
+      path === '/lab' ? 'Welcome, City General Laboratory' :
+        path === '/hospital' ? 'City General operations' : path === '/admin' ? 'Platform oversight' : name
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
     if (path === '/hospital') await page.getByRole('button', { name: 'Open menu' }).click()
     await page.getByRole('button', { name: 'Sign out' }).click()
