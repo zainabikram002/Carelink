@@ -4,7 +4,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import { siteRoles, type UserRole } from '../contract/enums'
 import { ApiError } from '../contract/errors'
-import type { Session } from '../contract/types'
+import type { Session, Workplace } from '../contract/types'
 import { api, data, demo, refreshLogin, site, watchLoginRemoval } from '../data'
 import copy from '../i18n/en.json'
 
@@ -13,7 +13,7 @@ interface SessionState {
   expired: boolean
   signIn(email: string, password: string, role: UserRole): Promise<void>
   signOut(): Promise<void>
-  switchRole(role: UserRole): Promise<void>
+  switchRole(role: UserRole, workplace?: Workplace): Promise<void>
 }
 const SessionContext = createContext<SessionState | null>(null)
 
@@ -145,13 +145,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     replace(next)
   }
 
-  async function switchRole(role: UserRole) {
+  async function switchRole(role: UserRole, workplace?: Workplace) {
     const current = ++generation.current
-    const ctx = await api.auth.resolveActiveRole(role)
+    if (workplace && (role !== 'doctor' || session?.active.role !== 'doctor')) throw new ApiError('FORBIDDEN')
+    const ctx = workplace ? { ctxType: workplace.type, ctxId: workplace.id } : await api.auth.resolveActiveRole(role)
     await api.auth.switchRoleContext(role, ctx.ctxType, ctx.ctxId)
     const next = await api.auth.getSession()
     if (generation.current !== current) throw new ApiError('FORBIDDEN')
-    if (!next || !valid(next) || next.active.role !== role) {
+    if (!next || !valid(next) || next.active.role !== role ||
+        (workplace && (next.active.userId !== session?.active.userId || next.active.ctxId !== workplace.id || next.active.ctxType !== workplace.type))) {
       await signOut()
       throw new ApiError('FORBIDDEN')
     }

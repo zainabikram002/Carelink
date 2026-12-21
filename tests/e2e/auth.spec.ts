@@ -13,7 +13,7 @@ const accounts = [
 async function login(page: Page) {
   await page.getByRole('button', { name: /Use demo details/ }).click()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByText('Mock mode · Signed in')).toBeVisible()
+  await expect(page).toHaveURL(/\/(app\/patient|app\/doctor|lab|hospital|admin)(\/.*)?$/)
 }
 
 for (const { name, site, path, width } of accounts) {
@@ -21,7 +21,7 @@ for (const { name, site, path, width } of accounts) {
     const errors: string[] = []
     page.on('pageerror', e => errors.push(e.message))
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(site)
+    await page.goto(site + '/signin')
     const link = page.getByRole('navigation').getByRole('link', { name, exact: true })
     await link.focus()
     await page.keyboard.press('Enter')
@@ -33,7 +33,11 @@ for (const { name, site, path, width } of accounts) {
     await login(page)
     await expect(page).toHaveURL(site + path)
     await page.reload()
-    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+    const heading = path === '/app/patient' ? 'Welcome back, Amina' :
+      path === '/lab' ? 'Welcome, City General Laboratory' :
+        path === '/hospital' ? 'City General operations' : path === '/admin' ? 'Platform oversight' : name
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+    if (path === '/hospital') await page.getByRole('button', { name: 'Open menu' }).click()
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page.getByRole('heading', { name: name + ' sign in' })).toBeVisible()
     await page.goto(site + path)
@@ -43,10 +47,10 @@ for (const { name, site, path, width } of accounts) {
 }
 
 test('patient access cannot open a doctor screen or a second site', async ({ page }) => {
-  await page.goto(portal)
+  await page.goto(portal + '/signin')
   await login(page)
   await page.goto(portal + '/app/book')
-  await expect(page.getByRole('heading', { name: 'Patient' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Appointments', exact: true })).toBeVisible()
   await page.goto(portal + '/app/doctor/patients/42')
   await expect(page.getByText('403 · Access denied')).toBeVisible()
   await page.getByText('Switch access').click()
@@ -72,7 +76,7 @@ test('rejects empty and wrong-role credentials without identifying an account', 
 
 test('mock recovery changes a fictional password only for this page', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
-  await page.goto(portal)
+  await page.goto(portal + '/signin')
   await page.getByRole('button', { name: /Use demo details/ }).click()
   await page.getByRole('button', { name: 'Forgot password?' }).click()
   await expect(page.locator('#reset-email')).toBeFocused()

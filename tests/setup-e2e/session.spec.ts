@@ -23,8 +23,12 @@ for (const site of ['portal', 'admin'] as const) {
     await peer.goto(origin)
     await peer.evaluate(({ key, session }) => localStorage.setItem(key, JSON.stringify(session)), { key, session })
     await page.goto(origin + (portal ? '/app/patient' : '/hospital'))
-    const heading = page.getByRole('heading', { name, exact: true })
-    await expect(heading).toBeVisible()
+    const signOut = page.getByRole('button', { name: 'Sign out', exact: true })
+    await expect(signOut).toBeVisible()
+    const protectedView = portal
+      ? page.getByRole('navigation', { name: 'Patient workspace' })
+      : page.getByRole('heading', { name: 'Overview', exact: true })
+    await expect(protectedView).toBeVisible()
     // Wait for the other tab's storage event before asserting that renewal kept this screen.
     await page.evaluate(key => {
       function onChange(event: StorageEvent) {
@@ -38,16 +42,21 @@ for (const site of ['portal', 'admin'] as const) {
       localStorage.setItem(key, JSON.stringify({ ...session, access_token: 'renewed-test-only' }))
     }, { key, session })
     await expect(page.locator('html')).toHaveAttribute('data-renewed', 'true')
-    await expect(heading).toBeVisible()
+    await expect(signOut).toBeVisible()
+    await expect(protectedView).toBeVisible()
     await peer.evaluate(key => localStorage.removeItem(key), key)
     await expect(page.getByRole('heading', { name: name + ' sign in' })).toBeVisible()
-    await expect(heading).toHaveCount(0)
+    await expect(signOut).toHaveCount(0)
+    await expect(protectedView).toHaveCount(0)
     await peer.evaluate(({ key, session }) => localStorage.setItem(key, JSON.stringify(session)), { key, session })
     await page.goto(origin + (portal ? '/app/patient' : '/hospital'))
-    await expect(heading).toBeVisible()
+    await expect(signOut).toBeVisible()
+    await expect(protectedView).toBeVisible()
     await peer.evaluate(({ key, session }) => {
       localStorage.setItem(key, JSON.stringify({ ...session, user: { id: 'different-test-user' } }))
     }, { key, session })
     await expect(page.getByRole('heading', { name: name + ' sign in' })).toBeVisible()
+    await expect(signOut).toHaveCount(0)
+    await expect(protectedView).toHaveCount(0)
   })
 }

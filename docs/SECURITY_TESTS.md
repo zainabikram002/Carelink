@@ -1,4 +1,45 @@
-# Local checks · 20 December 2026 (Asia/Karachi)
+# Local checks · 21 December 2026 (Asia/Karachi)
+
+## Phase 3.4H | Appointment chart revocation
+
+Verified the code through `7e7993b` on PR #4 against `integration/team` at
+`3e8fd01`. Local Windows, Node 24.24.0, Chrome and disposable PostgreSQL 15.20.
+The isolated copy used an offline lockfile install with scripts disabled and
+the two team integration fixtures. All ten source and test files matched Git.
+
+| Check | Outcome |
+| --- | --- |
+| Dependencies, strict types, A/C port, ESLint | Passed |
+| Vitest with one worker | 264 passed in 37 files including the patient/lab integration case |
+| Doctor and booking Node suites | 110 passed |
+| Portal and Admin | Both builds passed, 2 isolation tests and 4 offline release checks passed |
+| Chrome | 27 mock journeys and 5 intercepted setup cases passed |
+| Standalone C SQL | 33 groups passed using the local native launcher, including 500 concurrent slot pairs |
+| Combined PostgreSQL | 28 ordered SQL sources, RLS enabled on 41 of 41 public tables, 500 slot races and 500 matching audits, booking and lab acceptance races passed |
+
+Run `npm run test:setup -- --workers=1` with Chrome to reproduce the intercepted
+browser case. In `chart-privacy.spec.ts` the open preview must disappear within
+950 ms with a simulated Postgres change and again with only a revision change.
+Both paths must show zero shared records after revalidation. The tests exercise
+the real Portal and client with synthetic HTTP and WebSocket replies.
+
+For a disposable database, follow the Phase 3 ordering in A2_HANDOFF.md and
+include 122500 after 122000. Create a local `supabase_realtime` publication
+before running migrations to exercise the publication assertion. Use the four C
+drafts only in this rehearsal. Run `supabase/tests/a_security.sql` with B's
+bridges present. It checks signal visibility for different roles, wrong login,
+sharing, quarantine, clinical filtering and denial after appointment closure.
+The combined run also passed enrollment, scheduler and repeat seed checks.
+Auth, Storage metadata and scheduling infrastructure were simulated.
+
+Before deployment, confirm migration history and verify publication, RLS
+delivery and two separate sessions on an approved test Supabase stack. Measure
+from the patient privacy commit to removal in the doctor's browser, including
+an open detail, slow delivery, lost events and reconnect. Confirm direct chart
+and detail denial, pre-existing access expiry and unrelated workplace isolation.
+Record latency, request volume and any false lockouts. No hosted sign-off yet.
+
+## Earlier checks · 20 December 2026
 
 ## Module A Phase A2
 

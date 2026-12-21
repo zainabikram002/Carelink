@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import {
+  assertGuardianRegistrationAvailable, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration,
+} from '../../src/areas/patient/registration-validation'
+
+const validInput = {
+  fullName: 'Amina Yusuf',
+  dateOfBirth: '2010-06-15',
+  gender: 'female',
+  identityType: 'b_form',
+  identityNumber: 'B1',
+  phone: '+923001234567',
+  email: 'amina@example.test',
+  password: 'long-demo-password',
+  address: '12 Demo Road',
+  emergencyName: 'Sam Yusuf',
+  emergencyRelation: 'Parent',
+  emergencyPhone: '+923001234568',
+  guardianName: 'Sam Yusuf',
+  guardianRelation: 'Parent',
+  guardianPhone: '+923001234568',
+  terms: true,
+  privacy: true,
+  emergencyConsent: true,
+}
+
+describe('patient registration validation', () => {
+  it('keeps guardian registration mock-only until the approved live guardian interface exists', () => {
+    expect(() => assertGuardianRegistrationAvailable('mock', true)).not.toThrow()
+    expect(() => assertGuardianRegistrationAvailable('supabase', false)).not.toThrow()
+    expect(() => assertGuardianRegistrationAvailable('supabase', true)).toThrow(GuardianRegistrationUnavailableError)
+    expect(() => assertGuardianRegistrationAvailable('supabase', true)).toThrow(/No account was created/)
+  })
+
+  it('accepts today and past birth dates but rejects future and impossible dates', () => {
+    expect(validatePatientRegistration({ ...validInput, dateOfBirth: '2026-12-19' }, '2026-12-19').success).toBe(true)
+    expect(validatePatientRegistration({ ...validInput, dateOfBirth: '2000-02-29', identityType: 'cnic' }, '2026-12-19').success).toBe(true)
+    expect(validatePatientRegistration({ ...validInput, dateOfBirth: '2026-12-20' }, '2026-12-19')).toMatchObject({ success: false })
+    expect(validatePatientRegistration({ ...validInput, dateOfBirth: '2001-02-29' }, '2026-12-19')).toMatchObject({ success: false })
+  })
+
+  it('applies the adult boundary on the 18th birthday', () => {
+    expect(isMinorOn('2008-06-16', '2026-06-15')).toBe(true)
+    expect(isMinorOn('2008-06-15', '2026-06-15')).toBe(false)
+    expect(validatePatientRegistration({ ...validInput, dateOfBirth: '2008-06-15', identityType: 'cnic' }, '2026-06-15').success).toBe(true)
+    expect(validatePatientRegistration({ ...validInput, dateOfBirth: '2008-06-15', identityType: 'b_form' }, '2026-06-15'))
+      .toMatchObject({ success: false, errors: ['B-Form registration is only for a minor.'] })
+  })
+
+  it('requires a B-Form and guardian details for a minor', () => {
+    expect(validatePatientRegistration({ ...validInput, guardianName: '' }, '2026-12-19'))
+      .toMatchObject({ success: false, errors: [expect.stringContaining('minor needs a B-Form')] })
+    expect(validatePatientRegistration(validInput, '2026-12-19').success).toBe(true)
+    expect(validatePatientRegistration({ ...validInput, identityType: 'cnic' }, '2026-12-19'))
+      .toMatchObject({ success: false, errors: [expect.stringContaining('minor needs a B-Form')] })
+  })
+
+  it('requires the listed registration fields and consents without inventing an identity format', () => {
+    expect(validatePatientRegistration({ ...validInput, fullName: ' ', identityNumber: '' }, '2026-12-19'))
+      .toMatchObject({ success: false })
+    const overseasPatient = validatePatientRegistration({
+      ...validInput, dateOfBirth: '1990-01-01', identityType: 'passport', identityNumber: 'P1',
+      guardianName: '', guardianRelation: '', guardianPhone: '',
+    }, '2026-12-19')
+    expect(overseasPatient.success).toBe(true)
+    expect(validatePatientRegistration({ ...validInput, privacy: false }, '2026-12-19')).toMatchObject({ success: false })
+  })
+
+  it('shows the PRD duplicate message and recovery direction without exposing other backend errors', () => {
+    expect(patientRegistrationFailureMessage(new Error('B register_patient failed: An account with this identity already exists')))
+      .toBe('An account with this identity already exists. Sign in or recover access.')
+    expect(patientRegistrationFailureMessage(new Error('database detail or stack trace')))
+      .toBe('We could not complete registration. Try again.')
+  })
+})

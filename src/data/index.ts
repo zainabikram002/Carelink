@@ -34,6 +34,9 @@ export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin
 
 // Compose with the C route adapters only after the team handoff.
 export const mockBooking = workspace?.booking
+export const watchChartSignals = live?.watchChartSignals
+export const readChartRevision = live?.readChartRevision
+export const clinicalRpc = live?.clinicalRpc
 export const bookingRpc = live?.bookingRpc
 export const completeDoctorEnrollment = site === 'portal' ? live?.completeEnrollment : undefined
 
@@ -51,3 +54,7 @@ export async function suspendAccount(userId: string, reason: string, password: s
   await live.confirmSuspension(userId, password)
   await api.verification.setAccountStatus(userId, 'suspended', reason)
 }
+export const listAdminQueue = live?.adminQueue
+export const listDirectory = live?.directory
+export type { QueueRow, DirectoryEntry, Section } from './supabase/d'
+export const watchEmergencies = live?.watchEmergencies
