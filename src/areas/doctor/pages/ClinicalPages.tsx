@@ -8,6 +8,8 @@ import { ReportFileViewer } from "./ReportFilePreview";
 import type { ReportFilePort } from "../backend/report-file-port";
 import type { BodyChart } from "../body-map";
 import { MedicalSummary } from "./MedicalSummary";
+import { DoctorAiOverview } from "./DoctorAiOverview";
+import { DoctorLabExplanation } from "./DoctorLabExplanation";
 import { ClinicalActions } from "./ClinicalActions";
 import type { ClinicalActionProps } from "./ClinicalActions";
 
@@ -101,6 +103,7 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
     {seconds<=120&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Access will lock in less than two minutes. Continue only if you still need the chart.</p>}
     {actions.bodyMap?.active?<PatientBodyMap route={route} workplaceId={actions.workplaceId} loadChart={actions.bodyMap.loadChart} loadRecordDetail={actions.loadRecordDetail} reportFiles={actions.reportFiles} mode={actions.mode} back={actions.bodyMap.back}/>:<>
     {actions.summaryPort&&<MedicalSummary key={JSON.stringify(records.map(r=>[r.id,r.title,r.date,r.source,r.reviewed]))} route={route} workplaceId={actions.workplaceId} port={actions.summaryPort} mode={actions.mode??"supabase"}/>}
+    {tab==="records"&&<DoctorAiOverview route={route} workplaceId={actions.workplaceId} records={records} loadRecordDetail={actions.loadRecordDetail} mode={actions.mode??"supabase"}/>}
     <div className="flex flex-wrap gap-2">{actions.bodyMap&&<button className={button+" bg-white"} onClick={actions.bodyMap.open}>Patient body map</button>}<button className={button+(tab==="records"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="records"} onClick={()=>setTab("records")}>Shared records and reports ({records.length})</button>{actions.clinicalActions&&<button className={button+(tab==="actions"?" bg-[#DBEAFE]":" bg-white")} aria-pressed={tab==="actions"} onClick={()=>setTab("actions")}>Clinical actions</button>}</div>
     {tab==="actions"&&actions.clinicalActions?<ClinicalActions {...actions.clinicalActions} route={route} workplaceId={actions.workplaceId} records={records} onRefresh={actions.retry}/>:!actions.clinicalActions&&actions.prescribe&&<button className={button} onClick={actions.prescribe}>Add prescription</button>}
     {tab==="records"&&[recordGroups[2],recordGroups[3],recordGroups[0],recordGroups[1]].map(([heading,kinds])=>{
@@ -108,10 +111,11 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
       return <details key={heading} className={card} open>
         <summary className="cursor-pointer font-bold">{heading} ({items.length})</summary>
         {!items.length && <p className="pt-3">No shared records in this group.</p>}
-        {items.map(r=><article key={r.id} className="mt-4 space-y-2 border-t border-[#D5E1EB] pt-3">
+        {items.map(r=><article key={r.id} id={"carelink-record-"+encodeURIComponent(r.id)} className="mt-4 space-y-2 border-t border-[#D5E1EB] pt-3">
           <strong>{r.title}</strong>
           <p className="text-sm">{r.date} · {sources[r.source]} {r.reviewed?"· Reviewed by doctor":""}</p>
           {actions.loadRecordDetail?<RecordViewer record={r} route={route} workplaceId={actions.workplaceId} load={actions.loadRecordDetail}/>:actions.openRecord&&<button className={button} onClick={()=>actions.openRecord?.(r.id)}>{r.kind==="lab"||r.kind==="upload"?"View report":"View record"}</button>}
+          {r.kind==="lab"&&actions.loadRecordDetail&&<DoctorLabExplanation record={r} route={route} workplaceId={actions.workplaceId} load={actions.loadRecordDetail} mode={actions.mode??"supabase"}/>}
           {(r.kind==="lab" || r.kind==="upload") && (actions.reportFiles ? <ReportFileViewer record={r} route={route} workplaceId={actions.workplaceId} port={actions.reportFiles} mode={actions.mode??"supabase"}/> : <p className="text-xs text-[#526679]">Original file preview awaits the protected report service.</p>)}
           {(r.kind==="lab" || r.kind==="upload") && !r.reviewed &&
             <Review recordId={r.id} save={actions.review} refresh={actions.retry}/>}
