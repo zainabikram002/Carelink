@@ -221,6 +221,12 @@ begin
   if not public.c_scope(a,null,d,l) or not coalesce(
     (a->>'role'='doctor' and p#>>'{location,kind}'='clinic') or
     (a->>'role'='hospital_admin' and p#>>'{location,kind}'='hospital'),false) then raise exception 'FORBIDDEN'; end if;
+  -- New slots have no row to lock. Serialize all locations for this doctor
+  -- before any slot row lock so concurrent GiST checks cannot wait on each other.
+  perform pg_advisory_xact_lock(hashtextextended('carelink:slots:' || d::text, 0));
+  -- Approval or the active workplace may have changed while waiting.
+  if public.c_actor() is distinct from a or not public.c_scope(a,null,d,l)
+     or public.c_provider(d,l) is distinct from p then raise exception 'FORBIDDEN'; end if;
   select * into s from public.appointment_slots t where t.id=k for update;
   had := found;
   if had and (s.doctor_id<>d or s.location_id<>l or s.removed_at is not null) then raise exception 'FORBIDDEN'; end if;
