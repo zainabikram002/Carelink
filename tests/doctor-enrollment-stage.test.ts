@@ -59,6 +59,14 @@ test('rejects mismatched file signatures before auth or upload', async () => {
   expect(send).not.toHaveBeenCalled()
 })
 
+test('rejects filenames whose suffix does not match the validated MIME type', async () => {
+  const body = form()
+  body.set('degree', new File([pdf], 'degree.png', { type: 'application/pdf' }))
+  const { send } = fetchForStage()
+  expect((await stageEnrollment(config, send)(request(body))).status).toBe(415)
+  expect(send).not.toHaveBeenCalled()
+})
+
 test('checks confirmed email and phone, exact phone, and never uploads for an unverified owner', async () => {
   const send = vi.fn().mockResolvedValue(Response.json({ ...user, phone_confirmed_at: null }))
   const result = await stageEnrollment(config, send)(request())

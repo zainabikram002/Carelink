@@ -1,0 +1,29 @@
+import type { Api } from '../../contract/api'
+import { pendingD } from '../pending'
+import { supabaseA } from './a'
+import { supabaseDoctorEnrollment } from './a-enrollment'
+import { readChartRevision, watchChartSignals } from './chart-signals'
+import { clientFor, watchLoginRemoval } from './client'
+import { supabaseB } from './b'
+import { clinicalTransport, supabaseC } from './c'
+import { supabaseD } from './d'
+
+export function createPortalWorkspace(url?: string, anonKey?: string) {
+  const site = 'portal' as const
+  const client = clientFor(site, url, anonKey)
+  const core = supabaseA(client, site)
+  const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
+  api.admin = { ...pendingD.admin }
+  return {
+    ...core,
+    api,
+    doctorEnrollment: supabaseDoctorEnrollment(client, site),
+    watchChartSignals: watchChartSignals(client),
+    readChartRevision: readChartRevision(client),
+    clinicalRpc: clinicalTransport(client),
+    watchEmergencies: undefined,
+    directory: undefined,
+    adminQueue: undefined,
+    watchLoginRemoval: (clear: () => void) => watchLoginRemoval(site, clear),
+  }
+}

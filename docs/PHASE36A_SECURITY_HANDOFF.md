@@ -26,26 +26,41 @@ public.a_complete_patient_enrollment(
   p_owner_id uuid,
   p_identity_hash bytea,
   p_registration jsonb,
-  p_consent_versions jsonb,
-  p_guardian jsonb default null
+  p_consent_versions jsonb
+) returns jsonb
+```
+
+The proposed B-owned transaction helper has the same input/output shape:
+
+```sql
+public.b_complete_patient_registration(
+  p_owner_id uuid,
+  p_identity_hash bytea,
+  p_registration jsonb,
+  p_consent_versions jsonb
 ) returns jsonb
 ```
 
 `service_role` only. A checks confirmed Auth ownership and absence of an
 existing profile, then invokes B's owner-only `b_complete_patient_registration`
-inside the same PostgreSQL transaction. B creates the core patient/profile and
-`b_patient_details` data, uniqueness constraints, guardian relation, and
-versioned consent rows. Return only `{patientId, carelinkId}`. No raw identity
-number is stored or returned. Any exception rolls back the database writes;
-the Edge Function compensates a newly created Auth identity only when this
-request created it and the transaction failed.
+inside the same PostgreSQL transaction. Its proposed parameters are the same
+four values. The typed registration body carries only `fullName`, `dateOfBirth`,
+`gender`, `identityType`, `phone`, `address`, `emergencyContact` and the three
+required consent booleans (`terms`, `privacy`, `emergency`); email and owner ID come from the verified Auth user,
+password is only used by Auth signup, and the raw identity number is accepted
+only at the Edge boundary to compute a keyed digest. B creates profile/patient
+and `b_patient_details`, checks unique identity digest and stores versioned
+consents. `p_consent_versions` is an object with the three consent keys and
+accepted policy versions. Return only `{patientId, carelinkId}`. No raw identity
+number is stored or logged. An existing confirmed Auth identity remains
+available for recovery if the atomic database transaction fails.
 
-**B decisions needed:** guardian identity/account semantics, identity
-normalization per CNIC/B-Form/passport, consent version source, and the exact
-`b_complete_patient_registration` signature. The current schema has no guardian
-relationship, so minor registration must remain unavailable until B supplies
-that relation and tests transition at 18. No mock OTP may establish live Auth
-confirmation.
+**Minor accounts are excluded from this contract.** B's schema has no guardian
+relationship and the live Portal already returns a guardian-unavailable error.
+Reject under-18 registration server-side until B supplies the relation and
+transition rules. B must confirm CNIC/B-Form/passport normalization, consent
+version source, uniqueness/retry behavior and the exact internal helper
+signature. No mock OTP may establish live Auth confirmation.
 
 ## Doctor enrollment and evidence — A trust, C registration, D review
 

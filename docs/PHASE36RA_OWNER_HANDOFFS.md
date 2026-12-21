@@ -89,13 +89,17 @@ verification.
 
 A owns `src/data/index.ts`, `src/data/supabase/index.ts`, and
 `src/data/supabase/client.ts` authentication and workspace composition. D owns
-the route/shell and admin screens. Proposed split: the Portal workspace composes
-A+B+C plus only approved shared D Portal services; the Admin workspace composes
-A+D plus only the minimal shared public reads it needs. Keep separate Supabase
-Auth storage keys and omit unused module adapters from each production bundle.
-Do not accept the current D feature branch's older `src/data/index.ts` variant:
-it removes A's 3.4H `watchChartSignals`, `readChartRevision`, and `clinicalRpc`
-exports and must be manually reconciled against this preserved A commit.
+the route/shell and admin screens. Implemented site split: `data/index.ts`
+loads `portal-workspace.ts` only in Portal mode and `admin-workspace.ts` only
+in Admin mode. Both continue to use `clientFor(site)` and the separate
+`carelink-portal-auth` / `carelink-admin-auth` storage keys. Portal composes
+A+B+C+D shared services plus A chart revisions, Realtime signals and doctor
+enrollment; Admin composes A+D and pending B/C contracts. Ayesha's route/shell
+files were untouched. The original fixture/secret assertions in
+`tests/build.test.mjs` remain intact; additional checks require chart and
+enrollment markers in Portal and forbid Portal clinical markers in Admin.
+The old D feature branch `src/data/index.ts` variant still removes A's 3.4H
+chart exports and must be manually reconciled if that branch is integrated.
 
 ## Zainab — patient enrollment and clinical attachments
 
@@ -112,19 +116,38 @@ public.a_complete_patient_enrollment(
   p_owner_id uuid,
   p_identity_hash bytea,
   p_registration jsonb,
-  p_consent_versions jsonb,
-  p_guardian jsonb default null
+  p_consent_versions jsonb
+) returns jsonb
+
+public.b_complete_patient_registration(
+  p_owner_id uuid,
+  p_identity_hash bytea,
+  p_registration jsonb,
+  p_consent_versions jsonb
 ) returns jsonb
 ```
 
-Only the trusted A Edge path may call it. A derives owner from verified Auth,
-normalizes identity according to B's approved CNIC/B-Form/passport rules, uses a
-server-secret keyed digest, rejects duplicate identity without exposing another
-account, and records versioned consent. B's transaction creates the profile,
-patient and `b_patient_details` rows and returns only patient ID/CareLink ID.
-Raw identity is not stored. Confirmed Auth ownership, retry/idempotency and
-cleanup semantics must be tested as one transaction boundary. Do not accept
-this signature as final until B approves the fields and migration.
+Proposed Edge payload fields are `fullName`, `dateOfBirth`, `gender`,
+`identityType`, `identityNumber`, `phone`, `address`, `emergencyContact` and
+required `consents` (`terms`, `privacy`, `emergency` all true). Auth email/user
+ID are derived from a confirmed bearer; password is handled only by Auth signup.
+A normalizes the raw identity at the Edge boundary, HMACs
+`identityType || normalized identity` with a server-only pepper, then sends only
+the digest to the SQL transaction. `p_consent_versions` is a strict JSON object
+with keys `terms`, `privacy`, `emergency` and the accepted policy version for
+each. B creates profile, patient and `b_patient_details` rows, unique identity
+binding and versioned consent rows. It returns only patient ID/CareLink ID.
+Duplicate responses must not disclose whether another account exists. No raw
+identity is persisted or logged. A failed database transaction leaves the
+already-confirmed Auth user available for retry/recovery; all database writes
+roll back together.
+
+Minor enrollment is excluded: B's current schema has no guardian relation and
+its current live Portal deliberately refuses a minor registration. Reject
+under-18 users server-side until B approves guardian identity/account rules and
+adult transition behavior. Zainab still needs to confirm identity normalization,
+consent version names, duplicate/idempotent retry behavior and the exact B
+service helper signature; this is an A proposal awaiting that owner reply.
 
 B's fetched branch contains no new `122600` attachment migration. Its existing
 `b_list_my_record_attachments(uuid)` and `b_get_my_attachment_location(uuid)`
@@ -149,6 +172,18 @@ Signing is audited on each issue. Closing or revoking a session prevents new
 URLs but cannot invalidate an already issued signed URL; it remains usable until
 its short expiry. Confirm the exact B migration and Edge trust boundary before
 building it.
+
+The fetched `b-report-download` Edge Function verifies the Auth bearer, calls
+`b_get_my_attachment_location` with the caller JWT, then signs the result for
+300 seconds with the service key. Its existing SQL tests pass patient-owner,
+other-patient, declined and expired attachment cases. The lookup RPC is granted
+to `authenticated` and returns `{ path, bucket }`, so an authorized patient can
+call it directly through PostgREST despite the Edge comment saying paths are
+never returned to the client. It also does not write an audit event. These are
+current patient-flow limitations; clinician use must not inherit them. A new
+doctor path should resolve path only inside trusted Edge/service execution,
+recheck A/B authorization per issuance, record a scoped audit event and sign no
+longer than the remaining A session.
 
 ## B/C/D emergency behavior to verify
 

@@ -61,6 +61,10 @@ async function inspectFile(kind: EvidenceKind, file: File): Promise<EvidenceFile
   const signature = signatures[file.type]
   if (!signature || signature.some((byte, i) => bytes[i] !== byte)) return null
   const extension = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/jpeg' ? 'jpg' : 'png'
+  const suppliedExtension = file.name.toLowerCase().match(/[.]([a-z0-9]+)$/)?.[1]
+  if (extension === 'jpg' ? !['jpg', 'jpeg'].includes(suppliedExtension ?? '') : suppliedExtension !== extension) {
+    return null
+  }
   return { bytes, mime: file.type, extension }
 }
 

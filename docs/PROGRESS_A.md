@@ -321,3 +321,43 @@ and two build-isolation tests. The exact candidate runner at `691343d` passed
 install, strict types, C adapter types, C Node suites, Vitest and builds. The
 emitted Admin bundle still includes Portal and clinical modules; A/D must agree
 on the shared route and adapter split before changing shared composition files.
+
+## Phase 3.6R-A continuation | Site-specific A data composition | 2026-12-22
+
+Split production A composition into `portal-workspace.ts` and
+`admin-workspace.ts`. Vite's `portal`/`admin` mode loads only its workspace.
+Portal retains A's chart revision, Realtime invalidation and doctor enrollment
+adapter; Admin excludes chart, B/C clinical and evidence enrollment adapters.
+Separate site Auth storage keys and logout clearing remain. Ayesha's route and
+shell files were not changed. The original strict fixture/secret bundle checks
+remain, with additive checks for Portal-only clinical markers.
+
+Moved the A doctor enrollment transport into `a-enrollment.ts` so it is absent
+from the Admin production graph. The adapter is type-compatible with C's
+`EnrollmentService`, stages only professional fields and licence/degree/photo
+files, sends no email/password to PostgREST, and completes only the staged
+receipt. Added adapter tests and server-side filename/MIME/signature checks.
+Live enrollment remains feature-gated off.
+
+The fetched B branch has not supplied its claimed attachment migration or
+updated Edge Function. The existing patient download Edge/RPC remains patient
+scoped and passes the disposable B SQL test; the current authenticated RPC
+returns the owner's object path directly and neither it nor the Edge download
+writes an audit event. It cannot grant doctor access. `122700` remains a
+reserved, untested B slot pending source and Zainab's dependency confirmation.
+The adult-only patient enrollment contract is documented as an A/B proposal;
+Zainab's identity/consent approval is still outstanding. Minor registration
+stays unavailable.
+
+Emergency summary/expansion and existing patient/Main Admin in-app notices are
+unchanged. The shared schema has no emergency-contact user binding, and D's
+current Hospital Admin feed does not authorize emergency listing; adding those
+recipients needs B/D owner interfaces. No contact message delivery is claimed.
+
+`npm run check` passed (typecheck, ESLint, 39 Vitest files / 277 tests, both
+builds and 4 bundle assertions). Playwright passed 27/27 after the workspace
+split. Disposable PostgreSQL 19 applied the ordered A/B/D migrations through
+A `122600`; B's `20261219090500_b_patient_lab.sql`, A enrollment/trusted
+enrollment and A security suites passed. The suite simulated Auth and Storage
+metadata; it did not test hosted Supabase or missing B `122700`. The exact
+candidate runner remains to be rerun on the final continuation commit.

@@ -21,3 +21,24 @@ for (const [site, label] of [['portal', 'Portal'], ['admin', 'Administration']])
     }
   })
 }
+
+const javascript = site => readdirSync(`dist/${site}/assets`)
+  .filter(file => file.endsWith('.js'))
+  .map(file => readFileSync(`dist/${site}/assets/${file}`, 'utf8'))
+  .join('\n')
+
+test('Portal production composition retains A chart invalidation and doctor enrollment', () => {
+  const output = javascript('portal')
+  assert.ok(output.includes('a_chart_revision'))
+  assert.ok(output.includes('chart-refresh-'))
+  assert.ok(output.includes('a-doctor-enrollment'))
+  assert.ok(output.includes('b_list_doctor_timeline'))
+})
+
+test('Administration production composition excludes Portal-only clinical adapters', () => {
+  const output = javascript('admin')
+  for (const marker of ['a_chart_revision', 'chart-refresh-', 'a-doctor-enrollment',
+    'b-report-download', 'b_list_doctor_timeline']) {
+    assert.ok(!output.includes(marker), `Portal-only adapter leaked into Administration: ${marker}`)
+  }
+})

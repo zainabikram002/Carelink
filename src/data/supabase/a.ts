@@ -15,12 +15,6 @@ type EmergencyState = { sessionId: string; eventId: string } & (
       workplaceId: string; expiresAt: string }
 )
 
-export type DoctorEvidenceInput = {
-  registrationNumber: string; fullName: string; phone: string; qualification: string; specialty: string
-  yearsExperience: number | string; workplace: 'independent' | 'hospital'; hospitalId?: string; department?: string
-  verificationConsent: true; documents: { photo: File; licence: File; degree: File }
-}
-
 function failure(message?: unknown): ApiError {
   return new ApiError(typeof message === 'string' && Object.hasOwn(errorMessages, message)
     ? message as ErrorCode : 'FORBIDDEN')
@@ -161,45 +155,6 @@ export function supabaseA(client: GetClient, site: Site) {
       await rpc<void>('a_submit_emergency_outcome', { event_id, note })
     },
   }
-  async function completeEnrollment(input: {
-    enrollmentId: string; qualification: string; specialty: string; yearsExperience: number
-    verificationConsent: true; workplace: 'independent' | 'hospital'; hospitalId?: string; department?: string
-  }) {
-    if (site !== 'portal') throw new ApiError('FORBIDDEN')
-    const { enrollmentId, qualification, specialty, yearsExperience, workplace, verificationConsent } = input
-    const { data, error } = await client().functions.invoke('a-doctor-enrollment', { body: {
-      enrollmentId, qualification, specialty, yearsExperience, workplace, verificationConsent,
-      ...(workplace === 'hospital' ? { hospitalId: input.hospitalId, department: input.department } : {}),
-    } })
-    const affiliationStatus = workplace === 'hospital' ? 'pending' as const : 'not_requested' as const
-    if (error || data?.licenceStatus !== 'pending' || data.affiliationStatus !== affiliationStatus) {
-      throw new ApiError('FORBIDDEN')
-    }
-    return { licenceStatus: 'pending' as const, affiliationStatus }
-  }
-  async function stageDoctorEnrollment(input: DoctorEvidenceInput): Promise<{ enrollmentId: string }> {
-    if (site !== 'portal') throw new ApiError('FORBIDDEN')
-    const body = new FormData()
-    body.set('professionalNumber', input.registrationNumber.trim().toUpperCase())
-    body.set('professionalName', input.fullName.trim())
-    body.set('phone', input.phone.trim())
-    body.set('qualification', input.qualification.trim())
-    body.set('specialty', input.specialty.trim())
-    body.set('yearsExperience', String(input.yearsExperience))
-    body.set('verificationConsent', 'true')
-    body.set('workplace', input.workplace)
-    body.set('hospitalId', input.workplace === 'hospital' ? input.hospitalId ?? '' : '')
-    body.set('department', input.workplace === 'hospital' ? input.department ?? '' : '')
-    body.set('photo', input.documents.photo)
-    body.set('licence', input.documents.licence)
-    body.set('degree', input.documents.degree)
-    const { data, error } = await client().functions.invoke('a-doctor-enrollment', { body })
-    if (error || typeof data?.enrollmentId !== 'string' ||
-        !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(data.enrollmentId)) {
-      throw failure(data?.code)
-    }
-    return { enrollmentId: data.enrollmentId }
-  }
   const bookingMethods = new Set(['search_providers', 'list_appointment_slots', 'list_appointments',
     'book_appointment', 'cancel_appointment', 'set_appointment_outcome', 'upsert_availability', 'manage_hospital_slots'])
   async function bookingRpc(name: string, args?: Record<string, unknown>) {
@@ -208,7 +163,7 @@ export function supabaseA(client: GetClient, site: Site) {
     return { data, error }
   }
   return {
-    api, emergency, bookingRpc, completeEnrollment, stageDoctorEnrollment, refreshLogin: () => session(true),
+    api, emergency, bookingRpc, refreshLogin: () => session(true),
     inviteStaff: (org_type: OrgType, org_id: string, email: string) => setup('invite', { org_type, org_id, email }),
     confirmSuspension: (target: string, password: string) => confirmPassword(password, { confirmSuspension: target }),
   }

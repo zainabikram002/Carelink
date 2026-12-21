@@ -8,6 +8,8 @@ import { clinicalTransport, supabaseC } from './c'
 import { supabaseD, adminQueue, directory, watchEmergencies } from './d'
 import { clientFor, watchLoginRemoval } from './client'
 
+// Combined adapter retained for contract tests only. Production data/index.ts
+// loads one of the site-specific workspace modules below src/data/supabase/.
 export function createSupabaseWorkspace(site: Site, url?: string, anonKey?: string) {
   const client = clientFor(site, url, anonKey)
   const core = supabaseA(client, site)
