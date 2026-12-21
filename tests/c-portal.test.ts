@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import { api, demo } from '../src/data'
+import { AdapterPendingError } from '../src/data/pending'
 import { clinicalTransport } from '../src/data/supabase/c'
 import { hospitalSchedule, patientIdentity, practiceDirectory } from '../src/data/c-portal'
 import { createFixtures } from '../src/data/mock/fixtures'
@@ -24,6 +25,13 @@ test('patient booking takes its identity from the authenticated workspace', asyn
   await api.auth.signIn(email, password, 'patient')
   await expect(patientIdentity(f.amina.userId)).resolves.toBe(f.amina.id)
   await expect(patientIdentity(f.samira.userId)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  const failure = new AdapterPendingError()
+  const profile = vi.spyOn(api.patient, 'getProfile').mockRejectedValueOnce(failure)
+  try {
+    await expect(patientIdentity(f.amina.userId)).rejects.toBe(failure)
+  } finally {
+    profile.mockRestore()
+  }
   await api.auth.signOut()
   await expect(patientIdentity(f.amina.userId)).rejects.toMatchObject({ code: 'FORBIDDEN' })
 })

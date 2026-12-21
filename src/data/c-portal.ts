@@ -2,7 +2,6 @@ import { api, bookingRpc, data, mockBooking } from './index'
 import { createHospitalSchedule } from '../areas/booking/backend/hospital'
 import { createBookingBackend } from '../areas/booking/backend/rpc'
 import { ApiError } from '../contract/errors'
-import { AdapterPendingError } from './pending'
 import type { Workplace } from '../contract/types'
 
 export const appointments = data.mode === 'mock' ? mockBooking :
@@ -20,15 +19,7 @@ export async function hospitalSchedule() {
 export async function patientIdentity(userId: string) {
   const before = (await api.auth.getSession())?.active
   if (before?.role !== 'patient' || before.userId !== userId || before.accountStatus !== 'active') throw new ApiError('FORBIDDEN')
-  let id: string | undefined
-  try {
-    id = (await api.patient.getProfile()).id
-  } catch (error) {
-    // The approved A+D baseline has no B profile adapter. Never substitute a live identity.
-    if (!import.meta.env.DEV || data.mode !== 'mock' || !(error instanceof AdapterPendingError)) throw error
-    const { createFixtures } = await import('./mock/fixtures')
-    id = createFixtures().patients.find(p => p.userId === userId)?.id
-  }
+  const { id } = await api.patient.getProfile()
   const after = (await api.auth.getSession())?.active
   if (!id || after?.role !== 'patient' || after.userId !== userId || after.accountStatus !== 'active') throw new ApiError('FORBIDDEN')
   return id
