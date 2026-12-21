@@ -436,6 +436,14 @@ do $b_pending_attachment_path$
 declare ids b_patient_lab_test_ids%rowtype; location jsonb; original_path text;
 begin
   select * into strict ids from b_patient_lab_test_ids;
+  update carelink_private.b_attachment_download_grants
+    set expires_at=statement_timestamp()-interval '1 second' where ticket=ids.own_download_ticket;
+  begin
+    perform public.b_consume_attachment_download_ticket(ids.own_download_ticket);
+    raise exception 'Expired attachment ticket was accepted';
+  exception when insufficient_privilege then null; end;
+  update carelink_private.b_attachment_download_grants
+    set expires_at=statement_timestamp()+interval '1 minute' where ticket=ids.own_download_ticket;
   select object_path into strict original_path from public.b_record_attachments where id=ids.own_attachment;
   update public.b_record_attachments set object_path=ids.patient_id::text||'/changed-during-signing.pdf'
     where id=ids.own_attachment;
