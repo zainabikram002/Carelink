@@ -1,3 +1,5 @@
+import { sessionId } from '../a-shared/verified-session.ts'
+import { readBoundedJson } from '../a-shared/bounded-json.ts'
 type Config = { url: string; publicKey: string; serviceKey: string; portal: string; enabled: boolean }
 const fields = new Set(['enrollmentId', 'qualification', 'specialty', 'yearsExperience',
   'verificationConsent', 'workplace', 'hospitalId', 'department'])
@@ -21,19 +23,15 @@ export function completeEnrollment(config: Config, send: typeof fetch = fetch) {
     const authorization = request.headers.get('authorization')
     if (!authorization || !/^Bearer [^\s]+$/i.test(authorization)) return reject(401)
     if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return reject(415)
-    if (Number(request.headers.get('content-length')) > 4096) return reject(413)
-    let payload
-    try {
-      const raw = await request.text()
-      if (raw.length > 4096) return reject(413)
-      payload = JSON.parse(raw)
-    } catch { return reject(400) }
+    const parsed = await readBoundedJson(request, 4096)
+    if (!parsed.ok) return reject(parsed.status)
+    const payload = parsed.value as Record<string, unknown>
     if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
         Object.keys(payload).some(key => !fields.has(key)) ||
         typeof payload.enrollmentId !== 'string' || !uuid.test(payload.enrollmentId) ||
         payload.verificationConsent !== true || !Number.isInteger(payload.yearsExperience) ||
         typeof payload.specialty !== 'string' || typeof payload.qualification !== 'string' ||
-        !['independent', 'hospital'].includes(payload.workplace) ||
+        typeof payload.workplace !== 'string' || !['independent', 'hospital'].includes(payload.workplace) ||
         (payload.workplace === 'hospital'
           ? typeof payload.hospitalId !== 'string' || !uuid.test(payload.hospitalId) || typeof payload.department !== 'string'
           : 'hospitalId' in payload || 'department' in payload)) return reject(400)
@@ -43,11 +41,13 @@ export function completeEnrollment(config: Config, send: typeof fetch = fetch) {
       })
       if (!auth.ok) return reject(401)
       const user = await auth.json()
-      if (typeof user?.id !== 'string' || !uuid.test(user.id) || !user.email_confirmed_at || user.is_anonymous) return reject(403)
+      if (typeof user?.id !== 'string' || !uuid.test(user.id) || !user.email_confirmed_at || !user.phone_confirmed_at || user.is_anonymous) return reject(403)
+      const login = sessionId(authorization.slice(7))
+      if (!uuid.test(login)) return reject(401)
       const result = await send(config.url + '/rest/v1/rpc/a_complete_doctor_enrollment', {
         method: 'POST', redirect: 'error',
         headers: { apikey: config.serviceKey, authorization: 'Bearer ' + config.serviceKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ owner_id: user.id, payload }),
+        body: JSON.stringify({ owner_id: user.id, payload, p_login: login }),
       })
       if (!result.ok) return reject(409)
       const receipt = await result.json()

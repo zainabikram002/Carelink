@@ -26,8 +26,11 @@ function failure(message?: unknown): ApiError {
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export function supabaseDoctorEnrollment(client: GetClient, site: Site) {
+  // Kept in this Portal adapter only. No CareLink role or login is minted.
+  let confirmed: DoctorEnrollmentContext | undefined
   async function getContext(): Promise<DoctorEnrollmentContext> {
     if (site !== 'portal') throw new ApiError('FORBIDDEN')
+    confirmed = undefined
     const { data, error } = await client().functions.invoke('a-doctor-enrollment-context', { method: 'GET' })
     if (error || !data || !data.identity || !uuid.test(data.identity.userId) ||
         !uuid.test(data.identity.loginId) || typeof data.identity.email !== 'string' ||
@@ -41,6 +44,7 @@ export function supabaseDoctorEnrollment(client: GetClient, site: Site) {
         }) || typeof data.consentVersion !== 'string' || !data.consentVersion.trim()) {
       throw failure(data?.code)
     }
+    confirmed = structuredClone(data as DoctorEnrollmentContext)
     return data as DoctorEnrollmentContext
   }
 
@@ -60,7 +64,11 @@ export function supabaseDoctorEnrollment(client: GetClient, site: Site) {
 
   async function stage(input: DoctorEvidenceInput): Promise<{ enrollmentId: string }> {
     if (site !== 'portal') throw new ApiError('FORBIDDEN')
+    if (!confirmed || confirmed.identity.phone !== input.phone.trim() || input.verificationConsent !== true)
+      throw new ApiError('FORBIDDEN')
     const body = new FormData()
+    body.set('consentVersion', confirmed.consentVersion)
+    body.set('expectedLoginId', confirmed.identity.loginId)
     body.set('professionalNumber', input.registrationNumber.trim().toUpperCase())
     body.set('professionalName', input.fullName.trim())
     body.set('phone', input.phone.trim())
@@ -81,5 +89,22 @@ export function supabaseDoctorEnrollment(client: GetClient, site: Site) {
     return { enrollmentId: data.enrollmentId }
   }
 
-  return { getContext, stage, complete }
+  // Continue only an already confirmed Auth session. Do not call a_finish_login
+  // or treat the applicant as an active doctor.
+  async function continueConfirmed() {
+    if (site !== 'portal') throw new ApiError('FORBIDDEN')
+    confirmed = undefined
+    const { data, error } = await client().auth.getUser()
+    const user = data.user
+    if (error || !user?.email_confirmed_at || !user.phone_confirmed_at || user.is_anonymous)
+      throw new ApiError('FORBIDDEN')
+    const context = await getContext()
+    if (context.identity.userId !== user.id || context.identity.phone !== user.phone ||
+        context.identity.email !== user.email?.trim().toLowerCase()) {
+      confirmed = undefined
+      throw new ApiError('FORBIDDEN')
+    }
+    return context
+  }
+  return { getContext, continueConfirmed, stage, complete }
 }

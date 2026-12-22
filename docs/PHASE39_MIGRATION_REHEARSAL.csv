@@ -8,3 +8,4 @@
 "97b2d9d2bf88e9336e9b96eff40178ea39fe604b","44","20261222155000_a_patient_registration.sql","review-only","supabase/migrations/20261222155000_a_patient_registration.sql","909d3da007d00ec3d261fc04070d55c4fcee75ce38f74b27a1be072a8c095510"
 "97b2d9d2bf88e9336e9b96eff40178ea39fe604b","45","20261222155100_a_admin_confirmation.sql","review-only","supabase/migrations/20261222155100_a_admin_confirmation.sql","bea09252e5aef7df341f47e6c163942105879e256b43e960210769dd5b065e72"
 "97b2d9d2bf88e9336e9b96eff40178ea39fe604b","46","20261222155300_a_emergency_identity.sql","review-only","supabase/migrations/20261222155300_a_emergency_identity.sql","f9fbaf7461abe336f061e21a27b294ce3324a8344fe4a146719335b4a783f6c1"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","47","20261222155400_a_doctor_evidence.sql","review-only","supabase/migrations/20261222155400_a_doctor_evidence.sql","158e8bd98a9fdde28085375e14f837bda3320ed4d0f0afd68bd0fe1af3a42b6a"
