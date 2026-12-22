@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useSession } from '../../auth/SessionProvider'
@@ -17,6 +17,8 @@ import { appointmentAccessWindow } from './access-window'
 import { createScopedAppointmentNotifications } from './backend/scoped-notifications'
 import { DoctorNotificationBell, DoctorNotifications, useDoctorNotifications, type NotificationState } from './pages/Notifications'
 import { unreadCount, type DoctorNotificationPort } from './notifications'
+import { EmergencyAccess } from './pages/EmergencyAccess'
+import { preparePortalEmergency } from './backend/portal-continuations'
 
 const paths = { overview: '', schedule: '/schedule', patients: '/patients', clinical: '/patients',
   emergency: '/emergency', profile: '/profile', clinic: '/clinic', availability: '/clinic' }
@@ -36,6 +38,21 @@ export default function DoctorPortal({ view }: { view: DoctorNavKey }) {
   const status = actor?.accountStatus
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [reauthOpen, setReauthOpen] = useState(false)
+  const [reauthPassword, setReauthPassword] = useState('')
+  const reauthResolver = useRef<((password:string|null)=>void)|null>(null)
+  const requestPassword = useCallback(() => new Promise<string|null>(resolve => {
+    reauthResolver.current = resolve
+    setReauthPassword('')
+    setReauthOpen(true)
+  }), [])
+  const finishReauth = (password:string|null) => {
+    const resolve = reauthResolver.current
+    reauthResolver.current = null
+    setReauthOpen(false)
+    setReauthPassword('')
+    resolve?.(password)
+  }
   const directory = useQuery({ queryKey: ['practice-directory', userId, ctxType, ctxId],
     queryFn: () => data.mode === 'mock' ? practiceDirectory(actor!.userId) :
       clinicalRpc ? verifiedDoctorDirectory(api, clinicalRpc, actor!) : Promise.reject(new Error('Workspace unavailable')), enabled: actor?.role === 'doctor', retry: false, gcTime: 0 })
@@ -46,12 +63,21 @@ export default function DoctorPortal({ view }: { view: DoctorNavKey }) {
   const enabled = !!ctx && !busy && role === 'doctor' && status === 'active' &&
     !!selected && !directory.isError
   const contextKey = JSON.stringify([userId, role, ctxType, ctxId, status])
+  useEffect(()=>()=>{
+    const resolve=reauthResolver.current
+    reauthResolver.current=null
+    resolve?.(null)
+  },[contextKey])
   const notificationPort = useMemo(() => {
     if (!enabled || !userId || !ctxId || (ctxType !== 'hospital' && ctxType !== 'clinic') || !appointments) return undefined
     const inbox = data.mode === 'mock' ? mockBooking?.doctorNotifications : api.notifications
     return inbox ? createScopedAppointmentNotifications(api.auth, appointments, inbox, userId, { type: ctxType, id: ctxId }) : undefined
   }, [enabled, userId, ctxType, ctxId])
   const notifications = useDoctorNotifications(currentView === 'clinical' ? undefined : notificationPort, contextKey)
+  const emergencyPort = useMemo(() => {
+    if(data.mode!=='supabase'||!enabled||!userId||ctx?.type!=='hospital'||!ctx.id)return undefined
+    try{return preparePortalEmergency(userId,ctx.id,requestPassword)}catch{return undefined}
+  },[enabled,userId,ctx?.type,ctx?.id,requestPassword])
   if (actor?.role !== 'doctor') return null
   async function choose(p: Practice) {
     if (busy || directory.isError || !places.some(place => place.id === p.id && place.type === p.type)) return
@@ -90,8 +116,17 @@ export default function DoctorPortal({ view }: { view: DoctorNavKey }) {
               <p key={r.id} className="text-sm text-muted">{r.locationName} · {r.status === 'approved' ? 'Not currently available' : r.status.replace('_', ' ')}</p>)}
             {failed && <p role="alert">Unable to switch workplace. Check your approval status.</p>}
           </section>}
-        {currentView === 'emergency' ? <section><h2 className="font-bold">Emergency access</h2>
-          <p>Unavailable until identity matching and authorized emergency reads are connected.</p></section> :
+        {currentView === 'emergency' ? <>
+          {emergencyPort&&ctx?.type==='hospital'&&selected ? <EmergencyAccess api={emergencyPort.api} contextKey={contextKey}
+            workplaceId={ctx.id} workplace={selected.name} eligible={enabled} privateCategories={['consultation','diagnosis','prescription','lab','imaging','review']}
+            mode="supabase" recoverSession={()=>navigate(home)} loadRecord={emergencyPort.loadRecord} /> :
+            <section role="status"><h2 className="font-bold">Emergency access</h2><p>Emergency access is unavailable until the verified hospital session and approved A/B services are ready.</p></section>}
+          {reauthOpen&&<div className="fixed inset-0 z-50 grid place-items-center bg-navy/50 p-4"><form className="w-full max-w-sm space-y-4 rounded-card bg-white p-5 shadow-xl" onSubmit={e=>{e.preventDefault();finishReauth(reauthPassword)}}>
+            <h2 className="font-bold text-navy">Confirm your password</h2><p className="text-sm text-muted">Reauthenticate before requesting one private emergency category.</p>
+            <label className="block text-sm font-semibold">Password<input autoFocus type="password" autoComplete="current-password" className="mt-1 w-full rounded-control border border-line p-2" value={reauthPassword} onChange={e=>setReauthPassword(e.target.value)} /></label>
+            <div className="flex justify-end gap-2"><button type="button" className={button} onClick={()=>finishReauth(null)}>Cancel</button><button className={button} disabled={!reauthPassword}>Confirm</button></div>
+          </form></div>}
+        </> :
         currentView === 'profile' ? directory.data && !directory.isError ?
           <DoctorProfessionalProfile mode={data.mode} api={directory.data.profile} contextKey={contextKey} view="profile"
             onStatusChanged={() => void directory.refetch()} /> :

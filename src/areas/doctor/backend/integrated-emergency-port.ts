@@ -20,7 +20,8 @@ type Options = {
   userId:string
   workplaceId:string
   // Only an A-authorized resolver or recovery result can supply these.
-  matchCareLinkId?:(id:string)=>Promise<unknown>
+  matchCareLinkId?:(id:string,confirmedPhone:string)=>Promise<unknown>
+  recover?:(id:string)=>Promise<unknown>
   existing?:Binding
   clock?:()=>number
 }
@@ -39,7 +40,7 @@ function activeScope(v:ActiveState) {return [v.level,v.privateCategory]}
 // clinical projections and never grants access. The ordinary chart API is
 // not used. Bind every response to the chosen doctor, hospital and grant.
 export function createIntegratedEmergencyPort(options:Options) {
-  const {auth,actions,reads,state,userId,workplaceId,matchCareLinkId,existing,clock=Date.now}=options
+  const {auth,actions,reads,state,userId,workplaceId,matchCareLinkId,recover,existing,clock=Date.now}=options
   if(!uuid.test(userId)||!uuid.test(workplaceId))return deny()
   const grants=new Map<string,{patientRef:string;deadline?:number;closed?:EmergencyClosedView}>()
   function bind(result:Binding){
@@ -102,14 +103,36 @@ export function createIntegratedEmergencyPort(options:Options) {
       await checkActor()
       return result
     },
-    async matchCareLinkId(id){
+    async matchCareLinkId(id,confirmedPhone){
       if(!matchCareLinkId)return deny()
+      if(!/^\+[1-9]\d{7,14}$/.test(confirmedPhone))return deny()
       await checkActor()
-      const result=object(await matchCareLinkId(id.trim()))
+      const result=object(await matchCareLinkId(id.trim(),confirmedPhone.trim()))
       await checkActor()
       if(typeof result.patientRef!=='string'||!result.patientRef.trim()||
         typeof result.maskedRef!=='string'||!result.maskedRef.trim())return deny()
       return {patientRef:result.patientRef,maskedRef:result.maskedRef}
+    },
+    async recover(id){
+      if(!recover||!uuid.test(id))return deny()
+      await checkActor()
+      const raw=object(await recover(id))
+      await checkActor()
+      if(raw.status==='active'){
+        const expiry=typeof raw.expiresAt==='string'?Date.parse(raw.expiresAt):NaN
+        if(raw.sessionId!==id||raw.workplaceId!==workplaceId||typeof raw.patientRef!=='string'||
+          !Number.isFinite(expiry)||expiry<=clock()||expiry-clock()>7200000)return deny()
+        bind({sessionId:id,patientRef:raw.patientRef})
+        grants.get(id)!.deadline=expiry
+        return load(id)
+      }
+      if(raw.status==='closed'){
+        const closed=normalizeEmergencyView(raw)
+        if(closed.status!=='closed'||closed.sessionId!==id||closed.workplaceId!==workplaceId||!uuid.test(closed.eventId))return deny()
+        grants.set(id,{patientRef:'',closed})
+        return closed
+      }
+      return deny()
     },
     async open(declaration){
       await checkActor()

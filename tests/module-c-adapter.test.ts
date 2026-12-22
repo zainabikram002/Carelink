@@ -196,9 +196,11 @@ test('emergency delegates opening and private reauthentication to A, strips repo
     matchCareLinkId: vi.fn().mockResolvedValue({ patientRef: 'ref', maskedRef: 'Masked' }),
     load: vi.fn().mockResolvedValue({ status: 'active', sessionId: access.id, patientRef: 'ref', maskedRef: 'Masked', workplaceId: ctx.id,
       expiresAt: until, level: 'summary', summary, records: [{ id: 'r', title: 'Private', date: until, visibility: 'private', category: 'lab' }] }),
+    recover: vi.fn().mockResolvedValue({ status: 'active', sessionId: access.id, patientRef: 'ref', maskedRef: 'Masked', workplaceId: ctx.id,
+      expiresAt: until, level: 'summary', summary, records: [{ id: 'r', title: 'Private', date: until, visibility: 'private', category: 'lab' }] }),
   })
   const input = { patientRef: 'ref', category: 'critical_trauma' as const, reason: 'Fictional test with a detailed reason', acknowledged: true as const }
-  expect(await port.matchCareLinkId('DEMO')).toEqual({ patientRef: 'ref', maskedRef: 'Masked' })
+  expect(await port.matchCareLinkId('DEMO','+923000000000')).toEqual({ patientRef: 'ref', maskedRef: 'Masked' })
   expect(await port.open(input)).toEqual({ sessionId: access.id, patientRef: access.patientId })
   expect(openEmergency).toHaveBeenCalledWith({ ...input, ctx })
   expect(await port.load(access.id)).toMatchObject({ level: 'summary', records: [] })

@@ -73,6 +73,7 @@ function emergency(existing=true){
   const session={active:{userId:identity.userId,role:'doctor',accountStatus:'active',ctxType:'hospital',ctxId:hospital.id},expiresAt:until}
   const getSession=vi.fn().mockResolvedValue(session)
   const state=vi.fn().mockResolvedValue(active)
+  const recover=vi.fn().mockResolvedValue({...active,patientRef:grant.patientRef})
   const load=vi.fn().mockResolvedValue(view)
   const recordDetail=vi.fn().mockResolvedValue({...grant,workplaceId:hospital.id,record:row,facts:['Fictional fact']})
   const actions={
@@ -85,15 +86,17 @@ function emergency(existing=true){
   const port=createIntegratedEmergencyPort({
     auth:{getSession} as unknown as ModuleA['auth'],actions:actions as unknown as ReturnType<typeof doctorEmergencyActions>,
     state,reads:{load,recordDetail},userId:identity.userId,workplaceId:hospital.id,
+    matchCareLinkId:vi.fn().mockResolvedValue({patientRef:grant.patientRef,maskedRef:'Fictional patient'}),
+    recover,
     existing:existing?grant:undefined,clock:()=>now,
   })
-  return {...port,state,load,recordDetail,actions,getSession,session}
+  return {...port,state,recover,load,recordDetail,actions,getSession,session}
 }
 describe('integrated emergency continuation',()=>{
   it('uses the returned patient UUID and denies unknown grants or missing ID resolver',async()=>{
     const f=emergency(false)
     await expect(f.api.load(grant.sessionId)).rejects.toThrow()
-    await expect(f.api.matchCareLinkId('fictional')).rejects.toThrow()
+    await expect(f.api.matchCareLinkId('fictional','+923000000000')).resolves.toMatchObject({patientRef:grant.patientRef})
     await expect(f.api.resolveQr('token')).resolves.toMatchObject({patientRef:'opaque-scan'})
     await expect(f.api.open({patientRef:'opaque-scan',category:'other',reason:'Fictional detailed clinical reason',acknowledged:true})).resolves.toEqual(grant)
     expect(await f.api.load(grant.sessionId)).toMatchObject({patientRef:grant.patientRef,records:[row]})
@@ -108,6 +111,21 @@ describe('integrated emergency continuation',()=>{
     expect(result).not.toHaveProperty('records')
     await expect(f.loadRecord(grant.sessionId,row.id)).rejects.toThrow()
     expect(f.recordDetail).not.toHaveBeenCalled()
+  })
+  it('recovers active access only with the server-confirmed patient reference and closed access as metadata',async()=>{
+    const f=emergency(false)
+    await expect(f.api.recover(grant.sessionId)).resolves.toMatchObject({status:'active',patientRef:grant.patientRef})
+    f.recover.mockResolvedValue(closure)
+    f.state.mockResolvedValue(closure)
+    await expect(f.api.recover(grant.sessionId)).resolves.toEqual(closure)
+    await expect(f.loadRecord(grant.sessionId,row.id)).rejects.toThrow()
+    expect(f.recordDetail).not.toHaveBeenCalled()
+  })
+  it('rejects expired recovery sessions',async()=>{
+    const f=emergency(false)
+    f.recover.mockResolvedValue({...active,expiresAt:new Date(now).toISOString(),patientRef:grant.patientRef})
+    await expect(f.api.recover(grant.sessionId)).rejects.toThrow()
+    expect(f.load).not.toHaveBeenCalled()
   })
   it('rejects mismatched A/B scope, wrong patient and wrong workplace',async()=>{
     const f=emergency()

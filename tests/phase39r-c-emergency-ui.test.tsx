@@ -11,11 +11,38 @@ function fixture(overdue=false){
     maskedRef:'Event fixture',noteStatus:'required',noteDueAt:new Date(Date.now()+(overdue?-1000:60000)).toISOString()} as const
   const load=vi.fn<()=>Promise<EmergencyView>>().mockResolvedValue(closed)
   const outcome=vi.fn().mockImplementation(async()=>{load.mockResolvedValue({...closed,noteStatus:'submitted'})})
-  const api={load,outcome} as unknown as EmergencyPort
+  const api={load,recover:load,outcome} as unknown as EmergencyPort
   render(<EmergencyAccess api={api} contextKey="doctor-hospital" workplaceId="hospital" workplace="Fictional Hospital"
     eligible privateCategories={[]} mode="supabase" recoverSession={()=>{}} existing={{sessionId:'session',patientRef:'patient'}} />)
   return {load,outcome}
 }
+test('confirmed-phone match clears the phone and renders only the masked identity',async()=>{
+  const matchCareLinkId=vi.fn().mockResolvedValue({patientRef:'opaque-reference',maskedRef:'CL-****42'})
+  const api={load:vi.fn(),recover:vi.fn(),outcome:vi.fn(),matchCareLinkId} as unknown as EmergencyPort
+  render(<EmergencyAccess api={api} contextKey="doctor-hospital" workplaceId="hospital" workplace="Fictional Hospital"
+    eligible privateCategories={[]} mode="supabase" recoverSession={()=>{}} />)
+  fireEvent.change(screen.getByLabelText('CareLink ID'),{target:{value:'CL-DEMO-0042'}})
+  const phone=screen.getByLabelText(/Patient phone confirmed/) as HTMLInputElement
+  fireEvent.change(phone,{target:{value:'+923000000000'}})
+  fireEvent.click(screen.getByRole('button',{name:'Confirm patient reference'}))
+  await screen.findByText('CL-****42')
+  expect(matchCareLinkId).toHaveBeenCalledExactlyOnceWith('CL-DEMO-0042','+923000000000')
+  expect(phone.value).toBe('')
+})
+test('a stale identity response is discarded after the doctor context changes',async()=>{
+  let resolveMatch!:(value:{patientRef:string;maskedRef:string})=>void
+  const matchCareLinkId=vi.fn(()=>new Promise<{patientRef:string;maskedRef:string}>(resolve=>{resolveMatch=resolve}))
+  const api={load:vi.fn(),recover:vi.fn(),outcome:vi.fn(),matchCareLinkId} as unknown as EmergencyPort
+  const props={api,workplaceId:'hospital',workplace:'Fictional Hospital',eligible:true,privateCategories:[],mode:'supabase' as const,recoverSession:()=>{}}
+  const rendered=render(<EmergencyAccess {...props} contextKey="first" />)
+  fireEvent.change(screen.getByLabelText('CareLink ID'),{target:{value:'CL-DEMO-0042'}})
+  fireEvent.change(screen.getByLabelText(/Patient phone confirmed/),{target:{value:'+923000000000'}})
+  fireEvent.click(screen.getByRole('button',{name:'Confirm patient reference'}))
+  rendered.rerender(<EmergencyAccess {...props} contextKey="second" />)
+  resolveMatch({patientRef:'opaque-reference',maskedRef:'CL-****42'})
+  await new Promise(resolve=>setTimeout(resolve,0))
+  expect(screen.queryByText('CL-****42')).toBeNull()
+})
 test('the closed session displays only the outcome flow and confirms the submitted receipt',async()=>{
   const {outcome}=fixture()
   await screen.findByText('Emergency session ended')

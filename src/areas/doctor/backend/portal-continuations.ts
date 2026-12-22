@@ -14,9 +14,11 @@ export async function preparePortalDoctorEnrollment() {
 export function preparePortalEmergency(userId:string,workplaceId:string,
   requestPassword:()=>Promise<string|null>) {
   if(site!=='portal'||!emergencyAccess||!emergencyReads)throw Error('Emergency access unavailable')
+  const emergency=emergencyAccess
   return createIntegratedEmergencyPort({
     auth:api.auth,actions:createDoctorEmergencyActions(requestPassword),state:emergencyAccess.state,
     reads:emergencyReads,userId,workplaceId,
-    // A's ID resolver and active grant recovery are not yet approved.
+    matchCareLinkId:(id,phone)=>emergency.matchCareLinkId(id,phone),
+    recover:(sessionId)=>emergency.recover(sessionId),
   })
 }

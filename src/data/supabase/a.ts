@@ -152,6 +152,17 @@ export function supabaseA(client: GetClient, site: Site) {
     return 'result' in data ? data.result : undefined
   }
   const emergency = {
+    async matchCareLinkId(id: string, confirmedPhone: string) {
+      if (site !== 'portal') throw new ApiError('FORBIDDEN')
+      const match = await rpc<{code?:string; patientRef?:string; maskedRef?:string}>(
+        'a_match_emergency_identity', { p_carelink_id: id.trim(), p_confirmed_phone: confirmedPhone.trim() })
+      if (match?.code || !match?.patientRef || !match.maskedRef) throw failure(match?.code)
+      return { patientRef: match.patientRef, maskedRef: match.maskedRef }
+    },
+    async recover(p_session_id: string) {
+      if (site !== 'portal') throw new ApiError('FORBIDDEN')
+      return rpc<EmergencyState & {patientRef?:string}>('a_recover_emergency', { p_session_id })
+    },
     state: (session_id: string) => rpc<EmergencyState>('a_emergency_state', { session_id }),
     async expandPrivate(sessionId: string, category: RecordType, reason: string, password: string) {
       if (!sessionId || reason.trim().length < 20 || reason.trim().length > 1000) throw new ApiError('VALIDATION_FAILED')
