@@ -1,5 +1,48 @@
 # Module B progress
 
+## Phase 3.9B | Adult transaction and emergency reads | 2026-12-22
+
+- Started `feature/phase39-b` from approved combined baseline
+  `97b2d9d2bf88e9336e9b96eff40178ea39fe604b`. A's latest fetched
+  `feature/core-security` still contains the patient enrollment proposal but
+  no `a-patient-enrollment` Edge Function or `a_complete_patient_enrollment`
+  transaction. B therefore implemented the proposal's owner-only transaction
+  without enabling the live signup path.
+- Added reserved B migration `20261222151000_b_patient_enrollment_emergency_reads.sql`.
+  Its service-role-only `b_complete_patient_registration(uuid,bytea,jsonb,jsonb)`
+  rejects minor dates and raw identity fields, checks confirmed Auth email and
+  phone plus exact E.164 phone match, creates profile/patient/B detail/health
+  rows and three versioned consents atomically, returns the same result on an
+  exact same-owner retry, and uses a generic duplicate error. The A service
+  must still establish the trusted bearer boundary and role assignment.
+- Added authenticated B emergency projection and detail RPCs. Both call A's
+  `a_emergency_state()`; summary scope cannot read records, shared scope reads
+  shared active records, and private scope additionally rechecks the exact
+  stored category with `has_private_emergency_access()` on every list/detail
+  read. Appointment sessions are denied. Detail reads are audited. No storage
+  path or signed URL is returned.
+- Added `createSupabaseBEmergencyReads()` for Fatima's existing
+  `createSharedEmergencyPort`, plus the exact SQL/Edge wiring checklist in
+  `docs/PHASE39B_HANDOFF.md`. Integration still needs Fatima's DTO adjustment:
+  C seeds its emergency view with the pre-open opaque scan reference, while A's
+  open response and B's read use the authorized patient UUID as `patientRef`.
+  A's CareLink-ID identity resolver is also still a dependency.
+- Existing lab, quarantine, patient visibility and report transport code was
+  left unchanged. Full Vitest includes those regression suites. Standalone
+  doctor/booking suite passed 126/126; those cover mock/adapter behavior, not
+  live notification delivery.
+- `npm.cmd run check` passed: TypeScript, lint, 351 Vitest tests, both builds,
+  and 4/4 build isolation checks. The new focused B emergency adapter tests
+  passed 3/3. Standalone doctor/booking tests passed 126/126. Playwright on
+  isolated ports launched both Module B cases but stalled before outcomes and
+  was interrupted. Disposable SQL rehearsal could not initialize embedded
+  PostgreSQL (`uv_os_get_passwd: ENOMEM`); B migration SQL remains unverified.
+  Deno and `psql` are unavailable. No hosted Supabase was contacted.
+- Still blocked: Zayan's live patient-enrollment Edge/transaction orchestration
+  and role creation; Fatima's emergency session-reference DTO wiring and A's
+  patient-ID identity resolver. Minor/guardian registration and unverified
+  doctor downloads remain disabled.
+
 ## Phase 3.8R-B | Patient access history integration | 2026-12-22
 
 - Integrated A's focused Phase 3.8 activity service commit `83eff0d` as
