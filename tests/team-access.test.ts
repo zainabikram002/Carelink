@@ -69,7 +69,7 @@ describe('cross-module role and emergency boundaries', () => {
     await expect(actions.open({ ...input, acknowledged: false } as unknown as EmergencyDeclaration))
       .rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
     expect(open).not.toHaveBeenCalled()
-    expect(await actions.open(input)).toEqual({ sessionId: 'session' })
+    expect(await actions.open(input)).toEqual({ sessionId: 'session', patientRef: f.amina.id })
     expect(open).toHaveBeenCalledWith({ ...input, ctx })
   })
 

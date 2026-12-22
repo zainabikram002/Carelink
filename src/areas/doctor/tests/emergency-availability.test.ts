@@ -53,14 +53,14 @@ test("closure projection strips medical data and malformed scope fails",()=>{
 test("emergency adapter calls A-only transport and delegates private reauthentication",async()=>{
   const calls:unknown[]=[];
   const candidate={maskedRef:"masked",patientRef:"reference"};
-  const api=createEmergencyPort(async(name,args)=>{calls.push([name,args]);return {data:candidate,error:null};},async(name,body)=>{calls.push([name,body]);return {data:{sessionId:"session"},error:null};},{
+  const api=createEmergencyPort(async(name,args)=>{calls.push([name,args]);return {data:candidate,error:null};},async(name,body)=>{calls.push([name,body]);return {data:{sessionId:"session",patientRef:"resolved-patient"},error:null};},{
     async matchCareLinkId(){return candidate;},
     async load(){return view;},
     async expandPrivate(id,category,reason){calls.push(["reauth",id,category,reason]);},
     async outcome(id,note){calls.push(["outcome",id,note]);}
   });
   assert.deepEqual(await api.resolveQr(" demo-token "),candidate);
-  assert.deepEqual(await api.open({patientRef:"reference",category:"other",reason:"Fictional demo reason",acknowledged:true}),{sessionId:"session"});
+  assert.deepEqual(await api.open({patientRef:"reference",category:"other",reason:"Fictional demo reason",acknowledged:true}),{sessionId:"session",patientRef:"resolved-patient"});
   await api.expandShared("session","Fictional shared justification");
   await api.expandPrivate("session","lab","Fictional private justification");
   await api.end("session");

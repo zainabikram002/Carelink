@@ -46,8 +46,8 @@ try {
  for(const [i,row] of phase38Rows.entries()){
    if(!row[2].startsWith(expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase38 migration order and digest for '+row[4])
  }
- const phase39Rows=(await readFile('docs/PHASE39A_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
- const phase39Expected=['20261222150000','20261222150100','20261222150200']
+ const phase39Rows=(await readFile('docs/PHASE39_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
+ const phase39Expected=['20261222150000','20261222150100','20261222150200','20261222151000','20261222153000','20261222154000']
  if(phase39Rows.length!==phase39Expected.length)throw Error('Unexpected phase39 migration sequence')
  for(const [i,row] of phase39Rows.entries()){
    if(!row[2].startsWith(phase39Expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase39 migration order and digest for '+row[4])
@@ -66,6 +66,16 @@ try {
  }
  if(process.argv.includes('--phase39')) for(const row of phase39Rows){
    await query(row[4]);inputs++;console.log('APPLIED',row[2])
+ }
+ if(process.argv.includes('--phase39')){
+   for(const file of ['20261222151000_b_patient_enrollment_emergency_reads.sql','c_hospital_booking_updates.sql','review_phase39_hospital_delivery.sql']) await check('supabase/tests/'+file)
+   // Diagnostic only: run B's unchanged emergency fixture independently, so
+   // a registration failure cannot conceal a later clinical test failure.
+   const bSource=await readFile('supabase/tests/20261222151000_b_patient_enrollment_emergency_reads.sql','utf8')
+   const offset=bSource.indexOf('do $b_emergency_setup$')
+   if(offset<0)throw Error('Missing reviewed B emergency fixture')
+   try{await client.query('begin;\n'+bSource.slice(offset));console.log('PASS B emergency-only fixture');passed++}
+   catch(e){console.error('FAIL B emergency-only fixture',e.code,e.message,e.where??'');await client.query('rollback');failed++}
  }
  console.log('RLS',(await client.query("select count(*)::int total,count(*) filter(where relrowsecurity)::int rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'")).rows[0])
  const seed=execFileSync(process.execPath,['--experimental-strip-types','supabase/seed/prepare-a.mts','--local-sql'],{encoding:'utf8'})

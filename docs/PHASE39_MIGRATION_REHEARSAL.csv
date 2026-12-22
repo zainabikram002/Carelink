@@ -1,0 +1,7 @@
+"Baseline","Order","Filename","State","Source","SHA256"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","38","20261222150000_a_enrollment_policy_guard.sql","rehearsal","supabase/migrations/20261222150000_a_enrollment_policy_guard.sql","fa0bd336246a340ddd7849c89e345e6e718424fb7244e5d37ddb456cdaf35c04"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","39","20261222150100_a_admin_operation_authorization.sql","rehearsal","supabase/migrations/20261222150100_a_admin_operation_authorization.sql","d4074601c185b6b5df9c290a6f429235290f0b73b9690d4d05d9291a147b6d4f"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","40","20261222150200_a_emergency_booking_notifications.sql","rehearsal","supabase/migrations/20261222150200_a_emergency_booking_notifications.sql","ec50a5fb35cbdfc1e0fbf9451023ddba9b7b601284e73b26ce512f79467e00b4"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","41","20261222151000_b_patient_enrollment_emergency_reads.sql","rehearsal","supabase/migrations/20261222151000_b_patient_enrollment_emergency_reads.sql","9f4f59e437dce86ca360525022fc21dc3eabfacdd4fd21c9306d131b3be1e409"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","42","20261222153000_c_hospital_booking_updates.sql","rehearsal","supabase/migrations/20261222153000_c_hospital_booking_updates.sql","7d499c4e89296565fc8f894336f3f6ac338ec5d133350f8cac7aac6135343590"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","43","20261222154000_review_phase39_hospital_delivery.sql","review-only","supabase/migrations/20261222154000_review_phase39_hospital_delivery.sql","30a57fbcd0ed698db107aec61b73a444d74476732693f6baf6a3e1f6aad7003c"

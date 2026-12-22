@@ -39,10 +39,11 @@ export function doctorEmergencyActions(
       const checked = emergencyDeclaration.safeParse({ ...input, ctx: await workplace() })
       if (!checked.success) throw new ApiError('VALIDATION_FAILED')
       const session = await api.access.openEmergency(checked.data)
-      if (!session.id || session.type !== 'emergency' || session.scope !== 'summary') {
+      if (!session.id || !session.patientId || session.type !== 'emergency' || session.scope !== 'summary' ||
+          session.ctx.type !== checked.data.ctx.type || session.ctx.id !== checked.data.ctx.id) {
         throw new ApiError('FORBIDDEN')
       }
-      return { sessionId: session.id }
+      return { sessionId: session.id, patientRef: session.patientId }
     },
     async expandShared(id: string, reason: string) {
       await api.access.expandEmergencyAccess(id, 'shared', reason.trim())

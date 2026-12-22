@@ -834,3 +834,18 @@ not complete because the existing D pdfjs-dist package is unavailable here
 strict bundle checks must be rerun in the dependency-complete Windows
 checkout. Browser, Deno and hosted checks not run. No prior migration edits,
 hosted changes, shared merge, push, deployment or new live gate activation.
+
+## Phase 3.9 combined review
+
+Preserved all four owner tips on a separate review candidate. Fixed the
+A/C emergency-open receipt to use the confirmed patient reference rather
+than the scan reference and restored the Admin-only C feed RPC transport.
+D feed is composed with C's scoped service. Proposed additive 154000
+suppresses duplicate/unscoped new A hospital fanout; A/D approval required.
+No prior migration changed and no live gate enabled. See
+`docs/PHASE39_COMBINED_REVIEW.md` for remaining owner blockers.
+Combined checks: 377/377 Vitest, 128/128 Node, lint and Portal build passed.
+43 local SQL inputs applied; 17 groups passed and 2 failed (B registration
+and separate B emergency fixture). Typecheck blocked by missing PDF
+dependency. Admin build/isolation, browser and Deno unverified. This
+candidate is blocked for release; no hosted changes.

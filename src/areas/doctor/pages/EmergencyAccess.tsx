@@ -114,7 +114,7 @@ function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,reco
     if(!candidate||!category||!validDeclaration(candidate,confirmed,category,reason,ack)||recover)return;
     await run(async()=>{const result=await api.open({patientRef:candidate.patientRef,category,reason:reason.trim(),acknowledged:true});
       if(!live.current)return;
-      const s={sessionId:result.sessionId,patientRef:candidate.patientRef};setSession(s);resetIdentity();await load(s);
+      const s={sessionId:result.sessionId,patientRef:result.patientRef};setSession(s);resetIdentity();await load(s);
     },true);
   }
   async function updateScope(v:EmergencyOpenView){

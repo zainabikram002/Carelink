@@ -34,7 +34,7 @@ function Events({user,hospital,scope,load,fail}:Required<Props> & {fail:()=>void
   const client = useQueryClient()
   const [pending,setPending] = useState(false)
   const feed = useInfiniteQuery({
-    queryKey:['booking-updates',user,hospital],gcTime:0,retry:false,
+    queryKey:['booking-updates',user,hospital,scope],gcTime:0,retry:false,
     refetchInterval:15000,initialPageParam:undefined as string|undefined,
     queryFn:async ({pageParam,signal})=>{
       const service = await load()

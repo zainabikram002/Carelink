@@ -199,7 +199,7 @@ test('emergency delegates opening and private reauthentication to A, strips repo
   })
   const input = { patientRef: 'ref', category: 'critical_trauma' as const, reason: 'Fictional test with a detailed reason', acknowledged: true as const }
   expect(await port.matchCareLinkId('DEMO')).toEqual({ patientRef: 'ref', maskedRef: 'Masked' })
-  expect(await port.open(input)).toEqual({ sessionId: access.id })
+  expect(await port.open(input)).toEqual({ sessionId: access.id, patientRef: access.patientId })
   expect(openEmergency).toHaveBeenCalledWith({ ...input, ctx })
   expect(await port.load(access.id)).toMatchObject({ level: 'summary', records: [] })
   await expect(port.load('wrong')).rejects.toThrow('Session could not be confirmed')

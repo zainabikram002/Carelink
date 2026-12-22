@@ -165,6 +165,11 @@ export function supabaseA(client: GetClient, site: Site) {
   }
   const bookingMethods = new Set(['search_providers', 'list_appointment_slots', 'list_appointments',
     'book_appointment', 'cancel_appointment', 'set_appointment_outcome', 'upsert_availability', 'manage_hospital_slots'])
+  // Hospital inbox RPCs are not part of the Portal transport.
+  if (site === 'admin') {
+    bookingMethods.add('c_list_hospital_booking_updates')
+    bookingMethods.add('c_mark_hospital_booking_update_read')
+  }
   async function bookingRpc(name: string, args?: Record<string, unknown>) {
     if (!bookingMethods.has(name)) throw new ApiError('FORBIDDEN')
     const { data, error } = await client().rpc(name, args ?? {})

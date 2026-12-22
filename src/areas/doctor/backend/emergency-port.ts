@@ -4,7 +4,7 @@ import { normalizeEmergencyView } from "../emergency.ts";
 export type EmergencyPort={
   matchCareLinkId(id:string):Promise<Candidate>;
   resolveQr(token:string):Promise<Candidate>;
-  open(declaration:EmergencyDeclaration):Promise<{sessionId:string}>;
+  open(declaration:EmergencyDeclaration):Promise<{sessionId:string;patientRef:string}>;
   load(sessionId:string):Promise<EmergencyView>;
   expandShared(sessionId:string,reason:string):Promise<void>;
   // Shared A-owned reauthentication/approved category-specific step, not a client bypass.
@@ -46,9 +46,9 @@ export function createEmergencyPort(rpc:RpcTransport,edge:EdgeTransport,bridges:
       try{response=await edge("a-emergency-open",{patient_ref:declaration.patientRef,category:declaration.category,reason:declaration.reason.trim(),acknowledged:true});}
       catch{throw new EmergencyRequestError("Could not confirm session opening. Check existing access before retrying.");}
       safeError(response.error);
-      const data=response.data as {sessionId?:unknown}|null;
-      if(!data||typeof data.sessionId!=="string"||!data.sessionId.trim())throw new EmergencyRequestError("Could not confirm session opening. Check existing access before retrying.");
-      return {sessionId:data.sessionId};
+      const data=response.data as {sessionId?:unknown;patientRef?:unknown}|null;
+      if(!data||typeof data.sessionId!=="string"||!data.sessionId.trim()||typeof data.patientRef!=="string"||!data.patientRef.trim())throw new EmergencyRequestError("Could not confirm session opening. Check existing access before retrying.");
+      return {sessionId:data.sessionId,patientRef:data.patientRef};
     },
     load:async id=>normalizeEmergencyView(await bridges.load(id)),
     async expandShared(sessionId,reason){await call("expand_emergency_access",{session_id:sessionId,level:"shared",reason:reason.trim()});},
