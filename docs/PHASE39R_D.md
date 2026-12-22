@@ -1,5 +1,43 @@
 # Phase 3.9R-D · correction review
 
+## Remaining dependencies · D response to A
+
+A source reviewed at 9a1ccd6f3a8bb5e952e1f6917a17999fb9275c65.
+D now uses the optional A adminOperations.getSettings reader only inside
+the existing disposable Admin rehearsal gate. No raw RPC fallback or writes.
+The Main Admin policy page identifies PRD defaults separately from saved
+values. D checks units, bounds, keys, duplicates and integer values. The
+four SQL ranges below are validation constraints, not approval to change
+the PRD defaults. Do not provision alternate values yet.
+
+**Requested from Zayan before activation**
+
+1. Confirm allowed edits, file units, idle warning timing and treatment
+   of existing sessions. Supply server tests changing a value, showing
+   actual enforcement at each consumer, then restoring the default. Include
+   clinical expiry, emergency expiry, login lockout and evidence uploads.
+   Patient and staff sign-in idle timers are separate from clinical access.
+2. Provide a reviewed hospital emergency reader and acknowledgement contract.
+   Resolve recipient and hospital from the active Admin login on every call.
+   Validate membership at delivery and read time. Require denial after
+   workplace replacement, suspension or revoked assignment. Return only
+   opaque event metadata, time and read state. Exclude patient and visit
+   identifiers, free text, clinical fields and chart links. Supply tests
+   for two hospitals, late responses and idempotent acknowledgement.
+3. D will connect that adapter after approval. The platform emergency
+   feed remains Main Admin only. No general inbox or booking feed fallback.
+   D restricts dashboard counts to known site fields and validates the
+   masked emergency projection before caching. The hospital screen receives
+   no platform emergency count through the D adapter.
+
+Verification for this increment passed TypeScript, ESLint, 386 Vitest
+tests including 92 focused checks, 11 mock browser and 9 intercepted
+setup scenarios, both builds, four artifact and four release checks.
+The isolated A+D snapshot passed typecheck and 93 focused tests including
+one additional local test against A's real adapter with intercepted RPCs.
+Both trees passed strict isolation. A missing reader console warning was
+fixed with skipToken and the setup suite reran cleanly. No hosted tests.
+
 ## Follow-up review against A 9a1ccd6f3a8bb5e952e1f6917a17999fb9275c65
 
 D approves retaining **20261222154000** in the combined migration order.

@@ -1,5 +1,12 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.9R-D · read-only policy and dashboard safeguards
+
+From 48f316b. Defaults stay unchanged. Added local A settings integration,
+masked emergency response validation and role-specific count filtering.
+Numeric edits and hospital emergency delivery remain disabled.
+See [A handoff and verification](PHASE39R_D.md).
+
 ## Phase 3.9R-D follow-up · corrections verified on isolated A+D
 
 D approves 154000. Rechecked A 9a1ccd6 with B's pinned registration fix.
