@@ -50,17 +50,21 @@ Other checks are listed below as observed; an incomplete run is not a pass.
   tests are not hosted readiness or approval to enable security gates.
 - No AI branch, graph work, shared integration merge, hosted migration,
   deployment or remote push is included.
-- typecheck: no final result recorded at this checkpoint.
-- lint: no final result recorded at this checkpoint.
-- test: no final result recorded at this checkpoint.
-- test-rerun: no final result recorded at this checkpoint.
-- build: no final result recorded at this checkpoint.
-- isolation: no final result recorded at this checkpoint.
-- deno-isolated-test: no final result recorded at this checkpoint.
-- deno-isolated-check: no final result recorded at this checkpoint.
-- test:release: exit 1.
-      ╚════════════════════════════════════════════════════════════╝
-          at TestContext.<anonymous> (/workspace/scratch/8675f439bfa1/phase39r-combined-work/tests/release.test.mjs:39:38) {
-        name: 'Error',
-        log: []
-      }
+
+
+## Additional verification results
+- `npm run lint`: passed (exit 0).
+- `npm run build`: both builds and 4/4 artifact assertions passed (exit 0).
+- `node scripts/check-carelink-sites.mjs`: passed (exit 0), Portal 34 chunks,
+  Admin 7 chunks, zero foreign modules and forbidden markers.
+- Deno 2.9.10, isolated copy of the exact supabase/functions and tests trees:
+  `deno test --no-config --no-lock --node-modules-dir=none tests/a_phase39r_edge.ts`:
+  5 passed, 0 failed (exit 0). Native Windows Defender scanner not rerun here.
+- `npm run test:release`: exit 1; all four browser cases could not launch
+  Chromium. CDN download returned 403. Browser e2e and setup e2e not verified.
+- `npm test`: 340 passed, 2 failed (PDF export timeouts at 5 seconds),
+  10 worker-start timeout errors; 55 test files returned results. This is not
+  a complete successful suite. Rerun with limited workers and longer timeout.
+- `npm run typecheck`: no final result at delivery; verification outstanding.
+- `npm test -- --maxWorkers=2 --testTimeout=30000`: no final result at delivery; verification outstanding.
+- `deno check --no-config --no-lock --node-modules-dir=none functions/*/index.ts`: no final result at delivery; verification outstanding.
