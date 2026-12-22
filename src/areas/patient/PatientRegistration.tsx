@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import type { Contact, PatientRegistration } from '../../contract/types'
 import { ApiError } from '../../contract/errors'
 import { AdapterPendingError } from '../../data/pending'
+import { continuePatientEnrollment } from '../../data'
 import { isPatientMockMode, patientService } from './service'
 import { localDateInputValue } from './validation'
 import { GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
@@ -15,6 +16,7 @@ const initial: PatientRegistrationValues = {
 }
 
 export function PatientRegistration() {
+  const requestId = useRef(crypto.randomUUID())
   const [values, setValues] = useState<PatientRegistrationValues>(initial)
   const [errors, setErrors] = useState<string[]>([])
   const [failure, setFailure] = useState('')
@@ -50,7 +52,18 @@ export function PatientRegistration() {
     } : undefined
     setSubmitting(true)
     try {
-      const created = await patientService.register(payload, guardian)
+      const created = mockMode
+        ? await patientService.register(payload, guardian)
+        : continuePatientEnrollment
+          ? await continuePatientEnrollment(requestId.current, {
+              fullName: payload.fullName, dateOfBirth: payload.dateOfBirth,
+              gender: payload.gender as 'female'|'male'|'other'|'prefer_not_to_say',
+              identityType: payload.identityType as 'cnic'|'passport', identityNumber: payload.identityNumber,
+              phone: payload.phone, address: payload.address, emergencyContact: payload.emergencyContact,
+              consents: payload.consents,
+            })
+          : { code: 'REGISTRATION_UNAVAILABLE' as const }
+      if ('code' in created) throw new ApiError(created.code)
       setCarelinkId(created.carelinkId)
     } catch (error) {
       setFailure(error instanceof AdapterPendingError

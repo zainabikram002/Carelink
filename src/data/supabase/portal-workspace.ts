@@ -3,6 +3,7 @@ import { pendingD } from '../pending'
 import { supabaseA } from './a'
 import { readPatientAccessActivity } from './a-patient-activity'
 import { supabaseDoctorEnrollment } from './a-enrollment'
+import { patientContinuation } from './a-patient-continuation'
 import { readChartRevision, watchChartSignals } from './chart-signals'
 import { clientFor, watchLoginRemoval } from './client'
 import { supabaseB } from './b'
@@ -21,6 +22,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     ...core,
     api,
     doctorEnrollment: supabaseDoctorEnrollment(client, site),
+    continuePatientEnrollment: patientContinuation(client, site),
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),
     clinicalRpc: clinicalTransport(client),
