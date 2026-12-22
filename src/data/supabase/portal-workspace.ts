@@ -25,7 +25,6 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     api,
     doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
     continuePatientEnrollment: patientContinuation(client, site),
-    hospitalEmergencyUpdates: undefined,
     emergencyReads: createSupabaseBEmergencyReads(client),
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),

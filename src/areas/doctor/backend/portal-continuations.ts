@@ -19,6 +19,6 @@ export function preparePortalEmergency(userId:string,workplaceId:string,
     auth:api.auth,actions:createDoctorEmergencyActions(requestPassword),state:emergencyAccess.state,
     reads:emergencyReads,userId,workplaceId,
     matchCareLinkId:(id,phone)=>emergency.matchCareLinkId(id,phone),
-    recover:(sessionId)=>emergency.recover(sessionId),
+    recover:(sessionId)=>emergency.recover(sessionId,workplaceId),
   })
 }
