@@ -85,14 +85,21 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) return reply(denied)
       let currentLogin: string | undefined
       const privateStep = input.confirmPrivate !== undefined
-      if (privateStep || input.confirmSuspension !== undefined) {
+      const suspensionStep = input.confirmSuspension !== undefined
+      const adminOperationStep = input.confirmAdminOperation !== undefined
+      const confirmationSteps = [privateStep, suspensionStep, adminOperationStep].filter(Boolean).length
+      if (confirmationSteps > 1) return reply(denied)
+      if (privateStep || suspensionStep || adminOperationStep) {
         const bearer = request.headers.get('authorization')
         if (!bearer?.startsWith('Bearer ')) return reply(denied)
         if (privateStep) {
-          if (website !== 'portal' || input.role !== 'doctor' || input.confirmSuspension !== undefined ||
+          if (website !== 'portal' || input.role !== 'doctor' || suspensionStep || adminOperationStep ||
               typeof input.confirmPrivate?.sessionId !== 'string' || !input.confirmPrivate.sessionId ||
               !['consultation', 'diagnosis', 'prescription', 'lab', 'imaging', 'review']
                 .includes(input.confirmPrivate.category)) return reply(denied)
+        } else if (adminOperationStep) {
+          if (website !== 'admin' || input.role !== 'main_admin' || typeof input.confirmAdminOperation !== 'string' ||
+              !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.confirmAdminOperation)) return reply(denied)
         } else if (website !== 'admin' || input.role !== 'main_admin' ||
           typeof input.confirmSuspension !== 'string' || !input.confirmSuspension) return reply(denied)
         const current = bearer.slice(7)
@@ -122,14 +129,20 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
         return reply(checked.code === 'ACCOUNT_SUSPENDED' ? { code: checked.code } : denied)
       }
       if (currentLogin) {
-        const endpoint = privateStep ? 'a_confirm_private' : 'a_confirm_suspension'
+        const endpoint = privateStep ? 'a_confirm_private' : adminOperationStep ? 'a_confirm_admin_operation' : 'a_confirm_suspension'
         const confirmed = await post('/rest/v1/rpc/' + endpoint, {
           current_login: currentLogin, fresh_login: sessionId(discard),
           target: privateStep ? input.confirmPrivate.sessionId : input.confirmSuspension,
           category: privateStep ? input.confirmPrivate.category : undefined,
+          operation_id: adminOperationStep ? input.confirmAdminOperation : undefined,
         }, config.serviceKey)
         // The temporary login is always discarded in finally, including on success.
-        return reply(confirmed.ok ? { confirmed: true } : { code: 'REAUTH_REQUIRED' })
+        if (!confirmed.ok) return reply({ code: 'REAUTH_REQUIRED' })
+        if (adminOperationStep) {
+          const result = await confirmed.json().catch(() => null)
+          return result?.ok === true ? reply({ confirmed: true, result }) : reply({ code: 'REAUTH_REQUIRED' })
+        }
+        return reply({ confirmed: true })
       }
       const approved = { access_token: discard, refresh_token: tokens.refresh_token }
       discard = undefined

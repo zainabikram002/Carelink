@@ -47,6 +47,8 @@ export const bookingRpc = live?.bookingRpc
 export const completeDoctorEnrollment = site === 'portal' ? live?.doctorEnrollment?.complete : undefined
 // A-owned trusted registration service is composed only in the Portal bundle.
 export const doctorEnrollment = site === 'portal' ? live?.doctorEnrollment : undefined
+// Action-bound Main Admin operations remain Admin-site only; passwords flow through a-login-guard.
+export const adminOperations = site === 'admin' ? live?.adminOperations : undefined
 
 // Proposed A/C helpers. Mock and admin workspaces do not offer clinical access.
 export const emergencyAccess = site === 'portal' ? live?.emergency : undefined
