@@ -1,5 +1,9 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.9R-D · published for review, release blocked
+
+Replaced provisional operations with A challenge confirmation and nested history. Kept unsupported policy changes disabled. See [verification and SQL blockers](PHASE39R_D.md) for results and next steps.
+
 ## Phase 3.9D · ready for code review, live actions blocked
 
 See [the A/C handoff](PHASE39_D.md). Evidence preview now supports keyboard
