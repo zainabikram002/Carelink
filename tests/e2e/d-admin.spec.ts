@@ -8,6 +8,7 @@ async function login(page: Page,role: string) {
 }
 
 async function widths(page: Page) {
+  await expect(page.locator('h1').first()).toHaveCSS('font-family', /Manrope/)
   for(const width of [1280,1024,768,390]) {
     await page.setViewportSize({width,height:850})
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
@@ -145,6 +146,7 @@ test('hospital creates, edits and removes a future slot through C', async ({page
 test('mobile schedule navigation supports Escape and keyboard focus',async({page})=>{
   await page.setViewportSize({width:320,height:700})
   await login(page,'hospital_admin')
+  await expect(page.locator('h1').first()).toHaveCSS('font-family', /Manrope/)
   const menu=page.getByRole('button',{name:'Open menu'})
   await menu.press('Enter')
   const schedule=page.getByRole('link',{name:'Schedules and bookings'})
@@ -156,4 +158,21 @@ test('mobile schedule navigation supports Escape and keyboard focus',async({page
   await expect(page.getByRole('heading',{name:'Schedules and bookings'})).toBeVisible()
   await expect(page.getByText('No bookings at this hospital.')).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
+test('Main Admin mobile menu returns focus on dismissal and navigation', async ({page}) => {
+  await page.setViewportSize({width:320,height:700})
+  await login(page,'main_admin')
+  await expect(page.locator('h1').first()).toHaveCSS('font-family', /Manrope/)
+  const menu = page.getByRole('button',{name:'Open menu'})
+  const audit = page.getByRole('link',{name:'Audit and emergency review'})
+  await menu.press('Enter')
+  await audit.press('Escape')
+  await expect(menu).toBeFocused()
+  await expect(menu).toHaveAttribute('aria-expanded','false')
+  await menu.press('Enter')
+  await audit.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(menu).toHaveAttribute('aria-expanded','false')
+  await expect(page).toHaveURL(/\/admin\/audit$/)
 })

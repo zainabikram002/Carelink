@@ -76,7 +76,7 @@ function Audit({scope}:{scope:string}) {
   const log = useQuery({queryKey:['admin',scope,'log'],queryFn:()=>api.audit.verifyAuditChain(null,null)})
   return <div className="space-y-4 min-w-0 [overflow-wrap:anywhere]">
     <h2 className="font-bold">Emergency monitoring · refreshes every five seconds</h2>
-    {events.isLoading && <p>Loading events…</p>}
+    {events.isLoading && <p role="status">Loading events…</p>}
     {!events.error && events.data?.length===0 && <p>No emergency events.</p>}
     {change.isSuccess && <p role="status">Review saved.</p>}
     {!events.error && events.data?.map(e=><article className={'border rounded-card p-4 space-y-2 '+(e.status==='awaiting_review'?'border-danger bg-danger-soft':'border-line bg-white')} key={e.id}>
@@ -92,7 +92,10 @@ function Audit({scope}:{scope:string}) {
     <h2 className="font-bold">Audit log</h2>
     <Button loading={log.isFetching} onClick={()=>void log.refetch()}>Verify now</Button>
     {log.data && !log.isError && <p role="status">{log.data.intact?'Log Verified':'Log Integrity Failed · '+log.data.firstBrokenId}</p>}
-    {[events,activity,log,change].map((q,i)=>q.error && <p role="alert" key={i}>{q.error.message}</p>)}
+    {events.error && <div role="alert">Emergency feed unavailable. <Button onClick={()=>void events.refetch()}>Retry feed</Button></div>}
+    {activity.error && <div role="alert">Audit activity unavailable. <Button onClick={()=>void activity.refetch()}>Retry activity</Button></div>}
+    {log.error && <p role="alert">Verification unavailable. Select Verify now to retry.</p>}
+    {change.error && <p role="alert">Review could not be saved. Check your access and try again.</p>}
     <Input type="search" aria-label="Search actions" placeholder="Search audit actions" value={filter} onChange={e=>setFilter(e.target.value)}/>
     {activity.isLoading && <p role="status">Loading audit activity…</p>}
     {!activity.error && !!activity.data?.length && !activity.data.some(a=>a.action.toLowerCase().includes(filter.toLowerCase())) && <p>No matching actions.</p>}
@@ -152,7 +155,7 @@ export function LiveAdmin() {
           <Input type="email" required aria-label="Doctor email" placeholder="Doctor email" value={email} onChange={e=>setEmail(e.target.value)}/>
           <Button loading={invite.isPending} type="submit">Invite</Button>
         </form>}
-        {invite.error && <p role="alert">{invite.error.message}</p>}
+        {invite.error && <p role="alert">Invitation could not be sent. Check the email and your access.</p>}
         {invite.isSuccess && <p role="status">Invitation sent.</p>}
         {!hospital && <div role="group" aria-label="Verification type" className="flex flex-wrap gap-2">
           {([['doctor','Doctors'],['hospital','Hospitals'],['laboratory','Laboratories'],['clinic','Private clinics']] as const).map(([key,label])=>

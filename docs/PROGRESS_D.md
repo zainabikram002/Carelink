@@ -1,5 +1,13 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.7D · Feature review ready, combined release blocked
+
+Started from c0d8f79. Existing Escape and focus handling passed before changes. Added Main Admin keyboard coverage and Manrope assertions, applied shared heading typography, gated the D shell demo label and improved permission, audit and feed feedback. Reviewed loading, empty, error and denial states. No A auth, shared composition, C booking or checker changes.
+
+Local checks passed strict TypeScript, lint, 264 Vitest (67 D also run separately), 11 mock D browser cases, 2 intercepted D browser cases, both builds, 2 stock artifact checks and 4 offline release checks. Both local production sign-ins showed no demo label or demo credentials. No hosted testing. Both strict gates failed. Portal contains Platform oversight via src/auth/SignIn.tsx and src/i18n/en.json. Admin includes data/supabase/chart-signals.ts via src/data/supabase/index.ts. No flagged D screen modules remain. Zayan to integrate site-specific resources and factories while preserving Portal chart protection.
+
+P0 scheduling is locally verified with mock and intercepted traffic (see ROUTES_D.md). Security flags and investigation notes are wired but require live permission testing. Organization status, case-bound evidence and reauthenticated policy writes need A's approved interfaces. A/C own persistent hospital notifications. Repeat strict checks and browser tests on Zayan's combined candidate.
+
 ## Phase 3.6R-D continuation · Local review handoff · BLOCKED
 
 Tested candidate 124eeddd84b99b3a0b8cc03b2dc4daf27818e011 includes the combined bb0cf4f baseline and D's local commits. No newer combined candidate or published A handoff was available. Published A still ends at 95cb1a5. See ROUTES_D.md for the questions to resolve before enabling evidence, policy writes, organization status or durable hospital notifications. The new SQL tests enforce a metadata allow-list in both verification queues. These checks cannot prove authorization for an unavailable file service. No evidence endpoint was assumed or called.

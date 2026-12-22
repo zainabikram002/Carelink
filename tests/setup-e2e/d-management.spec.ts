@@ -83,6 +83,7 @@ test('main admin verification, organization provisioning and account confirmatio
   await expect(page.getByText('Queue is empty.')).toBeVisible()
   await expect(page.getByText('Review saved.')).toBeVisible()
   await page.getByRole('link', { name: 'Laboratories' }).click()
+  await expect(page.getByRole('alert')).toContainText('Directory access denied')
   await page.getByRole('button', { name: 'Retry' }).click()
   await page.getByLabel('Existing staff email').fill('staff@carelink.invalid')
   await page.getByRole('button', { name: 'Assign staff' }).click()

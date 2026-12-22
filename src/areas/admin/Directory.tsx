@@ -1,3 +1,4 @@
+import { ApiError } from '../../contract/errors'
 import { useSession } from '../../auth/SessionProvider'
 import { Link } from 'react-router-dom'
 import { useState } from 'react'
@@ -68,7 +69,9 @@ export function Directory({section,scope}:{section:Section;scope:string}) {
       </select>
     </label>}
     {list.isLoading && <p role="status">Loading…</p>}
-    {list.error && <div role="alert">Directory unavailable. <Button onClick={()=>void list.refetch()}>Retry</Button></div>}
+    {list.error && <div role="alert"> {list.error instanceof ApiError && list.error.code === 'FORBIDDEN'
+      ? 'Directory access denied. Check your account permissions.'
+      : 'Directory unavailable.'} <Button onClick={()=>void list.refetch()}>Retry</Button></div>}
     {!list.error && rows?.length===0 && <div role="status">{list.data?.length ? <>No matches. <Button onClick={()=>{setSearch('');setStatus('')}}>Clear filters</Button></> : 'No entries yet.'}</div>}
     {!list.error && rows?.map(row=><Entry key={row.id+row.status} row={row} section={section}/>)}
   </>
