@@ -1,6 +1,7 @@
 import { ApiError } from '../../contract/errors'
 import type { ModuleA } from '../../contract/api'
 import type { Session } from '../../contract/types'
+import type { QueueRow } from './d'
 import type { GetClient } from './client'
 
 export type EvidenceKind = 'licence' | 'degree' | 'photo'
@@ -10,6 +11,12 @@ const deny = (): never => { throw new ApiError('FORBIDDEN') }
 export function requireReviewer(session: Session | null, user: string) {
   if (!session || !user || session.active.userId !== user || session.active.role !== 'main_admin' ||
       session.active.accountStatus !== 'active' || !(Date.parse(session.expiresAt) > Date.now())) deny()
+}
+
+// A decision in another tab can remove a verification while the file is in flight.
+export function requireOpenCase(rows: QueueRow[], verificationId: string) {
+  if (!rows.some(row => row.id === verificationId && row.kind === 'doctor' &&
+      (row.status === 'pending' || row.status === 'info_requested'))) deny()
 }
 
 export function signedEvidenceUrl(value: unknown, origin: string) {
@@ -51,7 +58,7 @@ export async function readEvidence(response: Response, signal: AbortSignal) {
 
 // The Edge function resolves the case and audits access. Never store or render the signed URL.
 export async function loadEvidence(client: GetClient, verificationId: string, kind: EvidenceKind,
-    signal: AbortSignal, user: string, auth: ModuleA['auth']) {
+    signal: AbortSignal, user: string, auth: ModuleA['auth'], queue: () => Promise<QueueRow[]>) {
   if (import.meta.env.MODE !== 'admin') deny()
   requireReviewer(await auth.getSession(),user)
   signal.throwIfAborted()
@@ -64,6 +71,8 @@ export async function loadEvidence(client: GetClient, verificationId: string, ki
   const file = await readEvidence(await fetch(url, {
     cache:'no-store', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal,
   }), signal)
+  signal.throwIfAborted()
+  requireOpenCase(await queue(),verificationId)
   requireReviewer(await auth.getSession(),user)
   signal.throwIfAborted()
   return file

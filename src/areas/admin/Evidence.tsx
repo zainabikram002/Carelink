@@ -25,19 +25,33 @@ function Preview({user,id,kind,expires}: {user:string;id:string;kind:EvidenceKin
   const [message, setMessage] = useState('Checking access…')
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
+  const closed = useRef(false)
   const [file, setFile] = useState<Blob>()
-  const deadline = useRef(Math.min(Date.now()+60000,Date.parse(expires)))
+  const deadline = useRef(Date.now()+60000)
+  const expire = useRef<() => void>()
+  // A refreshed session may shorten access but cannot extend the original preview.
+  useEffect(()=>{
+    deadline.current = Math.min(deadline.current, Date.parse(expires))
+    const remaining = deadline.current-Date.now()
+    const timer = window.setTimeout(()=>expire.current?.(),Math.max(0,remaining))
+    return ()=>window.clearTimeout(timer)
+  },[expires])
   useEffect(()=>{
     const controller = new AbortController()
     const {signal} = controller
     const clear = () => {
+      closed.current = true
       controller.abort()
       if (canvas.current) canvas.current.width = 0
       setFile(undefined)
       setMessage('Preview closed. Reopen to check access again.')
     }
     const hidden = () => { if (document.hidden) clear() }
-    const timer = window.setTimeout(clear, Math.max(0, deadline.current-Date.now()))
+    if (document.hidden || !(deadline.current > Date.now())) {
+      clear()
+      return
+    }
+    expire.current = clear
     document.addEventListener('visibilitychange',hidden)
     window.addEventListener('pagehide',clear)
     void listAdminQueue?.preview(id,kind,signal,user,api.auth).then(blob=>{
@@ -47,7 +61,7 @@ function Preview({user,id,kind,expires}: {user:string;id:string;kind:EvidenceKin
     })
     return ()=>{
       controller.abort()
-      clearTimeout(timer)
+      expire.current = undefined
       document.removeEventListener('visibilitychange',hidden)
       window.removeEventListener('pagehide',clear)
     }
@@ -80,7 +94,7 @@ function Preview({user,id,kind,expires}: {user:string;id:string;kind:EvidenceKin
           ctx.drawImage(image,0,0,el.width,el.height)
         } finally { image.close() }
       }
-      if (!stopped && Date.now()<deadline.current) setMessage('')
+      if (!stopped && !closed.current && Date.now()<deadline.current) setMessage('')
     }
     void render(file,target).catch(()=>{
       if (!stopped) setMessage('Cannot display this file safely.')

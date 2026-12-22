@@ -24,11 +24,13 @@ async function rpc<T>(client: GetClient, name: string, args: Record<string, unkn
   return data
 }
 
-export const adminQueue = (client: GetClient) => Object.assign(
-  () => rpc<QueueRow[]>(client,'d_dashboard',{section:'queue'}),
-  { preview: (id: string, kind: EvidenceKind, signal: AbortSignal, user: string, auth: ModuleA['auth']) =>
-    loadEvidence(client, id, kind, signal, user, auth) },
-)
+export function adminQueue(client: GetClient) {
+  const queue = () => rpc<QueueRow[]>(client,'d_dashboard',{section:'queue'})
+  return Object.assign(queue, {
+    preview: (id: string, kind: EvidenceKind, signal: AbortSignal, user: string, auth: ModuleA['auth']) =>
+      loadEvidence(client, id, kind, signal, user, auth, queue),
+  })
+}
 
 export const supabaseD: SupabaseAdapter<ModuleD> = client => ({
   affiliations: {

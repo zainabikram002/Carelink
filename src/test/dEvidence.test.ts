@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { readEvidence, requireReviewer, signedEvidenceUrl } from '../data/supabase/d-evidence'
+import { requireOpenCase, readEvidence, requireReviewer, signedEvidenceUrl } from '../data/supabase/d-evidence'
 import type { Session } from '../contract/types'
 
 const origin = 'https://example.invalid'
@@ -39,4 +39,14 @@ test('rejects oversized, mislabeled, executable and aborted file streams',async(
   await expect(read('x'.repeat(10485761),'application/pdf')).rejects.toThrow()
   control.abort()
   await expect(read('%PDF-','application/pdf')).rejects.toThrow()
+})
+
+test('a completed, removed or different case cannot display an in-flight preview',()=>{
+  const row = { id:'case-1',kind:'doctor',name:'Example',status:'pending',createdAt:'2026-12-22T00:00:00Z' } as const
+  requireOpenCase([row],row.id)
+  requireOpenCase([{...row,status:'info_requested'}],row.id)
+  expect(()=>requireOpenCase([],row.id)).toThrow()
+  expect(()=>requireOpenCase([row],'case-2')).toThrow()
+  expect(()=>requireOpenCase([{...row,status:'approved'}],row.id)).toThrow()
+  expect(()=>requireOpenCase([{...row,kind:'affiliation'}],row.id)).toThrow()
 })
