@@ -453,7 +453,7 @@ $b_prepare_expired_ticket$;
 set local role service_role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
   'role','service_role')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
-do $b_pending_attachment_path$
+do $b_pending_expired_ticket$
 declare ids b_patient_lab_test_ids%rowtype;
 begin
   select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
