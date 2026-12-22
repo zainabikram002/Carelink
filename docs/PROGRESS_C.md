@@ -849,3 +849,25 @@ Combined checks: 377/377 Vitest, 128/128 Node, lint and Portal build passed.
 and separate B emergency fixture). Typecheck blocked by missing PDF
 dependency. Admin build/isolation, browser and Deno unverified. This
 candidate is blocked for release; no hosted changes.
+
+## Phase 3.9R-C — confirmed clinical continuations
+
+Created from `7b2541ffc65da888000c336877124480b22c89b8`.
+Composed A confirmed doctor enrollment context and staged evidence service
+with the C registration adapter, rechecking identity, policy version and
+approved directory. Added Portal-only B emergency reader composition with
+A session state/actions, exact grant/patient/workplace binding, before/after
+authorization and durable metadata-only closure/outcome handling. Existing
+emergency UI hides expired outcome submission. A/B live verification,
+identity/recovery and confirmed Auth continuation remain outstanding; no live
+route was activated. See `docs/PHASE39RC_HANDOFF.md`.
+
+Actual local checks: full Vitest 390/390 (60 files); new focused 13/13
+(included); doctor/booking Node 128/128; lint and Portal build passed.
+A test-only optional tuple access diagnostic was fixed and focused tests
+and typecheck rerun. Strict typecheck still reports only the two existing
+missing pdfjs-dist diagnostics in D's evidence renderer. Admin build,
+artifact checks, strict site isolation, browser and Deno checks not run
+here. Full Windows build verification required. No migration changes,
+so known combined B SQL failures still stand; SQL not rerun this increment.
+No hosted changes, push, deployment or shared merge.

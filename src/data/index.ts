@@ -52,6 +52,7 @@ export const adminOperations = site === 'admin' ? live?.adminOperations : undefi
 
 // Proposed A/C helpers. Mock and admin workspaces do not offer clinical access.
 export const emergencyAccess = site === 'portal' ? live?.emergency : undefined
+export const emergencyReads = site === 'portal' ? live?.emergencyReads : undefined
 export function createDoctorEmergencyActions(requestPassword: () => Promise<string | null>) {
   if (!emergencyAccess) throw new ApiError('FORBIDDEN')
   return doctorEmergencyActions(api, emergencyAccess, requestPassword)

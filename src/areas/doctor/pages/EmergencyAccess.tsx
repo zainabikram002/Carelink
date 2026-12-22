@@ -167,10 +167,11 @@ function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,reco
     </section>}
     {!recover&&view?.status==="closed"&&<section className={panel+" space-y-3"}>
       <h2 className="font-bold">Emergency session ended</h2><p>No patient records are visible. The emergency event remains subject to review.</p>
-      {view.noteStatus==="submitted"?<p role="status">Outcome note submitted.</p>:<>
-        <p className="text-sm">{view.noteStatus==="overdue"?"Outcome note overdue.": "Submit the outcome note within 24 hours of closing."}</p>
+      {view.noteStatus==="submitted"?<p role="status">Outcome note submitted.</p>:
+        view.noteStatus==="overdue"||Date.parse(view.noteDueAt)<=now?<p role="alert">Outcome note overdue. The submission window has closed.</p>:<>
+        <p className="text-sm">Submit the outcome note within 24 hours of closing.</p>
         <label className="block text-sm font-semibold">Outcome note<textarea className={field} disabled={busy} rows={4} maxLength={1000} value={note} onChange={e=>setNote(e.target.value)}/></label>
-        <button className={primary} disabled={busy||!validOutcomeNote(note)} onClick={()=>void run(async()=>{await api.outcome(view.eventId,note);if(live.current&&session){setNote("");await load(session);}},true)}>Submit outcome note</button>
+        <button className={primary} disabled={busy||!validOutcomeNote(note)} onClick={()=>void run(async()=>{if(Date.parse(view.noteDueAt)<=Date.now())throw new EmergencyRequestError("The outcome submission window has closed.");await api.outcome(view.eventId,note);if(live.current&&session){setNote("");await load(session);}},true)}>Submit outcome note</button>
       </>}
       <button className={button} disabled={busy} onClick={recoverSession}>Return to workspace</button>
     </section>}
