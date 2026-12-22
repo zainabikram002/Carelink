@@ -18,10 +18,9 @@ export type DownloadPorts = {
   now?: () => number
 }
 
-// Supabase Storage signs with its own clock. Treat the URL as expiring this
-// much later than the Edge clock predicts to cover bounded service clock skew.
-// The expiry check below also measures from the signing response, so request
-// latency is included in the bound.
+// Supabase Storage signs with its own clock. The authorization rejection bound
+// below uses the latest plausible expiry (response time plus TTL and skew); the
+// response reports an earlier, conservative usable expiry instead.
 export const SIGNING_CLOCK_SKEW_MS = 5_000
 
 export class AttachmentUnavailable extends Error {
@@ -123,13 +122,18 @@ export async function createAttachmentDownload(
   // includes all signing latency. Add a fixed allowance for clock skew between
   // Edge and Storage. Do not return the signed URL if that bound exceeds access.
   const signedResponseAt = now()
-  const expiresAt = signedResponseAt + lifetime * 1000 + SIGNING_CLOCK_SKEW_MS
+  // Report a conservative usable expiry, not the later upper bound used to
+  // reject URLs that might outlive the authorization window. Storage may have
+  // started its TTL before the response reached Edge, and its clock may be
+  // ahead, so report from sign start minus the skew allowance.
+  const expiresAt = signStartedAt + lifetime * 1000 - SIGNING_CLOCK_SKEW_MS
+  const latestPossibleExpiry = signedResponseAt + lifetime * 1000 + SIGNING_CLOCK_SKEW_MS
   const confirmation = await ports.confirm(prepared.ticket)
   if (!confirmation || confirmation.audience !== consumed.audience ||
       confirmation.sessionId !== consumed.sessionId || confirmation.workplaceId !== consumed.workplaceId ||
       !Number.isFinite(Date.parse(confirmation.expiresAt))) throw new AttachmentUnavailable()
 
-  if (expiresAt > Date.parse(confirmation.expiresAt) || expiresAt - now() < 2_000) {
+  if (latestPossibleExpiry > Date.parse(confirmation.expiresAt) || expiresAt - now() < 2_000) {
     throw new AttachmentUnavailable()
   }
   return { url, expiresAt: new Date(expiresAt).toISOString() }

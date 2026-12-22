@@ -81,7 +81,7 @@ describe('private attachment signing flow', () => {
       workplaceId: '50000000-0000-4000-8000-000000000005' }
     await expect(createAttachmentDownload(requestScope, value, true)).resolves.toEqual({
       url: 'https://storage.example/private-signed',
-      expiresAt: new Date(fixedNow + 60_000 + SIGNING_CLOCK_SKEW_MS).toISOString(),
+      expiresAt: new Date(fixedNow + 60_000 - SIGNING_CLOCK_SKEW_MS).toISOString(),
     })
     expect(calls).toEqual([
       ['prepare', requestScope],
@@ -179,7 +179,7 @@ describe('private attachment signing flow', () => {
       .rejects.toBeInstanceOf(AttachmentUnavailable)
   })
 
-  it('includes signing latency and clock skew in the latest possible URL expiry', async () => {
+  it('reports a conservative URL expiry while accounting for signing latency and clock skew', async () => {
     const now = vi.fn().mockReturnValueOnce(fixedNow)
       .mockReturnValueOnce(fixedNow + 1_000)
       .mockReturnValueOnce(fixedNow + 1_001)
@@ -197,7 +197,7 @@ describe('private attachment signing flow', () => {
     })
     await expect(createAttachmentDownload({ attachmentId: attachment, sessionId: null, workplaceId: null }, value))
       .resolves.toEqual({ url: 'https://storage.example/private-signed',
-        expiresAt: new Date(fixedNow + 306_000).toISOString() })
+        expiresAt: new Date(fixedNow + 295_000).toISOString() })
   })
 
   it('discards a signed URL when signing latency plus clock skew exceeds access expiry', async () => {

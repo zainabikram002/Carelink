@@ -103,11 +103,10 @@ create temporary table b_patient_lab_test_ids(
   other_patient_login uuid, lab_user uuid, lab_login uuid, other_lab_login uuid,
   other_submission uuid, own_submission uuid,
   declined_submission uuid, expired_submission uuid, own_attachment uuid, other_attachment uuid,
-  own_download_ticket uuid,
+  own_download_ticket uuid, own_submission_expires_at timestamptz,
   declined_attachment uuid, expired_attachment uuid,
   no_attachment_record uuid, other_lab_user uuid, other_lab_id uuid, foreign_submission uuid
 ) on commit drop;
-grant select, update on b_patient_lab_test_ids to authenticated, service_role;
 
 do $b_require_a$
 begin
@@ -210,21 +209,30 @@ begin
     values(no_attachment_record,patient,'lab','patient_uploaded',now(),'Record without an attachment',p_user);
   update public.b_report_submissions set submitted_at=now()-interval '8 days',
     expires_at=now()-interval '1 day' where id=expired_submission;
-  insert into b_patient_lab_test_ids values(p_user,patient,p_login,other_login,lab_user,lab_login,other_lab_login,
-    other_submission,own_submission,
-    declined_submission,expired_submission,own_attachment,other_attachment,
-    declined_attachment,expired_attachment,null,no_attachment_record,
-    other_lab_user,other_lab_id,foreign_submission);
+  insert into b_patient_lab_test_ids(
+    patient_user,patient_id,patient_login,other_patient_login,lab_user,lab_login,other_lab_login,
+    other_submission,own_submission,declined_submission,expired_submission,own_attachment,other_attachment,
+    own_download_ticket,own_submission_expires_at,declined_attachment,expired_attachment,
+    no_attachment_record,other_lab_user,other_lab_id,foreign_submission
+  ) values(
+    p_user,patient,p_login,other_login,lab_user,lab_login,other_lab_login,
+    other_submission,own_submission,declined_submission,expired_submission,own_attachment,other_attachment,
+    null,(select expires_at from public.b_report_submissions where id=own_submission),
+    declined_attachment,expired_attachment,no_attachment_record,other_lab_user,other_lab_id,foreign_submission
+  );
+  perform set_config('b_test.fixture',
+    (select to_jsonb(ids)::text from b_patient_lab_test_ids ids),true);
 end $$;
 
 set local role authenticated;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+  'role','authenticated')::text,true) from jsonb_populate_record(
+    null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $$
 declare ids b_patient_lab_test_ids%rowtype; response jsonb; timeline jsonb; profile jsonb; options jsonb; inbox jsonb; lab_history jsonb; context jsonb;
   attempt integer; v_message text; record_id uuid; location jsonb;
 begin
-  select * into ids from b_patient_lab_test_ids;
+  select * into ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb);
   if public.b_my_patient_id() <> ids.patient_id then raise exception 'Patient identity isolation failed'; end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',ids.lab_user,'session_id',ids.lab_login,
     'role','authenticated')::text,true);
@@ -249,10 +257,12 @@ begin
   location:=public.b_get_my_attachment_location(ids.own_attachment);
   if location ? 'path' or location ? 'bucket' or location->>'audience' is distinct from 'patient'
      or location->>'ticket' is null
-     or (location->>'expiresAt')::timestamptz > (select expires_at from public.b_report_submissions where id=ids.own_submission) then
+      or (location->>'expiresAt')::timestamptz > ids.own_submission_expires_at then
     raise exception 'Pending inbox download must return an opaque ticket without Storage metadata';
   end if;
-  update b_patient_lab_test_ids set own_download_ticket=(location->>'ticket')::uuid;
+  ids.own_download_ticket := (location->>'ticket')::uuid;
+  perform set_config('b_test.fixture',jsonb_set(current_setting('b_test.fixture')::jsonb,
+    '{own_download_ticket}',to_jsonb(ids.own_download_ticket),true)::text,true);
   options := public.b_list_my_timeline_filter_options();
   if jsonb_array_length(options->'labs') <> 0 or jsonb_typeof(options->'doctors') <> 'array'
      or jsonb_typeof(options->'hospitals') <> 'array' or jsonb_typeof(options->'episodes') <> 'array'
@@ -432,44 +442,83 @@ end $$;
 reset role;
 
 -- Pending inbox downloads also use the one-use private signer ticket.
-set local role service_role;
-select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','service_role')::text,true) from b_patient_lab_test_ids;
-do $b_pending_attachment_path$
-declare ids b_patient_lab_test_ids%rowtype; location jsonb; original_path text;
+do $b_prepare_expired_ticket$
+declare ids b_patient_lab_test_ids%rowtype;
 begin
-  select * into strict ids from b_patient_lab_test_ids;
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb);
   update carelink_private.b_attachment_download_grants
     set expires_at=statement_timestamp()-interval '1 second' where ticket=ids.own_download_ticket;
+end
+$b_prepare_expired_ticket$;
+set local role service_role;
+select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
+  'role','service_role')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
+do $b_pending_attachment_path$
+declare ids b_patient_lab_test_ids%rowtype;
+begin
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
   begin
     perform public.b_consume_attachment_download_ticket(ids.own_download_ticket);
     raise exception 'Expired attachment ticket was accepted';
-  exception when insufficient_privilege then null; end;
+  exception when insufficient_privilege then
+    if sqlerrm<>'ATTACHMENT_UNAVAILABLE' then raise; end if;
+  end;
+end
+$b_pending_expired_ticket$;
+reset role;
+
+-- Fixture mutations stay with the migration/test owner; the service role below
+-- exercises only the intended ticket RPC.
+do $b_prepare_changed_attachment$
+declare ids b_patient_lab_test_ids%rowtype;
+begin
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb);
   update carelink_private.b_attachment_download_grants
     set expires_at=statement_timestamp()+interval '1 minute' where ticket=ids.own_download_ticket;
-  select object_path into strict original_path from public.b_record_attachments where id=ids.own_attachment;
   update public.b_record_attachments set object_path=ids.patient_id::text||'/changed-during-signing.pdf'
     where id=ids.own_attachment;
+end
+$b_prepare_changed_attachment$;
+set local role service_role;
+do $b_pending_changed_attachment$
+declare ids b_patient_lab_test_ids%rowtype;
+begin
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb);
   begin
     perform public.b_consume_attachment_download_ticket(ids.own_download_ticket);
     raise exception 'Changed attachment location was accepted';
-  exception when raise_exception then
+  exception when insufficient_privilege then
     if sqlerrm<>'ATTACHMENT_UNAVAILABLE' then raise; end if;
   end;
-  update public.b_record_attachments set object_path=original_path where id=ids.own_attachment;
+end
+$b_pending_changed_attachment$;
+reset role;
+do $b_restore_attachment_path$
+declare ids b_patient_lab_test_ids%rowtype;
+begin
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb);
+  update public.b_record_attachments set object_path=ids.patient_id::text||'/own-attachment.pdf'
+    where id=ids.own_attachment;
+end
+$b_restore_attachment_path$;
+set local role service_role;
+do $b_consume_pending_attachment$
+declare ids b_patient_lab_test_ids%rowtype; location jsonb;
+begin
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb);
   location:=public.b_consume_attachment_download_ticket(ids.own_download_ticket);
   if location->>'bucket' is distinct from 'quarantine'
      or location->>'path' is distinct from (ids.patient_id::text||'/own-attachment.pdf') then
     raise exception 'Trusted signer could not resolve the pending inbox file';
   end if;
 end
-$b_pending_attachment_path$;
+$b_consume_pending_attachment$;
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+  'role','authenticated')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $$ begin
-  perform public.b_confirm_my_attachment_download((select own_download_ticket from b_patient_lab_test_ids));
+  perform public.b_confirm_my_attachment_download((current_setting('b_test.fixture')::jsonb->>'own_download_ticket')::uuid);
 end $$;
 reset role;
 
@@ -477,7 +526,7 @@ reset role;
 do $effects$
 declare ids b_patient_lab_test_ids%rowtype;
 begin
-  select * into strict ids from b_patient_lab_test_ids;
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
   if (select status from public.b_report_submissions where id=ids.other_submission) <> 'cancelled' then
     raise exception 'Laboratory could not cancel its own pending report';
   end if;
@@ -495,11 +544,11 @@ end $effects$;
 -- simulates its successful Storage move by running the service-only finalizer.
 set local role service_role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','service_role')::text,true) from b_patient_lab_test_ids;
+  'role','service_role')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $b_acceptance$
 declare ids b_patient_lab_test_ids%rowtype; reservation jsonb; result jsonb; repeat_reservation jsonb;
 begin
-  select * into strict ids from b_patient_lab_test_ids;
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
   begin
     perform public.b_begin_lab_acceptance(ids.other_submission,ids.patient_user);
     raise exception 'Cross-patient reservation allowed';
@@ -542,11 +591,11 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+  'role','authenticated')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $b_patient_attachment_read$
 declare ids b_patient_lab_test_ids%rowtype; timeline jsonb; response jsonb; record_id uuid; location jsonb;
 begin
-  select * into strict ids from b_patient_lab_test_ids;
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
   assert jsonb_array_length(public.b_list_my_timeline_filter_options()->'labs')=1;
   timeline:=public.b_list_my_timeline('{}'::jsonb,1);
   if (select count(*) from jsonb_array_elements(timeline->'items') as item(value)
@@ -570,7 +619,9 @@ begin
      or location->>'expiresAt' is null then
     raise exception 'Patient attachment authorization must return an opaque short-lived ticket only';
   end if;
-  update b_patient_lab_test_ids set own_download_ticket=(location->>'ticket')::uuid;
+  ids.own_download_ticket := (location->>'ticket')::uuid;
+  perform set_config('b_test.fixture',jsonb_set(current_setting('b_test.fixture')::jsonb,
+    '{own_download_ticket}',to_jsonb(ids.own_download_ticket),true)::text,true);
   begin
     perform public.b_get_my_attachment_location(ids.other_attachment);
     raise exception 'Patient resolved another patient attachment';
@@ -593,11 +644,11 @@ do $$ begin
 end $$;
 set local role service_role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','service_role')::text,true) from b_patient_lab_test_ids;
+  'role','service_role')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $b_service_attachment_path$
 declare ids b_patient_lab_test_ids%rowtype; location jsonb;
 begin
-  select * into strict ids from b_patient_lab_test_ids;
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
   location:=public.b_consume_attachment_download_ticket(ids.own_download_ticket);
   if location->>'bucket' is distinct from 'medical-files'
      or location->>'path' is distinct from (ids.patient_id::text||'/own-attachment.pdf') then
@@ -614,20 +665,18 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+  'role','authenticated')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $b_confirm_attachment_url$
 declare ids b_patient_lab_test_ids%rowtype;
 begin
-  select * into strict ids from b_patient_lab_test_ids;
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
   perform public.b_confirm_my_attachment_download(ids.own_download_ticket);
 end
 $b_confirm_attachment_url$;
 reset role;
 
--- Enforce the 30 submissions/hour lab cap at the live context RPC boundary.
-set local role service_role;
-select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','service_role')::text,true) from b_patient_lab_test_ids;
+-- Prepare synthetic rate-limit rows as the fixture owner, then exercise the
+-- authenticated laboratory RPC under the lab role below.
 insert into public.b_report_submissions(patient_id,laboratory_id,submitted_by,record_type,
   test_name,test_date,object_path,file_mime,file_bytes,file_sha256)
 select ids.patient_id,own.laboratory_id,own.submitted_by,'lab','rate-limit-'||series.n,'2026-12-19',
@@ -635,10 +684,10 @@ select ids.patient_id,own.laboratory_id,own.submitted_by,'lab','rate-limit-'||se
 from b_patient_lab_test_ids ids
 join public.b_report_submissions own on own.id=ids.own_submission
 cross join generate_series(1,27) as series(n);
-reset role;
+-- Enforce the 30 submissions/hour cap at the live context RPC boundary.
 set local role authenticated;
 select set_config('request.jwt.claims',jsonb_build_object('sub',lab_user,'session_id',lab_login,
-  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+  'role','authenticated')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $$
 declare v_message text;
 begin
@@ -654,12 +703,12 @@ reset role;
 
 set local role service_role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','service_role')::text,true) from b_patient_lab_test_ids;
+  'role','service_role')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $$
 declare expired_count integer;
   ids b_patient_lab_test_ids%rowtype; purge_row record; moving_id uuid; moving_path text;
 begin
-  select * into strict ids from b_patient_lab_test_ids;
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
   expired_count := public.b_expire_lab_submissions();
   if expired_count <> 1 then raise exception 'Expired report transition count mismatch'; end if;
   if not exists(select 1 from public.b_report_submissions where test_name='Old panel' and status='expired') then
@@ -711,11 +760,11 @@ reset role;
 
 set local role authenticated;
 select set_config('request.jwt.claims',jsonb_build_object('sub',patient_user,'session_id',patient_login,
-  'role','authenticated')::text,true) from b_patient_lab_test_ids;
+  'role','authenticated')::text,true) from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
 do $b_expired_file$
 declare ids b_patient_lab_test_ids%rowtype;
 begin
-  select * into strict ids from b_patient_lab_test_ids;
+  select * into strict ids from jsonb_populate_record(null::b_patient_lab_test_ids,current_setting('b_test.fixture')::jsonb) ids;
   begin
     perform public.b_get_my_attachment_location(ids.expired_attachment);
     raise exception 'Expired report remained downloadable after purge';
