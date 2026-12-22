@@ -576,3 +576,16 @@ lint and nine Deno entry points passed. See [final handoff](PHASE39R_A_HANDOFF.m
 for reproduction, the corrected temporary copy, owner actions and live
 verification blockers. The coordinator should preserve A's expanded fixture
 and apply B 156000 once after A. No shared merge or hosted actions.
+
+## Phase 3.9R-A remaining P0 backend review
+
+Branch feature/phase39r-a from 9a1ccd6. See [P0 handoff](PHASE39R_A_P0.md)
+for the B, C and D contracts, scanner provisioning and activation blockers.
+Added 155600 private hospital emergency delivery and 155700 default-locked
+runtime policy. Connected confirmed Portal continuations, Admin scope checks
+and the service-only Edge gateway to a Windows AMSI worker. Code through
+52b341c passed 38 disposable PostgreSQL groups, 384 Vitest, 128 Node,
+4 artifact, 4 release and 8 Deno tests including a real local antivirus scan.
+TypeScript, lint, both builds and ten Edge entry checks passed.
+B still owns ID generation and retry minimization. C and D need UI wiring.
+No adjustable settings approved. No hosted changes or integration merge.
