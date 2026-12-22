@@ -1,5 +1,13 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.9R-D follow-up · corrections verified on isolated A+D
+
+D approves 154000. Rechecked A 9a1ccd6 with B's pinned registration fix.
+36/36 disposable groups passed including reactivation and flag closure.
+The D action type now allows only reviewed operations. Numeric runtime
+enforcement and scoped emergency delivery remain pending. See the
+[updated handoff and test results](PHASE39R_D.md).
+
 ## Phase 3.9R-D · published for review, release blocked
 
 Replaced provisional operations with A challenge confirmation and nested history. Kept unsupported policy changes disabled. See [verification and SQL blockers](PHASE39R_D.md) for results and next steps.
