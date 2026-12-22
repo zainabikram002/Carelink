@@ -559,3 +559,20 @@ tests, test environment, exact review order, dependencies and limitations.
 No hosted migration, deployment or integration merge. Next review B's ID
 format, C's confirmation UI, D's settings enforcement, the trusted scanner
 and policy content before any activation.
+
+## Phase 3.9R-A final coordination, 2026-12-22
+
+Published implementation 5e6ab10 remains intact on feature/phase39r-a.
+Regression commit f7150de verifies the callable B signature, conflicting
+new key and atomic rollback through the final audit write. No migration
+changed. A accepts B 95d690b and approves the 154000 trigger removals.
+D's report supports the scoped booking strategy. Separate D signoff and
+hospital emergency delivery remain open.
+
+Final local checks passed with 49 SQL inputs, 35 groups including all five
+original D scenarios, 381 Vitest, 128 Node, 4 artifact, 4 browser release,
+5 Deno and 28 focused C/D compatibility tests. Both builds, TypeScript,
+lint and nine Deno entry points passed. See [final handoff](PHASE39R_A_HANDOFF.md)
+for reproduction, the corrected temporary copy, owner actions and live
+verification blockers. The coordinator should preserve A's expanded fixture
+and apply B 156000 once after A. No shared merge or hosted actions.
