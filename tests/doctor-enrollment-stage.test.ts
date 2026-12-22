@@ -14,7 +14,7 @@ function form() {
   const body = new FormData()
   for (const [key, value] of Object.entries({ professionalNumber: 'PMDC/1234', professionalName: 'Dr Example',
     phone: user.phone, qualification: 'MBBS', specialty: 'General', yearsExperience: '4',
-    verificationConsent: 'true', workplace: 'independent', hospitalId: '', department: '' })) body.set(key, value)
+    expectedLoginId: owner, consentVersion: config.consentRevision, verificationConsent: 'true', workplace: 'independent', hospitalId: '', department: '' })) body.set(key, value)
   body.set('photo', new File([png], 'doctor.png', { type: 'image/png' }))
   body.set('licence', new File([pdf], 'licence.pdf', { type: 'application/pdf' }))
   body.set('degree', new File([pdf], 'degree.pdf', { type: 'application/pdf' }))
@@ -23,7 +23,7 @@ function form() {
 
 function request(body = form(), origin = config.portal) {
   return new Request(config.url, { method: 'POST', body,
-    headers: { origin, authorization: 'Bearer auth-session' } })
+    headers: { origin, authorization: 'Bearer header.' + btoa(JSON.stringify({session_id:owner})) + '.sig' } })
 }
 
 function fetchForStage() {
@@ -32,6 +32,11 @@ function fetchForStage() {
     const url = String(input)
     sent.push({ url, init })
     if (url.endsWith('/auth/v1/user')) return Response.json(user)
+    if (url.endsWith('/a_reserve_doctor_evidence')) return Response.json(true)
+    if (url.endsWith('/a-evidence-scan')) {
+      const hash = await crypto.subtle.digest('SHA-256', init!.body as ArrayBuffer)
+      return Response.json({ clean:true, sha256:Buffer.from(hash).toString('hex') })
+    }
     if (url.includes('/storage/v1/object/')) return new Response('{}', { status: 200 })
     if (url.endsWith('/rest/v1/rpc/a_stage_doctor_enrollment')) return Response.json(enrollment)
     if (url.endsWith('/storage/v1/object/a-doctor-evidence')) return new Response('{}', { status: 200 })
@@ -46,7 +51,7 @@ test('requires enabled Portal origin and multipart input before network calls', 
   expect((await handler(request(form(), 'https://admin.invalid'))).status).toBe(403)
   expect((await stageEnrollment({ ...config, enabled: false }, send)(request())).status).toBe(403)
   expect((await handler(new Request(config.url, { method: 'POST', headers: {
-    origin: config.portal, authorization: 'Bearer auth-session', 'content-type': 'application/json',
+    origin: config.portal, authorization: 'Bearer header.' + btoa(JSON.stringify({session_id:owner})) + '.sig', 'content-type': 'application/json',
   }, body: '{}' }))).status).toBe(415)
   expect(send).not.toHaveBeenCalled()
 })
@@ -79,10 +84,10 @@ test('uploads opaque private paths and stages only server-derived owner data', a
   const response = await stageEnrollment(config, send)(request())
   expect(response.status).toBe(201)
   expect(await response.json()).toEqual({ enrollmentId: enrollment })
-  expect(sent).toHaveLength(5)
-  const uploadPaths = sent.slice(1, 4).map(x => new URL(x.url).pathname)
+  expect(sent).toHaveLength(9)
+  const uploadPaths = sent.slice(5, 8).map(x => new URL(x.url).pathname)
   expect(uploadPaths.every(path => path.startsWith(`/storage/v1/object/a-doctor-evidence/${owner}/`))).toBe(true)
-  const rpc = JSON.parse(String(sent[4]?.init?.body))
+  const rpc = JSON.parse(String(sent[8]?.init?.body))
   expect(rpc.owner_id).toBe(owner)
   expect(rpc.verified_email).toBe(user.email)
   expect(rpc.verified_phone).toBe(user.phone)
@@ -101,6 +106,11 @@ test('removes all already-uploaded objects when the trusted staging transaction 
     const url = String(input)
     sent.push({ url, init })
     if (url.endsWith('/auth/v1/user')) return Response.json(user)
+    if (url.endsWith('/a_reserve_doctor_evidence')) return Response.json(true)
+    if (url.endsWith('/a-evidence-scan')) {
+      const hash = await crypto.subtle.digest('SHA-256', init!.body as ArrayBuffer)
+      return Response.json({ clean:true, sha256:Buffer.from(hash).toString('hex') })
+    }
     if (url.endsWith('/storage/v1/object/a-doctor-evidence')) return new Response('{}', { status: 200 })
     if (url.includes('/storage/v1/object/')) return new Response('{}', { status: 200 })
     if (url.endsWith('/rest/v1/rpc/a_stage_doctor_enrollment')) return new Response('{}', { status: 409 })
@@ -121,4 +131,21 @@ test('rejects duplicate multipart fields and incomplete hospital requests', asyn
   hospital.set('workplace', 'hospital')
   expect((await stageEnrollment(config, send)(request(hospital))).status).toBe(400)
   expect(send).not.toHaveBeenCalled()
+})
+
+test('blocks stale consent, replaced login, throttling and unverified files before Storage',async()=>{
+  for (const [field,status] of [['consentVersion',400],['expectedLoginId',401]] as const) {
+    const body=form()
+    body.set(field,'stale')
+    const {send}=fetchForStage()
+    expect((await stageEnrollment(config,send)(request(body))).status).toBe(status)
+    expect(send).toHaveBeenCalledTimes(field==='expectedLoginId'?1:0)
+  }
+  for (const permitted of [false,true]) {
+    const send=vi.fn().mockResolvedValueOnce(Response.json(user))
+      .mockResolvedValueOnce(Response.json(permitted))
+      .mockResolvedValueOnce(Response.json({clean:true,sha256:'wrong'}))
+    expect((await stageEnrollment(config,send)(request())).status).toBe(permitted?503:429)
+    expect(send).toHaveBeenCalledTimes(permitted?3:2)
+  }
 })

@@ -1,3 +1,5 @@
+import { sessionId } from '../a-shared/verified-session.ts'
+
 const maxFileBytes = 10 * 1024 * 1024
 const maxRequestBytes = 3 * maxFileBytes + 64 * 1024
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -9,7 +11,7 @@ type Config = {
 }
 type EvidenceFile = { bytes: Uint8Array; mime: string; extension: 'pdf' | 'jpg' | 'png' }
 const textFields = new Set(['professionalNumber', 'professionalName', 'phone', 'qualification',
-  'specialty', 'yearsExperience', 'verificationConsent', 'workplace', 'hospitalId', 'department'])
+  'specialty', 'yearsExperience', 'consentVersion', 'expectedLoginId', 'verificationConsent', 'workplace', 'hospitalId', 'department'])
 
 function bodyBuffer(bytes: Uint8Array): ArrayBuffer {
   const result = new ArrayBuffer(bytes.byteLength)
@@ -18,7 +20,8 @@ function bodyBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 function json(body: unknown, status: number, origin: string | null) {
-  return Response.json(body, { status, headers: {
+  return new Response(status === 204 ? null : JSON.stringify(body), { status, headers: {
+    'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': origin ?? '', Vary: 'Origin', 'Cache-Control': 'no-store',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS', 'X-Content-Type-Options': 'nosniff',
@@ -68,13 +71,14 @@ async function inspectFile(kind: EvidenceKind, file: File): Promise<EvidenceFile
   return { bytes, mime: file.type, extension }
 }
 
-async function removeObjects(config: Config, paths: string[], send: typeof fetch) {
-  if (!paths.length) return
-  await send(`${config.url.replace(/\/$/, '')}/storage/v1/object/a-doctor-evidence`, {
+export async function removeObjects(config: Pick<Config, 'url' | 'serviceKey'>, paths: string[], send: typeof fetch) {
+  if (!paths.length) return false
+  const response = await send(`${config.url.replace(/\/$/, '')}/storage/v1/object/a-doctor-evidence`, {
     method: 'DELETE', redirect: 'error', signal: AbortSignal.timeout(10_000),
     headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ prefixes: paths }),
   }).catch(() => undefined)
+  return response?.ok === true
 }
 
 export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
@@ -97,8 +101,8 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
     }
     const bytes = await boundedBody(request)
     if (!bytes) return json({ code: 'FILE_TOO_LARGE' }, 413, origin)
-  const form = await new Request(request.url, { method: 'POST', headers: request.headers,
-    body: new Blob([bodyBuffer(bytes)]) }).formData().catch(() => null)
+    const form = await new Request(request.url, { method: 'POST', headers: request.headers,
+      body: new Blob([bodyBuffer(bytes)]) }).formData().catch(() => null)
     if (!form) return json({ code: 'VALIDATION_FAILED' }, 400, origin)
     const allowed = new Set([...textFields, ...evidenceKinds])
     const counts = new Map<string, number>()
@@ -123,7 +127,7 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
         !professionalName || professionalName.length > 150 || !/^\+[1-9]\d{7,14}$/.test(phone) ||
         !qualification || qualification.length > 150 || !specialty || specialty.length > 100 ||
         !Number.isInteger(yearsExperience) || yearsExperience < 0 || yearsExperience > 80 ||
-        value('verificationConsent') !== 'true' ||
+        value('consentVersion') !== config.consentRevision || value('verificationConsent') !== 'true' ||
         !['independent', 'hospital'].includes(workplace) ||
         (workplace === 'hospital' && (!uuid.test(hospitalId) || !department || department.length > 120)) ||
         (workplace === 'independent' && (hospitalId || department))) {
@@ -154,9 +158,38 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
         return json({ code: 'REGISTRATION_NOT_CONFIRMED' }, 403, origin)
       }
 
+      const login = sessionId(authorization.split(/\s+/)[1] ?? '')
+      if (!uuid.test(login) || login !== value('expectedLoginId')) return json({ code: 'UNAUTHENTICATED' }, 401, origin)
       const paths = {} as Record<EvidenceKind, string>
       for (const kind of evidenceKinds) {
-        const path = `${user.id}/${crypto.randomUUID()}.${files[kind].extension}`
+        paths[kind] = user.id + '/' + crypto.randomUUID() + '.' + files[kind].extension
+      }
+      const trusted = { apikey: config.serviceKey, Authorization: 'Bearer ' + config.serviceKey }
+      const reservation = await send(base + '/rest/v1/rpc/a_reserve_doctor_evidence', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+        headers: { ...trusted, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_owner: user.id, p_login: login, p_revision: config.consentRevision,
+          p_paths: evidenceKinds.map(kind => paths[kind]) }),
+      })
+      if (!reservation.ok) return json({ code: 'REGISTRATION_NOT_CONFIRMED' }, 409, origin)
+      if (await reservation.json() !== true) return json({ code: 'RATE_LIMITED' }, 429, origin)
+      // Hold every file in memory until all three receive digest-bound clean
+      // verdicts from the project's trusted scanner. No signature-only fallback.
+      for (const kind of evidenceKinds) {
+        const bytes = bodyBuffer(files[kind].bytes)
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+        const hex = Array.from(digest, b => b.toString(16).padStart(2,'0')).join('')
+        const scan = await send(base + '/functions/v1/a-evidence-scan', {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
+          headers: { ...trusted, 'Content-Type': files[kind].mime }, body: bytes,
+        })
+        const verdict = scan.ok ? await scan.json() : null
+        if (verdict?.clean !== true || verdict.sha256 !== hex) {
+          return json({ code: 'EVIDENCE_UNAVAILABLE' }, 503, origin)
+        }
+      }
+      for (const kind of evidenceKinds) {
+        const path = paths[kind]
         const upload = await send(`${base}/storage/v1/object/a-doctor-evidence/${path}`, {
           method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
           headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}`,
@@ -168,7 +201,6 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
           return json({ code: 'VALIDATION_FAILED' }, 503, origin)
         }
         uploaded.push(path)
-        paths[kind] = path
       }
       const details = {
         qualification, specialty, yearsExperience, verificationConsent: true,

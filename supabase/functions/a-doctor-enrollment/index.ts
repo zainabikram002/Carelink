@@ -7,7 +7,7 @@ const config = {
   serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
   portal: Deno.env.get('CARELINK_PORTAL_ORIGIN') ?? '',
   enabled: Deno.env.get('CARELINK_DOCTOR_ENROLLMENT_ENABLED') === 'true',
-  consentRevision: Deno.env.get('CARELINK_DOCTOR_CONSENT_VERSION') ?? 'doctor-verification-v6',
+  consentRevision: Deno.env.get('CARELINK_DOCTOR_CONSENT_VERSION') ?? '',
 }
 const complete = completeEnrollment(config)
 const stage = stageEnrollment(config)

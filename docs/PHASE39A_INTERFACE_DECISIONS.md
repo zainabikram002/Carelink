@@ -1,13 +1,8 @@
-# Phase 3.9A — shared P0 interface handoff
+# Phase 3.9R-A shared interface handoff
 
-Baseline: `97b2d9d2bf88e9336e9b96eff40178ea39fe604b`
-Branch: `feature/phase39-a`
-Migration reservation: A `20261222150000–20261222150959`.
-
-This is the first Phase 3.9A handoff so B, C and D can implement in parallel.
-It records the concrete A proposal against current code. Owner approval is
-still required where noted; live gates stay off until approval and disposable
-integration verification.
+Baseline `review/phase39-combined` at `7b2541ffc65da888000c336877124480b22c89b8`.
+Branch `feature/phase39r-a`. A reserved 20261222155000 through 20261222155959.
+This review replaces A's earlier proposals. Keep live gates disabled.
 
 ## 1. Adult patient enrollment — A/B
 
@@ -43,7 +38,12 @@ server-only key. Raw identity is never logged, stored, sent to PostgREST, or
 included in idempotency data. B stores the digest plus key version `v1` and a
 unique constraint.
 
-**B transaction proposed signature:**
+**A accepts B's seven-argument transaction at 95d690be59a3c43246bfd2be52a9ce4a2598ea81.**
+
+B's 156000 owns the transaction, including the single active, context-free
+patient role. A's 155000 only retires grants on the old overload, locks
+policy rows and fixes rate checks. The previous standalone A registration
+patch is superseded. Do not apply that patch alongside these branches.
 
 ```sql
 public.b_complete_patient_registration(
@@ -51,191 +51,156 @@ public.b_complete_patient_registration(
   p_request_id uuid,               -- Idempotency-Key, bound to p_owner_id
   p_identity_hash bytea,
   p_identity_hash_version text,    -- 'v1'
+  p_request_fingerprint bytea,     -- 32-byte Edge HMAC
   p_registration jsonb,            -- allowlisted profile data; no raw ID
   p_consent_versions jsonb         -- exactly terms/privacy/emergency
 ) returns jsonb                    -- {patientId, carelinkId}
 ```
 
-The RPC is service-role-only and atomic. It creates the profile, patient,
-patient details, and three versioned consent rows together. It calls
-`carelink_private.a_require_enrollment_consent_versions(jsonb)` in the same
-transaction so a stale policy version cannot commit. A supplies the active
-versions from the authoritative A policy table; the browser does not select
-versions. B must reject missing/extra consent keys and non-current versions.
+The service-role-only function supersedes the revoked four-argument version. The Edge
+requires exactly the three true consent booleans, strips them and derives versions
+from a_patient_enrollment_context. SQL locks current policy rows, applies
+the Karachi age check and calls a_require_enrollment_consent_versions.
+Missing policies fail with CONSENT_POLICY_UNAVAILABLE. A stale snapshot
+fails with CONSENT_POLICY_CHANGED. No policies are seeded here.
 
-Retry contract: `(owner_id, request_id)` is unique. Replaying the same request
-returns the original `{patientId, carelinkId}`. Reusing the key with a
-different request fingerprint returns `IDEMPOTENCY_CONFLICT`. An identity
-digest already owned by a different account returns generic
-`REGISTRATION_UNAVAILABLE`, without confirming that an account exists. A
-database failure leaves the confirmed Auth identity available for retry with
-the same key. Minor/guardian registration remains disabled.
-
-**Owner confirmation required from Zainab:** B-form/passport policy and
-canonicalization, digest version storage, exact transactional columns, and
-whether B accepts the internal A policy guard. Proposed B migration must follow
-A's `150000` helper; coordinate B's next free version before creating it.
-
-## 2. Confirmed doctor enrollment and evidence — A/C
-
-The existing C `ConfirmedDoctorIdentity` contract remains:
+The fingerprint is HMAC-SHA-256 with the UTF-8 bytes of the same server
+key over UTF-8 JSON.stringify of this object, in the exact insertion order
+shown. The identity digest is 64 lowercase hex characters. Owner and request
+UUIDs form the database key separately. Neither UUID nor the hash version
+is an extra JSON field in the MAC.
 
 ```ts
-{ userId: UUID; loginId: UUID; email: string; phone: string } // read-only
+{
+  identityHash,
+  registration: {
+    fullName, dateOfBirth, gender, identityType, phone, email, address,
+    emergencyContact: { name, relation, phone }
+  },
+  consentVersions: { terms, privacy, emergency }
+}
 ```
 
-A supplies it through `GET /functions/v1/a-doctor-enrollment-context` using
-the current bearer. `userId`, `email`, confirmed E.164 `phone`, and Auth
-`session_id` (`loginId`) are derived from the verified JWT/Auth user. The
-response also contains a safe, current list of active approved hospitals
-`[{id,name}]` and the current doctor-verification consent version. It returns
-no evidence path, auth token, password or client-selected identity. The Edge
-handler checks email and phone confirmation on every request. C should remount
-the form if this context changes.
+Trim names, relation, address, email and gender. Lowercase email and gender.
+Gender accepts female, male, other or prefer_not_to_say. DOB is YYYY-MM-DD.
+Both phone numbers use E.164. SQL locks the Auth user and verifies both
+confirmed contacts. One transaction inserts profile, patient, B details,
+health profile, three consents, one active context-free patient role,
+private receipt (including v1) and patient.registered audit event. It
+grants no login or other role. A failed transaction leaves the confirmed
+Auth identity available for a retry with the same key.
 
-Evidence intake remains `POST /functions/v1/a-doctor-enrollment` multipart:
-`professionalNumber`, `professionalName`, confirmed `phone`, qualification,
-specialty, yearsExperience, verificationConsent, workplace, optional hospital
-and department, and exactly `licence`, `degree`, `photo` files. Existing A
-server checks bearer confirmation, E.164 phone equality, allowlisted fields,
-10 MiB caps, MIME/signatures, private owner-prefixed paths and one-use staged
-receipt. It returns `{enrollmentId}`; completion sends only that receipt and
-allowlisted professional fields to A's trusted transaction. No raw files,
-password or email is sent to PostgREST.
+B compares both digests, hash version, exact registration JSON and consent
+version JSON under the owner/request key. An exact retry returns the original
+IDs without duplicate writes. Changed valid data, a changed identity under
+the same key, a new key for an existing owner or freshly fetched changed
+versions produce IDEMPOTENCY_CONFLICT. A stale snapshot at commit produces
+CONSENT_POLICY_CHANGED. A duplicate identity across owners gives
+REGISTRATION_UNAVAILABLE. Never silently accept new terms or automatically
+retry conflicts. A permits five pre-enrollment attempts per owner per rolling
+hour, counting repeated keys. A previously seen key for an active patient can
+reach B's retry comparison. Suspended owners cannot use the Edge retry path.
 
-**Fatima integration request:** consume the context endpoint for the readonly
-identity and safe hospital list, preserve the staged receipt flow, and keep
-`CARELINK_DOCTOR_ENROLLMENT_ENABLED=false`. A will add per-owner request
-throttling, quarantine/scanner status and orphan cleanup interfaces before
-activation. No signed evidence preview or doctor report-download gate is
-enabled by this contract.
+Zainab should review B's duplicate retention of registration data and its
+12-hex-character ID generator against the PRD's CL-XXXX-XXXX alphabet before
+activation. The shared branch has no live enrollments to convert.
 
-## 3. Main Admin operations — A/D
+## 2. Confirmed doctor enrollment and evidence
 
-All privileged writes use a single action-bound reauthentication envelope.
-The browser never calls a service-role RPC and never sends a free-standing
-“reauthenticated” flag.
+Fatima's 01e87bd uses the existing getContext, stage and complete adapter.
+The Portal can call continueConfirmed() with an existing confirmed Supabase
+Auth session. It checks Auth against the server context and does not call
+CareLink sign-in, create a role or return credentials. Re-mount the form if
+the owner, session, directory or consent version changes. The public route
+remains off. Initial Auth creation and confirmation UI are separate.
 
-```ts
-type AdminOperation =
-  | { kind:'organization_status'; organizationType:'hospital'|'laboratory';
-      organizationId:UUID; expectedStatus:'active'|'suspended';
-      status:'active'|'suspended'; reason:string }
-  | { kind:'policy_version'; policyType:'terms'|'privacy'|'emergency';
-      expectedVersion:string|null; version:string; contentSha256:string; reason:string }
-  | { kind:'investigation_close'; flagId:UUID; expectedResolvedAt:null;
-      reason:string }
+The context Edge passes the verified Auth owner and session to the service
+RPC a_doctor_enrollment_context. The directory includes approved active
+hospitals only. CARELINK_DOCTOR_CONSENT_VERSION must match the current row
+in carelink_private.a_doctor_policy. No row or fallback text is supplied.
+A reviewed content digest, matching displayed policy and live Auth proof
+are required before rollout.
 
-Authenticated Admin-site RPC `a_prepare_admin_operation(p_operation jsonb)`
-creates the challenge. The UI then calls `a-login-guard` with
-`{site:'admin',role:'main_admin',email,password,confirmAdminOperation:operationId}`.
-That Edge flow creates a fresh same-user Auth session and calls the service-only
-`a_confirm_admin_operation(current_login,fresh_login,operation_id)` RPC. There is
-no arbitrary operation endpoint and no browser service-role call.
-```
+The adapter echoes expectedLoginId and consentVersion from the context.
+The Edge derives the actual login from the verified bearer, reserves three
+random paths and limits attempts to five per owner per hour. All three
+files stay in memory until the same-project a-evidence-scan service returns
+{clean:true, sha256} for each binary POST with an exact lowercase digest.
+No scanner is provisioned here. Missing or mismatched verdicts stop upload.
+Only clean files can reach private Storage. Stage and completion recheck
+the current policy, both confirmed contacts and the exact live Auth session.
+Completion uses the three-argument service RPC with p_login. Direct service
+execution of the old completion and C register_doctor is revoked. C still
+runs inside the verified transaction and returns pending review.
 
-The Edge handler verifies the current bearer and active Main Admin login,
-prepares a five-minute one-use challenge bound to actor, login, operation
-kind, target, expected current value and canonical operation hash, then
-reauthenticates the same Auth user with the supplied password. A final
-service-only transaction consumes a fresh Auth session, compares the bound
-operation and expected state, applies the mutation, closes affected sessions
-for organization suspension, appends audit/investigation history, and returns
-only a sanitized result. Replays, stale state, changed targets, wrong site,
-wrong role and expired challenges fail closed.
+The separate service-only a-doctor-evidence-cleanup worker defaults off
+(CARELINK_DOCTOR_CLEANUP_ENABLED). It deletes at most 20 uncommitted batches
+older than one hour and acknowledges each after Storage success. No schedule
+or remote resources were created. Scanner, Storage and cleanup require
+provider testing before activation.
 
-Read interfaces for D are `a_admin_get_operation_policies()` and
-`a_admin_get_investigation(flag_id)`, Main Admin-only and metadata-only.
-The setting allowlist and numeric ranges must come from the PRD; A will not
-accept arbitrary keys or invent settings. Hospital Admin gets no policy,
-investigation or global organization-control access. D should wire the
-existing organization directory and investigation screens to these typed
-interfaces; old account-level suspension remains separate.
+## 3. Main Admin actions
 
-## 4. Emergency patient, session and notification scope — A/B/C/D
+Ayesha's 092e486 uses supabaseA(client,'admin').adminOperations. Prepare
+through a_prepare_admin_operation(p_operation). The reason is 8 to 1000
+characters. Confirm via a-login-guard with confirmAdminOperation set to the
+returned operationId and the same reviewer's password. A five-minute,
+one-use challenge binds the current login, target, expected state and
+operation hash. The distinct same-user password login must be created after
+preparation, remain live and be under two minutes old. The service consumes
+it on success. Check {ok:true, operationId, result} against the request.
 
-Patient identity comes only from A's resolved, short-lived, one-use QR
-reference, bound to the current doctor login and selected workplace. C sends
-the reference to the A emergency-open Edge endpoint; it never sends a patient
-UUID or CareLink ID as authority. The QR reference opens no record by itself.
+| kind | Request fields beyond kind and reason | result |
+| --- | --- | --- |
+| organization_status | organizationType, organizationId, expectedStatus, status | organizationType, organizationId, status |
+| investigation_close | flagId, expectedResolvedAt set to null | flagId, resolved true |
+| platform_setting | key, expectedValue, value | key, value |
+| policy_version | policyType, expectedVersion, version, contentSha256 | policyType, version |
 
-B derives each record's patient and category from the stored record, then
-calls the A internal guard with the exact tuple:
+Hospital and laboratory suspension ends affected sessions. Reactivation
+does not restore them. Read a_admin_get_investigation(p_flag_id) as a flag
+with ordered notes. D should discard author and entity IDs before caching.
 
-```sql
-carelink_private.a_emergency_category_allowed(
-  p_session_id uuid, p_patient_id uuid, p_workplace_id uuid, p_category text
-) returns boolean
-```
+getSettings() calls a_admin_get_operation_settings(). Only pre-provisioned
+numeric keys appear. Proposed inclusive bounds cap each at the existing
+limit. access_idle_minutes 1-15, emergency_minutes 1-120, evidence_mib 1-10,
+login_attempts 1-5 per 15 minutes. Writes require exact expected values and
+are audited. No keys are seeded. Runtime consumers still use fixed limits.
+Keep numeric controls disabled pending owner approval and enforcement.
+getPolicies() separately lists policy versions and hashes. Keep publication
+disabled until authoritative content is verified.
 
-A checks current doctor login, exact open emergency session/login/patient/
-workplace, usable deadline, account/licence/workplace privileges, and the
-stored session scope. `shared` is limited to the approved emergency summary
-projection. `private` requires equality with the category stored after the
-fresh-password expansion. B must not accept a category from browser input or
-use a QR reference as record authority. B owns record-to-category mapping and
-rechecks this helper for each read; attachments remain denied absent a
-separate approved A/B file interface.
+## 4. Emergency identification and recovery
 
-Permitted emergency notifications: the patient account, eligible Main Admins,
-and active Hospital Admin accounts for exactly the hospital in the bound
-emergency session. No clinic-wide, all-hospital, doctor-self, contact-phone,
-or unverified emergency-contact recipient. Recipient rows are derived inside
-the transaction from active assignments and organization/account status.
-Messages carry only generic event type, event ID and workplace label; no
-patient identity, reason, category or clinical data. `notify` uses
-`emergency:<event-id>:<recipient-user-id>` idempotency keys. SMS/email contact
-delivery is excluded until B verifies contact-account ownership and the team
-approves a separate provider and consent contract.
+A verified Portal doctor in an active hospital can call
+emergency.matchCareLinkId(id, confirmedPhone). C must request the complete
+E.164 phone separately, pass it only to this matcher and discard it. The
+RPC checks both the patient's active profile and confirmed Auth phone.
+An ID alone fails. The fifth failed attempt per doctor in one rolling hour
+flags the account and further matches are rate limited. The response only
+contains an opaque patientRef and maskedRef. Like a QR scan, it expires in
+five minutes, is bound to login and workplace and is consumed by a valid
+emergency declaration. Neither reference provides clinical access.
 
-## 5. Durable hospital booking notifications — A/C/D
+Use emergency.recover(sessionId) for the same doctor and workplace. An
+active session requires the same login and returns the server patientRef
+for C's existing binding. A closed session yields only outcome metadata,
+never a patientRef or clinical data. C must handle closed metadata separately.
+The B private record helper now requires the authenticated login, exact
+category, patient, hospital and recorded private reason. Keep the revised
+B test fixture in this branch, which adds that reason and scopes audit checks.
 
-C continues to call the transactional A-owned `c_booking_event(action,
-payload)` bridge from booking mutations. A re-reads the appointment and
-derives patient, doctor, hospital and actor from server records/current login;
-payload IDs are consistency assertions only. Delivery happens in the same
-transaction, so notification/audit failure rolls back the booking mutation.
+## 5. Notification review
 
-For hospital appointments only, A targets active `hospital_admin` role
-assignments whose `context_id` equals the appointment hospital and whose
-profile and hospital are active. No clinic notifications. `booked`,
-`cancelled`, `completed`, `no_show` and reschedule replacement events use
-deterministic per-recipient keys:
-`booking:<event-kind>:<appointment-id>:<recipient-user-id>`. Rescheduling
-notifies once against the replacement appointment; the old cancellation is
-suppressed when it has `rescheduledTo`. Actor is not notified about their own
-participant event. Hospital admins receive safe appointment metadata for
-their own hospital only. Bodies never include patient ID/name, visit purpose,
-cancellation reason or clinical data.
+A approves 154000 on this baseline. It removes only the duplicate hospital
+fanout triggers. Preserve C's private workplace-scoped booking feed and
+participant paths. The verified 150200 source digest is
+`ec50a5fb35cbdfc1e0fbf9451023ddba9b7b601284e73b26ce512f79467e00b4`.
+Use the combined ledger. The older A-only digest is stale and its origin
+is unconfirmed. The old source was not changed.
 
-D consumes a hospital-scoped list/read API. Every read and mark-read checks
-the current active hospital role and resolves the notification's appointment
-to the same hospital. Generic user inbox access is not a substitute for this
-tenant filter. Notifications persist in the existing `public.notifications`
-table and can use its existing Realtime publication as a refresh signal.
-
-## Proposed migration dependency order
-
-Existing reviewed base and C P0 drafts first; then Phase 3.8 A activity and
-evidence confirmation, B report-ticket sources, D admin, C doctor workspace
-and clinical-action migrations. Phase 3.9 A `20261222150000` adds policy
-versions, current-version guard, and A operation/event helpers after the C
-appointment tables exist. B's patient transaction migration must be ordered
-after `150000` once Zainab confirms its slot. Keep later A migrations within
-`20261222150001–22150959`; do not edit any prior migration. Rehearse the full
-ordered list on disposable PostgreSQL before requesting integration.
-
-## Immediate owner actions
-
-- **Zainab:** review and accept/revise the adult B RPC signature, identity
-  normalization, hash-version column, policy guard, and idempotency rules.
-- **Fatima:** confirm the A doctor-context response and consume it in the
-  confirmed onboarding adapter; keep live enrollment gated.
-- **Ayesha:** review the AdminOperation variants, exact reauth flow, setting
-  key allowlist source, investigation closure semantics and hospital inbox
-  scope. Start UI adapters against these DTOs behind disabled live writes.
-- **Fatima/Ayesha:** confirm event wording and participant delivery policy;
-  A implements hospital recipient filtering/idempotency in the transaction.
-- **All owners:** review emergency record-category mapping and recipient
-  allowlist. Do not enable emergency record reads or contact delivery before
-  B/C/D confirmation.
+Hospital emergency delivery remains off. A and D should review a private
+event feed with active Admin-site hospital membership checked on every
+list and mark-read call, scoped to the current hospital and recipient.
+Deduplicate by event, hospital and recipient. Return event ID, timestamp,
+type and read state only. No public inbox fanout or clinical content.

@@ -523,3 +523,69 @@ automatic merge. Keep all existing live-feature gates intact.
 2. Resolve the existing baseline rehearsal digest discrepancy and run Phase 38 then Phase 39 in disposable PostgreSQL.
 3. Add B transaction and D/booking integration tests after owners confirm contracts.
 4. Keep all gates disabled until required live activation verification is complete.
+
+## Phase 3.9 A/B registration review, 2026-12-22
+
+Local feature/phase39-a-registration at 5b1b9e9 on combined 7b2541f.
+Added 155000, aligned the Edge payload and seven named arguments, and
+verified the version guard, active patient role, rollback, rate limiting,
+exact replay and conflicts. Updated B's SQL fixtures for appointment
+integrity and privileged audit assertions. No booking or emergency DTO
+changes. See PHASE39A_INTERFACE_DECISIONS.md section 1.
+
+Baseline reproduced 22P02 and 23514. Disposable PostgreSQL 15.20 on
+Windows using the local native launcher with the combined rehearsal
+body and all digest checks passed 20 groups across 44 inputs. This
+includes the real handler and argument serializer with synthetic Auth
+and direct named SQL under service_role. npm ci and npm run check passed
+with TypeScript, lint, 379 Vitest cases, both builds and 4 artifact tests.
+No Deno, browser, PostgREST or hosted run. No push or deployment.
+Keep enrollment disabled pending B and coordinator review, approved
+policy content and end-to-end hosted verification.
+
+## Phase 3.9R-A correction review, 2026-12-22
+
+Branch `feature/phase39r-a`, exact combined baseline 7b2541f. The final
+0195845 enrollment alignment supersedes the earlier standalone patch.
+Zainab's 95d690b transaction is authoritative for this review. Added
+rate and policy guards, admin fixes (50c093f), confirmed evidence intake
+and cleanup (4368b4f), emergency matching, recovery and login-bound
+category checks (84507f5). A approves 154000 on this baseline.
+
+49 inputs and 30 PostgreSQL groups passed. TypeScript, lint, 381 Vitest
+tests, both builds, four artifact tests, nine Deno checks and five Deno
+handler tests passed. See [handoff](PHASE39R_A_HANDOFF.md) for compatibility
+tests, test environment, exact review order, dependencies and limitations.
+No hosted migration, deployment or integration merge. Next review B's ID
+format, C's confirmation UI, D's settings enforcement, the trusted scanner
+and policy content before any activation.
+
+## Phase 3.9R-A final coordination, 2026-12-22
+
+Published implementation 5e6ab10 remains intact on feature/phase39r-a.
+Regression commit f7150de verifies the callable B signature, conflicting
+new key and atomic rollback through the final audit write. No migration
+changed. A accepts B 95d690b and approves the 154000 trigger removals.
+D's report supports the scoped booking strategy. Separate D signoff and
+hospital emergency delivery remain open.
+
+Final local checks passed with 49 SQL inputs, 35 groups including all five
+original D scenarios, 381 Vitest, 128 Node, 4 artifact, 4 browser release,
+5 Deno and 28 focused C/D compatibility tests. Both builds, TypeScript,
+lint and nine Deno entry points passed. See [final handoff](PHASE39R_A_HANDOFF.md)
+for reproduction, the corrected temporary copy, owner actions and live
+verification blockers. The coordinator should preserve A's expanded fixture
+and apply B 156000 once after A. No shared merge or hosted actions.
+
+## Phase 3.9R-A remaining P0 backend review
+
+Branch feature/phase39r-a from 9a1ccd6. See [P0 handoff](PHASE39R_A_P0.md)
+for the B, C and D contracts, scanner provisioning and activation blockers.
+Added 155600 private hospital emergency delivery and 155700 default-locked
+runtime policy. Connected confirmed Portal continuations, Admin scope checks
+and the service-only Edge gateway to a Windows AMSI worker. Code through
+52b341c passed 38 disposable PostgreSQL groups, 384 Vitest, 128 Node,
+4 artifact, 4 release and 8 Deno tests including a real local antivirus scan.
+TypeScript, lint, both builds and ten Edge entry checks passed.
+B still owns ID generation and retry minimization. C and D need UI wiring.
+No adjustable settings approved. No hosted changes or integration merge.

@@ -8,6 +8,7 @@ import { pendingA } from '../pending'
 
 type Result = { data: unknown; error: { message?: string } | null }
 
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 type EmergencyState = { sessionId: string; eventId: string } & (
   | { status: 'closed'; workplaceId: string; maskedRef: string
       noteStatus: 'required' | 'submitted' | 'overdue'; noteDueAt: string }
@@ -15,6 +16,8 @@ type EmergencyState = { sessionId: string; eventId: string } & (
       workplaceId: string; expiresAt: string }
 )
 export type AdminOperation =
+  | { kind:'platform_setting'; key:'access_idle_minutes'|'emergency_minutes'|'evidence_mib'|'login_attempts';
+      expectedValue:number; value:number; reason:string }
   | { kind:'organization_status'; organizationType:'hospital'|'laboratory'; organizationId:string;
       expectedStatus:'active'|'suspended'; status:'active'|'suspended'; reason:string }
   | { kind:'policy_version'; policyType:'terms'|'privacy'|'emergency'; expectedVersion:string|null;
@@ -152,6 +155,26 @@ export function supabaseA(client: GetClient, site: Site) {
     return 'result' in data ? data.result : undefined
   }
   const emergency = {
+    async matchCareLinkId(id: string, confirmedPhone: string) {
+      if (site !== 'portal') throw new ApiError('FORBIDDEN')
+      if (!id?.trim() || !/^\+[1-9]\d{7,14}$/.test(confirmedPhone?.trim()))
+        throw new ApiError('IDENTITY_MISMATCH')
+      const match = await rpc<{code?:string; patientRef?:string; maskedRef?:string}>(
+        'a_match_emergency_identity', { p_carelink_id: id.trim(), p_confirmed_phone: confirmedPhone.trim() })
+      if (match?.code || !match?.patientRef || !uuid.test(match.patientRef) || !match.maskedRef) throw failure(match?.code)
+      return { patientRef: match.patientRef, maskedRef: match.maskedRef }
+    },
+    async recover(p_session_id: string, expectedWorkplaceId?: string) {
+      if (site !== 'portal' || !uuid.test(p_session_id)) throw new ApiError('FORBIDDEN')
+      const state = await rpc<EmergencyState & {patientRef?:string}>('a_recover_emergency', { p_session_id })
+      if (state?.sessionId !== p_session_id || !uuid.test(state.workplaceId) || !uuid.test(state.eventId) ||
+          (expectedWorkplaceId !== undefined && expectedWorkplaceId !== state.workplaceId))
+        throw new ApiError('FORBIDDEN')
+      if (state.status === 'closed' && !('patientRef' in state)) return state
+      if (state.status !== 'active' || !state.patientRef || !uuid.test(state.patientRef) ||
+          !(Date.parse(state.expiresAt) > Date.now())) throw new ApiError('ACCESS_EXPIRED')
+      return { ...state, patientRef: state.patientRef }
+    },
     state: (session_id: string) => rpc<EmergencyState>('a_emergency_state', { session_id }),
     async expandPrivate(sessionId: string, category: RecordType, reason: string, password: string) {
       if (!sessionId || reason.trim().length < 20 || reason.trim().length > 1000) throw new ApiError('VALIDATION_FAILED')
@@ -176,6 +199,7 @@ export function supabaseA(client: GetClient, site: Site) {
     return { data, error }
   }
   const adminOperations = {
+    getSettings: () => rpc<unknown[]>('a_admin_get_operation_settings'),
     getPolicies: () => rpc<unknown[]>('a_admin_get_operation_policies'),
     getInvestigation: (flagId: string) => rpc<unknown>('a_admin_get_investigation', { p_flag_id: flagId }),
     prepare: (operation: AdminOperation) => rpc<{ operationId: string; expiresAt: string }>(

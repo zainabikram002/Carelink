@@ -7,7 +7,7 @@ type Identity = { id: string; email: string; email_confirmed_at: string | null; 
 type Hospital = { id: string; name: string }
 type Dependencies = {
   authenticate(token: string): Promise<{ user: Identity; sessionId: string } | null>
-  listHospitals(): Promise<Hospital[] | null>
+  listHospitals(ownerId: string, loginId: string): Promise<Hospital[] | null>
 }
 
 function respond(origin: string, status: number, body?: unknown) {
@@ -38,7 +38,7 @@ export function doctorEnrollmentContext(config: Config, deps: Dependencies) {
           typeof user.phone !== 'string' || !e164.test(user.phone)) {
         return respond(origin, 403, { code: 'REGISTRATION_NOT_CONFIRMED' })
       }
-      const hospitals = await deps.listHospitals()
+      const hospitals = await deps.listHospitals(user.id, verified.sessionId)
       if (!hospitals || hospitals.some(h => !uuid.test(h.id) || typeof h.name !== 'string' ||
           !h.name.trim() || h.name.length > 150)) {
         return respond(origin, 503, { code: 'DIRECTORY_UNAVAILABLE' })

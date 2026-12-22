@@ -1,3 +1,4 @@
+import { hospitalEmergencies } from './a-hospital-emergencies'
 import type { Api } from '../../contract/api'
 import { pendingB, pendingC } from '../pending'
 import { supabaseA } from './a'
@@ -13,6 +14,8 @@ export function createAdminWorkspace(url?: string, anonKey?: string) {
     ...core,
     api,
     doctorEnrollment: undefined,
+    continuePatientEnrollment: undefined,
+    hospitalEmergencyUpdates: hospitalEmergencies(client, site, core.api.auth),
     watchChartSignals: undefined,
     readChartRevision: undefined,
     clinicalRpc: undefined,

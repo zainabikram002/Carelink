@@ -140,7 +140,7 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
         if (!confirmed.ok) return reply({ code: 'REAUTH_REQUIRED' })
         if (adminOperationStep) {
           const result = await confirmed.json().catch(() => null)
-          return result?.ok === true ? reply({ confirmed: true, result }) : reply({ code: 'REAUTH_REQUIRED' })
+          return result?.ok === true && result.operationId === input.confirmAdminOperation && result.result ? reply({ confirmed: true, result }) : reply({ code: 'REAUTH_REQUIRED' })
         }
         return reply({ confirmed: true })
       }

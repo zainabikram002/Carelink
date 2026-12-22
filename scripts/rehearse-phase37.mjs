@@ -47,7 +47,7 @@ try {
    if(!row[2].startsWith(expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase38 migration order and digest for '+row[4])
  }
  const phase39Rows=(await readFile('docs/PHASE39_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
- const phase39Expected=['20261222150000','20261222150100','20261222150200','20261222151000','20261222153000','20261222154000']
+ const phase39Expected=['20261222150000','20261222150100','20261222150200','20261222151000','20261222153000','20261222154000','20261222155000','20261222155100','20261222155300','20261222155400','20261222155500','20261222155600','20261222155700']
  if(phase39Rows.length!==phase39Expected.length)throw Error('Unexpected phase39 migration sequence')
  for(const [i,row] of phase39Rows.entries()){
    if(!row[2].startsWith(phase39Expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase39 migration order and digest for '+row[4])
@@ -68,8 +68,48 @@ try {
    await query(row[4]);inputs++;console.log('APPLIED',row[2])
  }
  if(process.argv.includes('--phase39')){
+   // Verify the exact B-owned correction without importing a second migration
+   // into A's slot. A clean review checkout needs the published B Git object.
+   const bPath='supabase/migrations/20261222156000_b_patient_enrollment_contract_correction.sql'
+   const bCommit='95d690be59a3c43246bfd2be52a9ce4a2598ea81'
+   const bBytes=await readFile(bPath).catch(error=>{
+     if(error.code!=='ENOENT')throw error
+     return execFileSync('git',['show',bCommit+':'+bPath])
+   })
+   if(createHash('sha256').update(bBytes).digest('hex')!=='af3e02b1ee37f701f77adca6aaa7a5ad410489112830579504a54ff35290a4fc')
+     throw Error('Review Phase 39R B registration migration digest')
+   await client.query(bBytes.toString('utf8'));inputs++;console.log('APPLIED',bPath)
    for(const file of ['20261222151000_b_patient_enrollment_emergency_reads.sql','c_hospital_booking_updates.sql','review_phase39_hospital_delivery.sql']) await check('supabase/tests/'+file)
-   // Diagnostic only: run B's unchanged emergency fixture independently, so
+   for(const scenario of ['flag','hospital','laboratory','expired','stale','setting','policy']){
+     console.log('ADMIN SCENARIO',scenario)
+     await client.query("select set_config('carelink.test_case',$1,false)",[scenario])
+     await check('supabase/tests/a_admin_confirmation.sql')
+   }
+   if(process.argv.includes('--phase39-d')){
+     const source='14afe804255791cf4b310a8e3b43752a69c930c0:supabase/tests/d_admin_confirmation.sql'
+     const fixture=execFileSync('git',['show',source],{encoding:'utf8'})
+     for(const scenario of ['flag','hospital','laboratory','expired','stale','bounds']){
+       await client.query("select set_config('carelink.test_case',$1,false)",[scenario])
+       try {
+         await client.query(fixture)
+         console.log('PASS D admin',scenario)
+         passed++
+       } catch(error) {
+         console.error('FAIL D admin',scenario,error.code,error.message)
+         await client.query('rollback')
+         failed++
+       }
+     }
+   }
+   await check('supabase/tests/a_security.sql')
+   await check('supabase/tests/a_emergency_identity.sql')
+   await check('supabase/tests/a_doctor_continuation.sql')
+   await check('supabase/tests/a_hospital_emergency_updates.sql')
+   await check('supabase/tests/a_runtime_policy.sql')
+   const { checkPatientRegistration } = await import('../supabase/tests/a_patient_registration.mjs')
+   await checkPatientRegistration(client)
+   console.log('PASS Edge to named registration SQL, rollback and retry');passed++
+   // Diagnostic only: run B's emergency fixture independently, so
    // a registration failure cannot conceal a later clinical test failure.
    const bSource=await readFile('supabase/tests/20261222151000_b_patient_enrollment_emergency_reads.sql','utf8')
    const offset=bSource.indexOf('do $b_emergency_setup$')
