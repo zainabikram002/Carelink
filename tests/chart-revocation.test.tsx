@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/data', () => ({
   api: { auth: { getSession: mocks.getSession }, access: mocks },
   clinicalRpc: mocks.rpc, watchChartSignals: mocks.watch, readChartRevision: mocks.revision,
-  doctorReportTransport: undefined,
+  doctorReportTransport: undefined, aiPresentationOrder: undefined,
 }))
 
 const ctx = { id: 'hospital', type: 'hospital' } as const

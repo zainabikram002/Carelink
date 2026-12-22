@@ -15,3 +15,7 @@ content_path = "./supabase/templates/recovery.html"
 [auth.email.template.invite]
 subject = "CareLink local staff setup"
 content_path = "./supabase/templates/invite.html"
+
+# Proposed hosted generic presentation endpoint; no bypass of platform JWT checks.
+[functions.b-ai-insights]
+verify_jwt = true

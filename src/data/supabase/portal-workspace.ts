@@ -29,6 +29,11 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),
     clinicalRpc: clinicalTransport(client),
+    async aiPresentationOrder(task: string): Promise<unknown> {
+      const reply = await client().functions.invoke('b-ai-insights', {body:{version:3,task}})
+      if(reply.error) throw Error('AI_UNAVAILABLE')
+      return reply.data
+    },
     doctorReportTransport: createDoctorReportAttachmentTransport(client),
     hospitalEmergencyUpdates: undefined,
     watchEmergencies: undefined,
