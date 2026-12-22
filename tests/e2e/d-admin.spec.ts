@@ -9,7 +9,7 @@ async function login(page: Page,role: string) {
 
 async function widths(page: Page) {
   await expect(page.locator('h1').first()).toHaveCSS('font-family', /Manrope/)
-  for(const width of [1280,1024,768,390]) {
+  for(const width of [1280,1024,768,390,320]) {
     await page.setViewportSize({width,height:850})
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }

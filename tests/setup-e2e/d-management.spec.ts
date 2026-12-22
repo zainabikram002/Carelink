@@ -85,6 +85,7 @@ test('main admin verification, organization provisioning and account confirmatio
   await page.getByRole('link', { name: 'Laboratories' }).click()
   await expect(page.getByRole('alert')).toContainText('Directory access denied')
   await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('combobox', {name:'Verification', exact:true}).selectOption('approved')
   await page.getByLabel('Existing staff email').fill('staff@carelink.invalid')
   await page.getByRole('button', { name: 'Assign staff' }).click()
   await expect(page.getByText('Staff assignment saved.')).toBeVisible()

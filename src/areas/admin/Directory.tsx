@@ -34,6 +34,7 @@ function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
   const enabled = organization ? row.verification==='approved' && row.status==='active' : people ? !self && ['active','suspended'].includes(row.status) : row.status!=='closed'
   return <article className="space-y-3 rounded-card border border-line bg-white p-4">
     <h2 className="font-bold">{row.name} · {row.status} {row.verification}</h2>
+    {section==='flags' && <p>Flag reference · {row.id.slice(-8)}</p>}
     {organization && !enabled && <p>Staff assignment requires active, approved status.</p>}
     {organization && <Link className="text-navy underline" to={'/admin/verification?kind='+section}>Open verification queue</Link>}
     {people && self && <p>You cannot change your own account status.</p>}
@@ -43,9 +44,9 @@ function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
       e.currentTarget.reset()
       save.mutate(form)
     }}>
-      <label>{label}<Input type={organization?'email':'text'} maxLength={1000} required value={value} onChange={e=>setValue(e.target.value)}/></label>
+      <label>{label}<Input type={organization?'email':'text'} maxLength={1000} required readOnly={save.isPending} value={value} onChange={e=>setValue(e.target.value)}/></label>
       {suspend && <label>Confirm your password<Input type="password" name="password" autoComplete="current-password" required/></label>}
-      <Button type="submit" disabled={!value.trim()} loading={save.isPending}>
+      <Button type="submit" disabled={!value.trim() || save.isPending} loading={save.isPending}>
         {organization?'Assign staff':people?suspend?'Suspend':'Reactivate':'Save note'}
       </Button>
     </form>}
@@ -57,10 +58,13 @@ function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
 export function Directory({section,scope}:{section:Section;scope:string}) {
   const [search,setSearch] = useState('')
   const [status,setStatus] = useState('')
-  const list = useQuery({queryKey:['admin',scope,section],queryFn:()=>listDirectory!(section)})
+  const list = useQuery({queryKey:['admin',scope,section],queryFn:()=>listDirectory!(section),refetchInterval:section==='flags'?15000:false})
+  const [verification,setVerification] = useState('')
   const statuses = [...new Set(list.data?.map(row=>row.status))].sort()
-  const rows = list.data?.filter(r=>(!status || r.status===status) && r.name.toLowerCase().includes(search.trim().toLowerCase()))
+  const rows = list.data?.filter(r=>(!verification || r.verification===verification) && (!status || r.status===status) && r.name.toLowerCase().includes(search.trim().toLowerCase()))
   return <>
+    {(section==='hospital' || section==='laboratory') && <p role="status">Review verification and assign staff here. Organization suspension and reactivation are unavailable.</p>}
+    {section==='flags' && <p>Open flags refresh every 15 seconds. Record investigation steps only. Keep clinical details out of notes.</p>}
     <Input type="search" aria-label="Search directory" placeholder="Search" value={search} onChange={e=>setSearch(e.target.value)}/>
     {!list.error && list.data && <label className="flex flex-wrap items-center gap-2">Status
       <select className="rounded-control border border-line bg-white p-2" value={status} onChange={e=>setStatus(e.target.value)}>
@@ -68,11 +72,19 @@ export function Directory({section,scope}:{section:Section;scope:string}) {
         {[...new Set([...statuses,...(status?[status]:[])])].map(item=><option key={item}>{item}</option>)}
       </select>
     </label>}
+    {!list.error && list.data && (section==='laboratory' || section==='hospital') &&
+      <label className="flex flex-wrap items-center gap-2">Verification
+        <select value={verification} onChange={e=>setVerification(e.target.value)} className="rounded-control border border-line bg-white p-2">
+          <option value="">All verification states</option>
+          {[...new Set([...list.data.map(row=>row.verification),verification])].filter(Boolean).map(item=>
+            <option key={item} value={item}>{item}</option>)}
+        </select>
+      </label>}
     {list.isLoading && <p role="status">Loading…</p>}
     {list.error && <div role="alert"> {list.error instanceof ApiError && list.error.code === 'FORBIDDEN'
       ? 'Directory access denied. Check your account permissions.'
       : 'Directory unavailable.'} <Button onClick={()=>void list.refetch()}>Retry</Button></div>}
-    {!list.error && rows?.length===0 && <div role="status">{list.data?.length ? <>No matches. <Button onClick={()=>{setSearch('');setStatus('')}}>Clear filters</Button></> : 'No entries yet.'}</div>}
+    {!list.error && rows?.length===0 && <div role="status">{list.data?.length ? <>No matches. <Button onClick={()=>{setSearch('');setStatus('');setVerification('')}}>Clear filters</Button></> : 'No entries yet.'}</div>}
     {!list.error && rows?.map(row=><Entry key={row.id+row.status} row={row} section={section}/>)}
   </>
 }
