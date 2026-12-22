@@ -13,6 +13,7 @@ export function createAdminWorkspace(url?: string, anonKey?: string) {
     ...core,
     api,
     doctorEnrollment: undefined,
+    continuePatientEnrollment: undefined,
     watchChartSignals: undefined,
     readChartRevision: undefined,
     clinicalRpc: undefined,

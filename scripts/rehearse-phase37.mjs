@@ -72,7 +72,11 @@ try {
  if(phase39r){
    const correction='supabase/migrations/20261222156000_b_patient_enrollment_contract_correction.sql'
    await query(correction);inputs++;console.log('APPLIED',correction)
-}
+   for(const file of ['20261222156100_b_carelink_id_format.sql','20261222156200_b_minimal_enrollment_receipt.sql']){
+     await query('supabase/migrations/'+file);inputs++;console.log('APPLIED',file)
+   }
+   await check('supabase/tests/b_minimal_enrollment_receipt.sql')
+ }
  if(process.argv.includes('--phase39')||phase39r){
    for(const file of ['20261222151000_b_patient_enrollment_emergency_reads.sql','c_hospital_booking_updates.sql','review_phase39_hospital_delivery.sql']) await check('supabase/tests/'+file)
    // Diagnostic only: run B's unchanged emergency fixture independently, so

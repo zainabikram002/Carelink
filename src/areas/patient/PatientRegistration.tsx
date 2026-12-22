@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import type { Contact, PatientRegistration } from '../../contract/types'
 import { ApiError } from '../../contract/errors'
 import { AdapterPendingError } from '../../data/pending'
-import { continuePatientEnrollment } from '../../data'
+import { continuePatientEnrollment, type AdultPatientEnrollment } from '../../data'
 import { isPatientMockMode, patientService } from './service'
 import { localDateInputValue } from './validation'
 import { GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
@@ -15,8 +15,31 @@ const initial: PatientRegistrationValues = {
   terms:false as unknown as true, privacy:false as unknown as true, emergencyConsent:false as unknown as true,
 }
 
+// Approved policy text and the confirmed Auth continuation must be verified
+// together before enabling the live form. Mock registration remains available.
+const liveEnrollmentEnabled = false
+
+const enrollmentMessages = {
+  UNAUTHENTICATED: 'Confirm your email and phone before continuing.',
+  REGISTRATION_NOT_CONFIRMED: 'Confirm your email and phone before continuing.',
+  ADULT_ENROLLMENT_REQUIRED: 'Verified guardian registration is not available yet.',
+  CONSENT_POLICY_UNAVAILABLE: 'The current consent documents are unavailable.',
+  CONSENT_POLICY_CHANGED: 'The consent documents changed. Review the current policies before retrying.',
+  VALIDATION_FAILED: 'Check the information you entered and try again.',
+  RATE_LIMITED: 'Too many attempts. Try again later.',
+  IDEMPOTENCY_CONFLICT: 'This registration request has changed. Recover your account or contact support.',
+  REGISTRATION_UNAVAILABLE: 'Registration is unavailable. Try again later.',
+} as const
+
+const genderValues: Readonly<Record<string, AdultPatientEnrollment['gender']>> = {
+  Female: 'female',
+  Male: 'male',
+  Other: 'other',
+  'Prefer not to say': 'prefer_not_to_say',
+}
+
 export function PatientRegistration() {
-  const requestId = useRef(crypto.randomUUID())
+  const requestId = useRef<string | null>(null)
   const [values, setValues] = useState<PatientRegistrationValues>(initial)
   const [errors, setErrors] = useState<string[]>([])
   const [failure, setFailure] = useState('')
@@ -27,7 +50,7 @@ export function PatientRegistration() {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (submitting) return
+    if (submitting || (!mockMode && !liveEnrollmentEnabled)) return
     setFailure('')
     if (minor && !mockMode) {
       setFailure(new GuardianRegistrationUnavailableError().message)
@@ -52,19 +75,28 @@ export function PatientRegistration() {
     } : undefined
     setSubmitting(true)
     try {
-      const created = mockMode
-        ? await patientService.register(payload, guardian)
-        : continuePatientEnrollment
-          ? await continuePatientEnrollment(requestId.current, {
-              fullName: payload.fullName, dateOfBirth: payload.dateOfBirth,
-              gender: payload.gender as 'female'|'male'|'other'|'prefer_not_to_say',
-              identityType: payload.identityType as 'cnic'|'passport', identityNumber: payload.identityNumber,
-              phone: payload.phone, address: payload.address, emergencyContact: payload.emergencyContact,
-              consents: payload.consents,
-            })
-          : { code: 'REGISTRATION_UNAVAILABLE' as const }
-      if ('code' in created) throw new ApiError(created.code)
-      setCarelinkId(created.carelinkId)
+      if (mockMode) {
+        const created = await patientService.register(payload, guardian)
+        setCarelinkId(created.carelinkId)
+      } else {
+        const gender = genderValues[payload.gender]
+        if (!gender || payload.identityType === 'b_form' || !continuePatientEnrollment) {
+          setFailure(enrollmentMessages.REGISTRATION_UNAVAILABLE)
+          return
+        }
+        requestId.current ??= crypto.randomUUID()
+        const created = await continuePatientEnrollment(requestId.current, {
+          fullName: payload.fullName, dateOfBirth: payload.dateOfBirth,
+          gender, identityType: payload.identityType, identityNumber: payload.identityNumber,
+          phone: payload.phone, address: payload.address, emergencyContact: payload.emergencyContact,
+          consents: payload.consents,
+        })
+        if ('code' in created) {
+          setFailure(enrollmentMessages[created.code] ?? enrollmentMessages.REGISTRATION_UNAVAILABLE)
+          return
+        }
+        setCarelinkId(created.carelinkId)
+      }
     } catch (error) {
       setFailure(error instanceof AdapterPendingError
         ? 'Patient signup is waiting for the approved shared authentication service.'
@@ -88,6 +120,8 @@ export function PatientRegistration() {
       }
     }} /></label>
   }
+
+  if (!mockMode && !liveEnrollmentEnabled) return <main className="b-registration"><section className="b-card mx-auto max-w-xl"><h1 className="font-display text-2xl font-bold text-navy">Patient registration</h1><p className="mt-3 text-sm text-muted" role="status">Registration is awaiting verified authentication and approved consent documents.</p><Link className="b-button b-button-primary mt-5 inline-flex" to="/signin?role=patient">Return to sign in</Link></section></main>
 
   if (carelinkId) return <main className="b-registration"><section className="b-card mx-auto max-w-xl"><p className="b-demo-tag">{mockMode ? 'Mock mode · fictional data' : 'Patient registration'}</p><h1 className="mt-4 font-display text-2xl font-bold text-navy">Registration complete</h1><p className="mt-3 text-sm text-muted">{mockMode ? 'Your mock patient profile was created for this preview. Use this fictional CareLink ID in the patient and lab demo:' : 'Your patient registration was accepted by the configured registration service. Your CareLink ID is:'}</p><p className="mt-4 rounded-control bg-ice p-4 font-display text-xl font-bold text-navy">{carelinkId}</p><p className="mt-3 text-xs text-muted">{mockMode ? 'No live account was created, and the password or identity number was not saved by this mock. Authentication is not part of this preview.' : 'Your password and identity number are not displayed again by this screen.'}</p><Link className="b-button b-button-primary mt-5 inline-flex" to={mockMode ? '/app/patient' : '/signin?role=patient'}>{mockMode ? 'Return to patient preview' : 'Continue to patient sign in'}</Link></section></main>
 
