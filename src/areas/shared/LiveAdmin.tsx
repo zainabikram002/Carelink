@@ -1,3 +1,4 @@
+import { PolicyLimits } from '../admin/PolicyLimits'
 import { Policies } from '../admin/ProtectedActions'
 import { Evidence } from '../admin/Evidence'
 import { BookingUpdates } from '../hospital/BookingUpdates'
@@ -167,10 +168,7 @@ export function LiveAdmin() {
       <h1 className="font-display text-2xl font-bold">{nav.find(n=>n.to===path)?.label??'Page unavailable'}</h1>
       {!nav.some(n=>n.to===path) && <p role="alert">This page is unavailable. <Link className="underline" to={root}>Return to overview</Link></p>}
       {!hospital && path==='/admin/policies' && controls.policy && <Policies scope={scope} service={controls.policy}/>}
-      {!hospital && path==='/admin/policies' && !controls.policy && <section className="space-y-2 rounded-card border border-line bg-white p-5">
-        <h2 className="font-bold">Policy editing unavailable</h2>
-        <p>Session duration, emergency limits, upload limits and sign-in lockouts require verified settings and password confirmation. No changes can be made here.</p>
-      </section>}
+      {!hospital && path==='/admin/policies' && <PolicyLimits scope={scope} read={controls.policy?.limits}/>}
       {path===root && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {stats.isLoading && <p role="status">Loading…</p>}
         {stats.error && <div role="alert">Overview unavailable. <Button onClick={()=>void stats.refetch()}>Retry</Button></div>}

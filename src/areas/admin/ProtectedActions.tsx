@@ -71,7 +71,7 @@ export function Policies({scope,service}:{scope:string;service:NonNullable<Admin
       <p>{fmtDateTime(row.createdAt)}</p>
       <p>SHA-256 <code>{row.contentSha256}</code></p>
     </article>)}
-    <p>Read only. Publication requires verified policy text. Session, emergency, upload and lockout settings are unavailable.</p>
+    <p>Read only. Publication requires verified policy text.</p>
   </section>
 }
 

@@ -20,12 +20,26 @@ const policies = z.array(z.object({
   policyType:z.enum(['terms','privacy','emergency']),version:z.string().trim().min(1).max(64),
   contentSha256:z.string().regex(/^[a-f0-9]{64}$/),createdAt:time,
 }).strict()).refine(rows=>new Set(rows.map(r=>r.policyType)).size===rows.length)
+// A 155100 exposes stored values only. Reject contract drift and discard server labels.
+function limit<K extends string,U extends string>(key:K,unit:U,max:number) {
+  return z.object({key:z.literal(key),unit:z.literal(unit),label:z.string(),
+    min:z.literal(1),max:z.literal(max),value:z.number().int().min(1).max(max)}).strict()
+}
+export const storedLimits = z.array(z.discriminatedUnion('key',[
+  limit('access_idle_minutes','minutes',15),limit('emergency_minutes','minutes',120),
+  limit('evidence_mib','MiB',10),limit('login_attempts','attempts',5),
+])).max(4).refine(rows=>new Set(rows.map(row=>row.key)).size===rows.length)
+  .transform(rows=>rows.map(({key,unit,value})=>({key,unit,value})))
+
 // Strip actor and entity identifiers before the result reaches the query cache.
 const history = z.object({id:uuid,resolvedAt:time.nullable(),
   notes:z.array(z.object({id:uuid,createdAt:time,note:z.string().min(1)}))})
 
 export function adminOperations(client:GetClient, auth:ModuleA['auth'], reviewer:string):AdminControls {
   const service = supabaseA(client,'admin').adminOperations
+  // The pre-integration D branch has no settings reader. Never substitute a raw RPC.
+  const readSettings = 'getSettings' in service && typeof service.getSettings==='function'
+    ? service.getSettings : undefined
   const check = async () => requireReviewer(await auth.getSession(),reviewer)
   async function scoped<T>(call:()=>Promise<T>){
     await check()
@@ -53,7 +67,10 @@ export function adminOperations(client:GetClient, auth:ModuleA['auth'], reviewer
   }
   return {
     organization:submit,
-    policy:{read:async()=>policies.parse(await scoped(service.getPolicies))},
+    policy:{
+      read:async()=>policies.parse(await scoped(service.getPolicies)),
+      ...(readSettings ? {limits:async()=>storedLimits.parse(await scoped(()=>readSettings()))} : {}),
+    },
     investigation:{
       history:async id=>{
         const flag = history.parse(await scoped(()=>service.getInvestigation(uuid.parse(id))))

@@ -111,6 +111,9 @@ test('main admin verification, organization provisioning and account confirmatio
   await expect(page.getByRole('button', { name: 'Suspend' })).toBeVisible()
   await page.getByRole('link', { name: 'Policies' }).click()
   await expect(page.getByText('Policy editing unavailable')).toBeVisible()
+  await expect(page.getByText('2 hours maximum')).toBeVisible()
+  await expect(page.getByText('10 MB per file')).toBeVisible()
+  await expect(page.getByRole('spinbutton')).toHaveCount(0)
   await expect(page.locator('main form')).toHaveCount(0)
   expect(calls).toEqual([
     'review_verification',

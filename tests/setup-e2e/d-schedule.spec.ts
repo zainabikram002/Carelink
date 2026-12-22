@@ -60,7 +60,7 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
                   licence: 'approved',
                 },
               ]
-            : { approved: 1 }
+            : { affiliated: 1, emergencies: 99, patientName: 'Hidden patient' }
         break
       case 'list_appointment_slots':
         // Queue row id(6) is the affiliation. Booking requires doctors.id and hospitals.id.
@@ -111,6 +111,8 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
   await expect(page.getByRole('button', { name: /^Delete / })).toBeVisible()
   await page.getByRole('link', { name: 'Overview' }).click()
   await expect(page.getByText('Open slots').locator('..')).toHaveText('Open slots1')
+  await expect(page.locator('main')).not.toContainText('Hidden patient')
+  await expect(page.locator('main')).not.toContainText('emergencies')
   await page.goto('http://127.0.0.1:5184/admin/verification?kind=doctor')
   await expect(page.getByText('403 · Access denied')).toBeVisible()
   await expect(page.getByRole('group', {name:'Verification type'})).toHaveCount(0)
