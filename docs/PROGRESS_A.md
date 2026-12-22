@@ -542,3 +542,20 @@ with TypeScript, lint, 379 Vitest cases, both builds and 4 artifact tests.
 No Deno, browser, PostgREST or hosted run. No push or deployment.
 Keep enrollment disabled pending B and coordinator review, approved
 policy content and end-to-end hosted verification.
+
+## Phase 3.9R-A correction review, 2026-12-22
+
+Branch `feature/phase39r-a`, exact combined baseline 7b2541f. The final
+0195845 enrollment alignment supersedes the earlier standalone patch.
+Zainab's 95d690b transaction is authoritative for this review. Added
+rate and policy guards, admin fixes (50c093f), confirmed evidence intake
+and cleanup (4368b4f), emergency matching, recovery and login-bound
+category checks (84507f5). A approves 154000 on this baseline.
+
+49 inputs and 30 PostgreSQL groups passed. TypeScript, lint, 381 Vitest
+tests, both builds, four artifact tests, nine Deno checks and five Deno
+handler tests passed. See [handoff](PHASE39R_A_HANDOFF.md) for compatibility
+tests, test environment, exact review order, dependencies and limitations.
+No hosted migration, deployment or integration merge. Next review B's ID
+format, C's confirmation UI, D's settings enforcement, the trusted scanner
+and policy content before any activation.
