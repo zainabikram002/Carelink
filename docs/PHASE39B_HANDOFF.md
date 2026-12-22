@@ -5,34 +5,11 @@ Baseline: `97b2d9d2bf88e9336e9b96eff40178ea39fe604b` on
 
 ## Zayan / patient enrollment boundary
 
-The B-owned migration adds the documented function signature:
-
-```sql
-public.b_complete_patient_registration(
-  p_owner_id uuid,
-  p_identity_hash bytea,
-  p_registration jsonb,
-  p_consent_versions jsonb
-) returns jsonb
-```
-
-Only `service_role` may execute it. It accepts a server-keyed 32-byte identity
-digest, never raw identity data. It derives confirmed email and phone from
-`auth.users`, requires the registration phone to equal the confirmed E.164
-phone, enforces an adult DOB, rejects extra fields and partial consent, and
-atomically creates profile, patient, B details, health profile, versioned
-consents and audit event. An exact same-owner retry returns the existing IDs;
-conflicting identity and malformed enrollment return the same generic error.
-All writes roll back together. B does not assign A-owned roles.
-
-The current A `feature/core-security` ref contains the interface proposal in
-`docs/PHASE36A_SECURITY_HANDOFF.md`; no `a-patient-enrollment` Edge Function
-or `a_complete_patient_enrollment` transaction implementation is present in
-that ref. The live signup path must stay disabled until A implements the
-confirmed-bearer boundary and calls the B function in the approved transaction.
-That A service must use policy versions from its authoritative source, bind
-the owner to the bearer, normalize/HMAC identity in the server, and provide a
-safe recovery response. Guardian/minor signup remains excluded.
+On combined candidate 7b2541f, the additive 155000 migration supersedes
+the original 151000 four-argument function. Use the single seven-argument
+[A/B registration contract](PHASE39A_INTERFACE_DECISIONS.md#1-adult-patient-enrollment--ab).
+It includes the fingerprint, server policy snapshot and atomic patient
+role assignment. A/B review is pending. Leave enrollment disabled.
 
 ## Fatima / emergency record reads
 
@@ -80,5 +57,5 @@ must not accept a client patient reference or infer one from a QR token.
   until a separate reviewed A/B protected file transport exists.
 - B SQL tests are in
   `supabase/tests/20261222151000_b_patient_enrollment_emergency_reads.sql`.
-  Rehearse with `node scripts/rehearse-phase37.mjs --phase39-b` only in the
+  Rehearse with `node scripts/rehearse-phase37.mjs --phase38 --phase39` only in the
   local disposable PostgreSQL harness.

@@ -523,3 +523,22 @@ automatic merge. Keep all existing live-feature gates intact.
 2. Resolve the existing baseline rehearsal digest discrepancy and run Phase 38 then Phase 39 in disposable PostgreSQL.
 3. Add B transaction and D/booking integration tests after owners confirm contracts.
 4. Keep all gates disabled until required live activation verification is complete.
+
+## Phase 3.9 A/B registration review, 2026-12-22
+
+Local feature/phase39-a-registration at 5b1b9e9 on combined 7b2541f.
+Added 155000, aligned the Edge payload and seven named arguments, and
+verified the version guard, active patient role, rollback, rate limiting,
+exact replay and conflicts. Updated B's SQL fixtures for appointment
+integrity and privileged audit assertions. No booking or emergency DTO
+changes. See PHASE39A_INTERFACE_DECISIONS.md section 1.
+
+Baseline reproduced 22P02 and 23514. Disposable PostgreSQL 15.20 on
+Windows using the local native launcher with the combined rehearsal
+body and all digest checks passed 20 groups across 44 inputs. This
+includes the real handler and argument serializer with synthetic Auth
+and direct named SQL under service_role. npm ci and npm run check passed
+with TypeScript, lint, 379 Vitest cases, both builds and 4 artifact tests.
+No Deno, browser, PostgREST or hosted run. No push or deployment.
+Keep enrollment disabled pending B and coordinator review, approved
+policy content and end-to-end hosted verification.

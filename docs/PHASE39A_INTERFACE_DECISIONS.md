@@ -43,7 +43,7 @@ server-only key. Raw identity is never logged, stored, sent to PostgREST, or
 included in idempotency data. B stores the digest plus key version `v1` and a
 unique constraint.
 
-**B transaction proposed signature:**
+**A/B review contract in 20261222155000_a_patient_registration.sql**
 
 ```sql
 public.b_complete_patient_registration(
@@ -51,30 +51,60 @@ public.b_complete_patient_registration(
   p_request_id uuid,               -- Idempotency-Key, bound to p_owner_id
   p_identity_hash bytea,
   p_identity_hash_version text,    -- 'v1'
+  p_request_fingerprint bytea,     -- 32-byte Edge HMAC
   p_registration jsonb,            -- allowlisted profile data; no raw ID
   p_consent_versions jsonb         -- exactly terms/privacy/emergency
 ) returns jsonb                    -- {patientId, carelinkId}
 ```
 
-The RPC is service-role-only and atomic. It creates the profile, patient,
-patient details, and three versioned consent rows together. It calls
-`carelink_private.a_require_enrollment_consent_versions(jsonb)` in the same
-transaction so a stale policy version cannot commit. A supplies the active
-versions from the authoritative A policy table; the browser does not select
-versions. B must reject missing/extra consent keys and non-current versions.
+The service-role-only function replaces the four-argument version. The Edge
+requires exactly the three true consent booleans and derives policy versions
+from a_patient_enrollment_context. SQL locks current policy rows, applies
+the Karachi age check and calls a_require_enrollment_consent_versions.
+Missing policies fail with CONSENT_POLICY_UNAVAILABLE. A stale snapshot
+fails with CONSENT_POLICY_CHANGED. No policies are seeded here.
 
-Retry contract: `(owner_id, request_id)` is unique. Replaying the same request
-returns the original `{patientId, carelinkId}`. Reusing the key with a
-different request fingerprint returns `IDEMPOTENCY_CONFLICT`. An identity
-digest already owned by a different account returns generic
-`REGISTRATION_UNAVAILABLE`, without confirming that an account exists. A
-database failure leaves the confirmed Auth identity available for retry with
-the same key. Minor/guardian registration remains disabled.
+The fingerprint is HMAC-SHA-256 with the UTF-8 bytes of the same server
+key over UTF-8 JSON.stringify of this object, in the exact insertion order
+shown. Both UUIDs and the 64-character hex identity digest are lowercase.
 
-**Owner confirmation required from Zainab:** B-form/passport policy and
-canonicalization, digest version storage, exact transactional columns, and
-whether B accepts the internal A policy guard. Proposed B migration must follow
-A's `150000` helper; coordinate B's next free version before creating it.
+```ts
+{
+  ownerId, requestId, identityHashVersion: 'v1', identityHash,
+  registration: {
+    fullName, dateOfBirth, gender, identityType, phone, email, address,
+    emergencyContact: { name, relation, phone },
+    consents: { terms: true, privacy: true, emergency: true }
+  },
+  consentVersions: { terms, privacy, emergency }
+}
+```
+
+Trim names, relation, address, email and gender. Lowercase email and gender.
+Gender accepts female, male, other or prefer_not_to_say. DOB is YYYY-MM-DD.
+Both phone numbers use E.164. SQL locks the Auth user and verifies both
+confirmed contacts. One transaction inserts profile, patient, B details,
+health profile, three consents, one active context-free patient role,
+private receipt (including v1) and patient.registered audit event. It
+grants no login or other role. A failed transaction leaves the confirmed
+Auth identity available for a retry with the same key.
+
+One committed receipt per owner binds the request UUID, fingerprint and
+a separate SQL digest of the actual version, identity digest, registration
+and policy versions. The same valid request returns the original
+{patientId, carelinkId} with no new writes. A changed fingerprint or changed
+valid payload under that key returns IDEMPOTENCY_CONFLICT, including when
+the Edge has fetched newer versions after commitment. A new key for an
+enrolled owner or a duplicate identity gives REGISTRATION_UNAVAILABLE.
+Never silently accept new terms or retry conflicts automatically.
+A's separate rate RPC counts up to five attempts per owner per rolling
+hour, including reused uncommitted keys. The committed key can still
+reach the receipt checks. Rate denial returns false so its audit persists.
+
+Review-only on 7b2541f. Zainab and the coordinator should confirm the
+payload, migration slot and policy presentation before activation. Keep
+adult enrollment and guardian/minor signup disabled. Hosted Auth,
+PostgREST and end-user consent presentation remain unverified.
 
 ## 2. Confirmed doctor enrollment and evidence — A/C
 
