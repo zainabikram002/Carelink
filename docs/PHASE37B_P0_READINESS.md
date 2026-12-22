@@ -1,7 +1,7 @@
 # Phase 3.7B P0 readiness matrix
 
-**Candidate base:** `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc`  
-**Module B baseline:** `29791ea7bd5a7724f444b536ce2492aa1d374f86`  
+**Candidate base:** `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc`
+**Module B baseline:** `29791ea7bd5a7724f444b536ce2492aa1d374f86`
 **Reference:** CareLink Master PRD v6, F2–F4 and Section 7.2; supplied Portal and laboratory HTML prototypes.
 
 This matrix separates source implementation from runtime evidence. “Implemented, unverified” means the adapter, UI, SQL or Edge implementation is present, while the required P0 end-to-end path has not been independently demonstrated for this exact correction branch.
