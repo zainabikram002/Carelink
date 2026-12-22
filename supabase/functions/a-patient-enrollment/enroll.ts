@@ -28,7 +28,7 @@ function reply(origin: string, status: number, body?: unknown) {
     'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Cache-Control': 'no-store',
     'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
-    'Access-Control-Allow-Headers': 'authorization, content-type, idempotency-key',
+    'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info, content-type, idempotency-key',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   } })
 }

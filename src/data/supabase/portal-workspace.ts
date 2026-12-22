@@ -1,3 +1,4 @@
+import { patientContinuation } from './a-patient-continuation'
 import type { Api } from '../../contract/api'
 import { pendingD } from '../pending'
 import { supabaseA } from './a'
@@ -17,10 +18,13 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
   const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
   api.admin = { ...pendingD.admin }
   api.patient.getAccessActivity = readPatientAccessActivity(client)
+  const enrollment = supabaseDoctorEnrollment(client, site)
   return {
     ...core,
     api,
-    doctorEnrollment: supabaseDoctorEnrollment(client, site),
+    doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
+    continuePatientEnrollment: patientContinuation(client, site),
+    hospitalEmergencyUpdates: undefined,
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),
     clinicalRpc: clinicalTransport(client),

@@ -8,6 +8,7 @@ import { pendingA } from '../pending'
 
 type Result = { data: unknown; error: { message?: string } | null }
 
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 type EmergencyState = { sessionId: string; eventId: string } & (
   | { status: 'closed'; workplaceId: string; maskedRef: string
       noteStatus: 'required' | 'submitted' | 'overdue'; noteDueAt: string }
@@ -156,14 +157,23 @@ export function supabaseA(client: GetClient, site: Site) {
   const emergency = {
     async matchCareLinkId(id: string, confirmedPhone: string) {
       if (site !== 'portal') throw new ApiError('FORBIDDEN')
+      if (!id?.trim() || !/^\+[1-9]\d{7,14}$/.test(confirmedPhone?.trim()))
+        throw new ApiError('IDENTITY_MISMATCH')
       const match = await rpc<{code?:string; patientRef?:string; maskedRef?:string}>(
         'a_match_emergency_identity', { p_carelink_id: id.trim(), p_confirmed_phone: confirmedPhone.trim() })
-      if (match?.code || !match?.patientRef || !match.maskedRef) throw failure(match?.code)
+      if (match?.code || !match?.patientRef || !uuid.test(match.patientRef) || !match.maskedRef) throw failure(match?.code)
       return { patientRef: match.patientRef, maskedRef: match.maskedRef }
     },
-    async recover(p_session_id: string) {
-      if (site !== 'portal') throw new ApiError('FORBIDDEN')
-      return rpc<EmergencyState & {patientRef?:string}>('a_recover_emergency', { p_session_id })
+    async recover(p_session_id: string, expectedWorkplaceId?: string) {
+      if (site !== 'portal' || !uuid.test(p_session_id)) throw new ApiError('FORBIDDEN')
+      const state = await rpc<EmergencyState & {patientRef?:string}>('a_recover_emergency', { p_session_id })
+      if (state?.sessionId !== p_session_id || !uuid.test(state.workplaceId) || !uuid.test(state.eventId) ||
+          (expectedWorkplaceId !== undefined && expectedWorkplaceId !== state.workplaceId))
+        throw new ApiError('FORBIDDEN')
+      if (state.status === 'closed' && !('patientRef' in state)) return state
+      if (state.status !== 'active' || !state.patientRef || !uuid.test(state.patientRef) ||
+          !(Date.parse(state.expiresAt) > Date.now())) throw new ApiError('ACCESS_EXPIRED')
+      return { ...state, patientRef: state.patientRef }
     },
     state: (session_id: string) => rpc<EmergencyState>('a_emergency_state', { session_id }),
     async expandPrivate(sessionId: string, category: RecordType, reason: string, password: string) {

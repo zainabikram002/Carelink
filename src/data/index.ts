@@ -25,6 +25,9 @@ const live = workspace ? null : import.meta.env.MODE === 'admin'
   ? (await import('./supabase/admin-workspace')).createAdminWorkspace(url, anonKey)
   : (await import('./supabase/portal-workspace')).createPortalWorkspace(url, anonKey)
 export const demo = workspace?.demo
+export type { AdultPatientEnrollment } from './supabase/a-patient-continuation'
+export const continuePatientEnrollment = site === 'portal' ? live?.continuePatientEnrollment : undefined
+export const hospitalEmergencyUpdates = site === 'admin' ? live?.hospitalEmergencyUpdates : undefined
 export const localSetup = !!(import.meta.env.DEV && import.meta.env.VITE_LOCAL_MAILPIT === 'true' &&
   live && data.configured && url && ['localhost', '127.0.0.1'].includes(new URL(url).hostname))
 export async function inviteStaff(orgType: OrgType, orgId: string, email: string) {
