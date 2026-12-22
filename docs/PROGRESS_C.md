@@ -708,3 +708,38 @@ expiry and eligible upload bucket mapping. Perform combined tests, Deno and
 approved disposable Supabase verification; only then consider enabling
 protected file access or enrollment. Hand the prepared C patch to Zayan for
 review, not direct integration or deployment.
+
+## Phase 3.8C — verified professional profile and workplace selection
+
+Based on our already-published Phase 3.8A commit
+`83eff0d866d5d4659016dbaaa3fb4ae71a29f2d2`; isolated on
+`feature/phase38-ac-services`, not a change to `review/phase37-combined`.
+
+- Added the minimal self-scoped doctor workspace RPC and proposed migration
+  `20261222144000_c_doctor_workspace.sql`. A's active-login/account/role and
+  professional/workplace privilege checks are authoritative.
+- Real doctor profile and workplace switcher use authenticated read data;
+  professional registration details are projected without evidence paths.
+  Missing details are shown as not recorded; locked applications are listed
+  without switching access. Pending clinic applicants can view their status,
+  and only the current approved active clinic gets appointment tools.
+- Reused D's existing affiliation, invitation and clinic request mutations.
+  Scoped read/action adapter verifies before and after asynchronous calls.
+  No new write grants, shared contract changes or clinical content exposure.
+- Preserved registration, emergency and report-download gates; four existing
+  C SQL drafts are unchanged. The live doctor workspace fails closed unless
+  the new read RPC is available. Coordinate provisional migration version and
+  pending A enrollment/emergency, B reports and D admin dependencies before
+  integration. See `src/areas/doctor/backend/PHASE38C_WORKSPACE_HANDOFF.md`.
+
+Actual checks: strict types and ESLint passed; 336/336 Vitest across 47 files;
+121/121 standalone C/booking Node tests; both production builds, 4/4 artifact
+assertions and 2/2 strict bundle isolation passed. Disposable rehearsal
+applied 35 SQL inputs and passed all 13 groups including new C/A regressions,
+booking and report-ticket races; 41/41 public tables retained RLS and the
+doctor download gate was off afterward. An initial SQL test fixture syntax
+error was corrected and the full rehearsal rerun. Six mock browser cases
+failed at launch because this Linux environment lacks the Chromium binary;
+no browser assertions executed. New intercepted profile and updated chart
+privacy cases not run here. Windows browser verification remains required.
+No hosted database changes, deployment, P1/P2/AI or automatic merging.

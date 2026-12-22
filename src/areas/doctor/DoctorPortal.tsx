@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useSession } from '../../auth/SessionProvider'
-import { api, data, mockBooking } from '../../data'
+import { api, clinicalRpc, data, mockBooking } from '../../data'
 import { appointments, practiceDirectory, type Practice } from '../../data/c-portal'
 import type { RoleContext, Workplace } from '../../contract/types'
 import { DoctorWorkspaceNav, type DoctorNavKey } from './components/DoctorWorkspaceNav'
 import { DoctorDashboard, DoctorSchedule } from './pages/DoctorPages'
 import type { DoctorDashboardProps } from './index'
+import { verifiedDoctorDirectory } from './backend/verified-profile-port'
 import { DoctorProfessionalProfile } from './pages/DoctorProfile'
 import { DoctorAvailability } from './pages/Availability'
 import { cancelDoctorVisit, visitTime } from './schedule'
@@ -35,14 +36,15 @@ export default function DoctorPortal({ view }: { view: DoctorNavKey }) {
   const status = actor?.accountStatus
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(false)
-  const directory = useQuery({ queryKey: ['practice-directory', actor?.userId],
-    queryFn: () => practiceDirectory(actor!.userId), enabled: actor?.role === 'doctor', retry: false, gcTime: 0 })
+  const directory = useQuery({ queryKey: ['practice-directory', userId, ctxType, ctxId],
+    queryFn: () => data.mode === 'mock' ? practiceDirectory(actor!.userId) :
+      clinicalRpc ? verifiedDoctorDirectory(api, clinicalRpc, actor!) : Promise.reject(new Error('Workspace unavailable')), enabled: actor?.role === 'doctor', retry: false, gcTime: 0 })
   const places = directory.data?.locations ?? []
   const selected = places.find(p => p.id === ctxId && p.type === ctxType)
   const ctx = ctxId && (ctxType === 'hospital' || ctxType === 'clinic')
     ? { type: ctxType, id: ctxId } : undefined
   const enabled = !!ctx && !busy && role === 'doctor' && status === 'active' &&
-    (data.mode !== 'mock' || !!selected && !directory.isError)
+    !!selected && !directory.isError
   const contextKey = JSON.stringify([userId, role, ctxType, ctxId, status])
   const notificationPort = useMemo(() => {
     if (!enabled || !userId || !ctxId || (ctxType !== 'hospital' && ctxType !== 'clinic') || !appointments) return undefined
@@ -52,6 +54,7 @@ export default function DoctorPortal({ view }: { view: DoctorNavKey }) {
   const notifications = useDoctorNotifications(currentView === 'clinical' ? undefined : notificationPort, contextKey)
   if (actor?.role !== 'doctor') return null
   async function choose(p: Practice) {
+    if (busy || directory.isError || !places.some(place => place.id === p.id && place.type === p.type)) return
     setBusy(true)
     setFailed(false)
     try {
@@ -69,24 +72,37 @@ export default function DoctorPortal({ view }: { view: DoctorNavKey }) {
       </div>
     </header>
     <div className="grid gap-5 md:grid-cols-[220px_minmax(0,1fr)]">
-      <DoctorWorkspaceNav active={currentView} clinicRegistered={places.some(p => p.type === 'clinic') || ctx?.type === 'clinic'}
+      <DoctorWorkspaceNav active={currentView} clinicRegistered={!directory.isError && !!directory.data?.clinicRegistered}
         onNavigate={key => { if (key in paths) navigate(home + paths[key as keyof typeof paths]) }} />
       <div className="min-w-0 space-y-5">
         {directory.isPending ? <p role="status">Checking workplaces...</p> : directory.isError ?
           <button className={button} onClick={() => void directory.refetch()}>Retry workplace check</button> :
           <section className="space-y-3 rounded-card border border-line bg-white p-5">
-            <h2 className="font-bold text-navy">Active workplace</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold text-navy">Active workplace</h2>
+              <button className={button} disabled={busy || directory.isFetching} onClick={() => void directory.refetch()}>Refresh workplaces</button>
+            </div>
             {places.length > 0 ? <div className="flex flex-wrap gap-2">{places.map(p =>
-              <button key={p.id} className={button} disabled={busy || p.id === selected?.id}
+              <button key={p.id} className={button} disabled={busy || p.id === selected?.id || directory.isError}
                 aria-pressed={selected?.id === p.id} onClick={() => void choose(p)}>{p.name}</button>)}</div> :
-              <p>{ctx ? 'Using your signed-in workplace.' : 'No verified workplace is available for selection.'}</p>}
+              <p>No verified workplace is available for selection.</p>}
+            {directory.data?.requests.filter(r => !places.some(p => p.id === r.workplaceId)).filter(r => ['pending','info_requested','approved','suspended'].includes(r.status)).map(r =>
+              <p key={r.id} className="text-sm text-muted">{r.locationName} · {r.status === 'approved' ? 'Not currently available' : r.status.replace('_', ' ')}</p>)}
             {failed && <p role="alert">Unable to switch workplace. Check your approval status.</p>}
           </section>}
         {currentView === 'emergency' ? <section><h2 className="font-bold">Emergency access</h2>
           <p>Unavailable until identity matching and authorized emergency reads are connected.</p></section> :
-        currentView === 'profile' ? directory.data ?
-          <DoctorProfessionalProfile mode="mock" api={directory.data.profile} contextKey={actor.userId} view="profile" /> :
-          <p>Professional profile unavailable until verified provider reads are connected.</p> :
+        currentView === 'profile' ? directory.data && !directory.isError ?
+          <DoctorProfessionalProfile mode={data.mode} api={directory.data.profile} contextKey={contextKey} view="profile"
+            onStatusChanged={() => void directory.refetch()} /> :
+          <p role={directory.isPending ? "status" : "alert"}>{directory.isPending ? "Checking professional profile..." : "Professional profile unavailable. Retry the workplace check."}</p> :
+        currentView === 'clinic' && directory.data && !directory.isError && directory.data.clinicRegistered ?
+          <DoctorProfessionalProfile mode={data.mode} api={directory.data.profile} contextKey={contextKey} view="clinic"
+            onStatusChanged={() => void directory.refetch()}
+            clinicAppointmentTimes={enabled && ctx?.type === 'clinic' && appointments ?
+              <DoctorAvailability api={appointments} contextKey={contextKey} doctorId={directory.data.doctor.id}
+                locationId={ctx.id} locationKind="clinic" locationName={selected!.name} eligible mode={data.mode} /> :
+              <p>Select your approved private clinic to edit availability.</p>} /> :
         !ctx || !enabled ?
           <p>Choose an approved workplace to view your schedule and patients.</p> :
           <WorkplaceView key={JSON.stringify([actor.userId, ctx.type, ctx.id, currentView])} actor={actor} ctx={ctx}
@@ -119,10 +135,7 @@ function WorkplaceView({ actor, ctx, doctorId, workplace, view, notificationPort
   if (query.isPending) return <p role="status">Loading visits...</p>
   const rows = query.data
   const now = Date.now()
-  if (view === 'clinic') return ctx.type === 'clinic' && doctorId ?
-    <DoctorAvailability api={backend} contextKey={actor.userId + ctx.id} doctorId={doctorId}
-      locationId={ctx.id} locationKind="clinic" locationName={workplace} eligible mode={data.mode} /> :
-    <p>Select your approved private clinic to edit availability.</p>
+  if (view === 'clinic') return <p>Private clinic registration is unavailable.</p>
   if (view === 'patients' || view === 'clinical') {
     const eligible = rows.filter(r => appointmentAccessWindow(r.status, r.startsAt, now)).sort((a,b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     if (view === 'clinical') {

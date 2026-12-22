@@ -134,7 +134,7 @@ export const supabaseC: SupabaseAdapter<ModuleC> = getClient =>
   createSharedC((name, args) => getClient().rpc(name, args))
 
 const chartMethods = new Set([
-  'c_get_patient_chart', 'c_get_record_detail', 'check_prescription_safety',
+  'c_get_my_doctor_workspace', 'c_get_patient_chart', 'c_get_record_detail', 'check_prescription_safety',
   'create_prescription', 'get_active_medications', 'stop_prescription', 'create_report_review',
 ])
 

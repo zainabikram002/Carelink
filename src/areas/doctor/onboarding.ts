@@ -22,9 +22,9 @@ export type WorkplaceRequest = {
   requestedBy?:"doctor"|"hospital"; inviteAccepted?:boolean; note?:string;
 };
 export type DoctorProfile = {
-  fullName:string; email:string; phone:string; qualification:string;
-  specialty:string; yearsExperience:number;
-  licenceStatus:LicenceStatus; accountActive:boolean; requests:WorkplaceRequest[];
+  fullName:string; email:string; phone:string|null; registrationNumber?:string; qualification:string|null;
+  specialty:string|null; yearsExperience:number|null;
+  licenceStatus:LicenceStatus|null; accountActive:boolean; requests:WorkplaceRequest[];
 };
 export type ClinicApplication = { name:string; address:string; phone:string };
 export const MAX_DOCUMENT_BYTES=10*1024*1024;

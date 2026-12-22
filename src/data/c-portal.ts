@@ -1,6 +1,7 @@
 import { api, bookingRpc, data, mockBooking } from './index'
 import { createHospitalSchedule } from '../areas/booking/backend/hospital'
 import { createBookingBackend } from '../areas/booking/backend/rpc'
+import { hasClinicRegistration } from '../areas/doctor/onboarding'
 import { ApiError } from '../contract/errors'
 import type { Workplace } from '../contract/types'
 
@@ -47,7 +48,9 @@ export async function practiceDirectory(userId: string) {
     }
   }
   const { demoProfile } = await import('./mock/c-profile')
-  return { doctor, locations, profile: demoProfile(userId) }
+  const profile = demoProfile(userId)
+  const summary = await profile.getProfile()
+  return { doctor, locations, profile, clinicRegistered: hasClinicRegistration(summary.requests), requests: summary.requests }
 }
 
 export async function demoHospitals() {
