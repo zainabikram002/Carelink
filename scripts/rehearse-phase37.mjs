@@ -36,6 +36,10 @@ try {
  inputs+=8; console.log('APPLIED final eight inputs atomically; total',inputs)
  await query('supabase/jobs/a_session_reaper.sql'); await query('supabase/jobs/a_session_reaper.sql')
  for(const f of ['a_enrollment.sql','a_trusted_enrollment.sql','a_security.sql','20261219090500_b_patient_lab.sql','d_admin.sql','a_jobs.sql','a_booking_fixture.sql']) await check('supabase/tests/'+f)
+ if(process.argv.includes('--phase38-activity')){
+   await query('supabase/migrations/20261222141000_a_patient_access_activity.sql');inputs++
+   await check('supabase/tests/a_patient_access_activity.sql')
+ }
  console.log('RLS',(await client.query("select count(*)::int total,count(*) filter(where relrowsecurity)::int rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'")).rows[0])
  const seed=execFileSync(process.execPath,['--experimental-strip-types','supabase/seed/prepare-a.mts','--local-sql'],{encoding:'utf8'})
  // Only execute if emitted SQL is explicitly local and synthetic.

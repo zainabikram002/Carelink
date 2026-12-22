@@ -422,3 +422,29 @@ A `122600`; B's `20261219090500_b_patient_lab.sql`, A enrollment/trusted
 enrollment and A security suites passed. The suite simulated Auth and Storage
 metadata; it did not test hosted Supabase or missing B `122700`. The exact
 candidate runner remains to be rerun on the final continuation commit.
+
+## 2026-12-22 — Phase 3.8A first P0 service (local review only)
+
+Baseline `cf5c3f80766ebfcd2735238632df4009ba0bf8a0`, work on
+`feature/phase38-ac-services`. Implemented own-patient access history RPC
+`a_get_my_access_activity()` and Portal-only typed adapter. Counts distinct
+successful session-bound record-detail audit events, not chart polling or
+file URL issuance. No shared API signature or prior migration changed.
+See `docs/PHASE38A_ACTIVITY_HANDOFF.md` for count/end-time semantics and
+A/B/D ownership, provisional migration ranges, and remaining integration
+requirements.
+
+Actual local verification: strict TypeScript and ESLint passed; 325/325
+Vitest tests (46 files, including 12 new cases), 121/121 doctor/booking Node
+tests, both production builds, 4/4 artifact assertions and 2/2 strict
+site isolation passed. Disposable PostgreSQL applied 34 ordered SQL
+inputs, passed 12/12 test groups (including patient ownership/role checks,
+booking and report-ticket races), 41/41 public tables retained RLS, and
+the doctor file gate remained off after the temporary race fixture.
+No new browser or hosted Supabase verification was performed.
+Earlier 3.7 checks remain attributed to the original combined baseline.
+
+Enrollment, guardian identity, emergency expansion/delivery, evidence
+operations, organization/policy controls and persistent hospital notifications
+remain separate P0 tasks. No P1/P2/AI, hosted changes, deployment, or
+automatic merge. Keep all existing live-feature gates intact.

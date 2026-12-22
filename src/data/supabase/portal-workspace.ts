@@ -1,6 +1,7 @@
 import type { Api } from '../../contract/api'
 import { pendingD } from '../pending'
 import { supabaseA } from './a'
+import { readPatientAccessActivity } from './a-patient-activity'
 import { supabaseDoctorEnrollment } from './a-enrollment'
 import { readChartRevision, watchChartSignals } from './chart-signals'
 import { clientFor, watchLoginRemoval } from './client'
@@ -15,6 +16,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
   const core = supabaseA(client, site)
   const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
   api.admin = { ...pendingD.admin }
+  api.patient.getAccessActivity = readPatientAccessActivity(client)
   return {
     ...core,
     api,
