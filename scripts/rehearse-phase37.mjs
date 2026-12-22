@@ -47,7 +47,7 @@ try {
    if(!row[2].startsWith(expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase38 migration order and digest for '+row[4])
  }
  const phase39Rows=(await readFile('docs/PHASE39_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
- const phase39Expected=['20261222150000','20261222150100','20261222150200','20261222151000','20261222153000','20261222154000']
+ const phase39Expected=['20261222150000','20261222150100','20261222150200','20261222151000','20261222153000','20261222154000','20261222155000']
  if(phase39Rows.length!==phase39Expected.length)throw Error('Unexpected phase39 migration sequence')
  for(const [i,row] of phase39Rows.entries()){
    if(!row[2].startsWith(phase39Expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase39 migration order and digest for '+row[4])
@@ -69,7 +69,10 @@ try {
  }
  if(process.argv.includes('--phase39')){
    for(const file of ['20261222151000_b_patient_enrollment_emergency_reads.sql','c_hospital_booking_updates.sql','review_phase39_hospital_delivery.sql']) await check('supabase/tests/'+file)
-   // Diagnostic only: run B's unchanged emergency fixture independently, so
+   const { checkPatientRegistration } = await import('../supabase/tests/a_patient_registration.mjs')
+   await checkPatientRegistration(client)
+   console.log('PASS Edge to named registration SQL, rollback and retry');passed++
+   // Diagnostic only: run B's emergency fixture independently, so
    // a registration failure cannot conceal a later clinical test failure.
    const bSource=await readFile('supabase/tests/20261222151000_b_patient_enrollment_emergency_reads.sql','utf8')
    const offset=bSource.indexOf('do $b_emergency_setup$')

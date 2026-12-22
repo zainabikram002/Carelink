@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { expect, test, vi } from 'vitest'
 import { normalizePatientIdentity, patientEnrollment } from '../supabase/functions/a-patient-enrollment/enroll'
 
@@ -76,4 +77,29 @@ test('keeps the live route disabled and rejects other site origins before Auth c
   expect((await patientEnrollment({portal,enabled:false,hmacKey:'secret'},d)(request())).status).toBe(403)
   expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},d)(request(input,'https://admin.invalid'))).status).toBe(403)
   expect(d.authenticate).not.toHaveBeenCalled()
+})
+
+test('binds the exact canonical registration and ordered policy snapshot to the owner and request',async()=>{
+  const d=deps({policyVersions:async()=>({emergency:versions.emergency,terms:versions.terms,privacy:versions.privacy})})
+  const sign=(value:string)=>createHmac('sha256','fixture').update(value).digest('hex')
+  await patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)(request())
+  const call=vi.mocked(d.register).mock.calls[0]![0]
+  const expected=sign(JSON.stringify({
+    ownerId:user.id,requestId:idempotencyKey,identityHashVersion:'v1',
+    identityHash:sign('carelink:patient-identity:v1:cnic:1234512345671'),
+    registration:{fullName:input.fullName,dateOfBirth:input.dateOfBirth,gender:'female',
+      identityType:'cnic',phone:user.phone,email:user.email,address:input.address,
+      emergencyContact:input.emergencyContact,consents:input.consents},
+    consentVersions:versions,
+  }))
+  expect(Buffer.from(call.requestFingerprint).toString('hex')).toBe(expected)
+})
+
+test('rejects browser policy versions, non-string identity types and throttled calls before registration',async()=>{
+  const d=deps({checkRate:async()=>false})
+  const submit=patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)
+  expect((await submit(request({...input,consentVersions:versions}))).status).toBe(400)
+  expect((await submit(request({...input,identityType:['cnic']}))).status).toBe(400)
+  expect((await submit(request())).status).toBe(429)
+  expect(d.register).not.toHaveBeenCalled()
 })

@@ -11,6 +11,7 @@ type User = { id: string; email: string; email_confirmed_at: string | null; phon
   phone_confirmed_at: string | null; is_anonymous?: boolean }
 type Registration = {
   fullName: string; dateOfBirth: string; gender: string; identityType: 'cnic'|'passport';
+  consents: { terms: true; privacy: true; emergency: true }
   phone: string; email: string; address: string;
   emergencyContact: { name: string; relation: string; phone: string }
 }
@@ -53,6 +54,15 @@ async function hmac(keyText: string, value: string): Promise<Uint8Array> {
 }
 
 function hex(bytes: Uint8Array) { return [...bytes].map(byte => byte.toString(16).padStart(2,'0')).join('') }
+export function registrationArguments(input: Parameters<Dependencies['register']>[0]) {
+  return {
+    p_owner_id: input.ownerId, p_request_id: input.requestId,
+    p_identity_hash: '\\x'+hex(input.identityHash), p_identity_hash_version: 'v1',
+    p_request_fingerprint: '\\x'+hex(input.requestFingerprint),
+    p_registration: input.registration, p_consent_versions: input.consentVersions,
+  }
+}
+
 function exactObject(value: unknown, allowed: string[]) {
   return !!value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).length === allowed.length && Object.keys(value).every(key => allowed.includes(key))
@@ -88,17 +98,18 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
       if (!parsed.ok) return reply(origin, parsed.status, { code: 'VALIDATION_FAILED' })
       const body = parsed.value as Record<string, unknown>
       const keys = ['fullName','dateOfBirth','gender','identityType','identityNumber','phone','address','emergencyContact','consents']
+      if (!body) return reply(origin, 400, { code: 'VALIDATION_FAILED' })
       const emergency = body.emergencyContact as Record<string, unknown> | null
       const consents = body.consents as Record<string, unknown> | null
       if (!exactObject(body, keys) || !validDate(body.dateOfBirth) ||
           typeof body.fullName !== 'string' || body.fullName.trim().length<2 || body.fullName.length>150 ||
-          typeof body.gender !== 'string' || !body.gender.trim() || body.gender.length>40 ||
-          !['cnic','passport'].includes(String(body.identityType)) || typeof body.identityNumber!=='string' ||
+          typeof body.gender !== 'string' || !['female','male','other','prefer_not_to_say'].includes(body.gender.trim().toLowerCase()) ||
+          typeof body.identityType!=='string' || !['cnic','passport'].includes(body.identityType) || typeof body.identityNumber!=='string' ||
           typeof body.phone!=='string' || !e164.test(body.phone) ||
           typeof body.address!=='string' || body.address.trim().length<4 || body.address.length>500 ||
           !exactObject(emergency,['name','relation','phone']) ||
-          typeof emergency?.name!=='string' || emergency.name.trim().length<2 ||
-          typeof emergency?.relation!=='string' || !emergency.relation.trim() ||
+          typeof emergency?.name!=='string' || emergency.name.trim().length<2 || emergency.name.length>160 ||
+          typeof emergency?.relation!=='string' || !emergency.relation.trim() || emergency.relation.length>80 ||
           typeof emergency?.phone!=='string' || !e164.test(emergency.phone) ||
           !exactObject(consents,['terms','privacy','emergency']) || consents?.terms!==true ||
           consents?.privacy!==true || consents?.emergency!==true) {
@@ -113,18 +124,20 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
         return reply(origin, 403, { code: 'REGISTRATION_NOT_CONFIRMED' })
       }
       if (!await deps.checkRate(user.id, requestId)) return reply(origin, 429, { code: 'RATE_LIMITED' })
-      const versions = await deps.policyVersions(body.dateOfBirth)
-      if (!validVersions(versions)) return reply(origin, 503, { code: 'CONSENT_POLICY_UNAVAILABLE' })
+      const policy = await deps.policyVersions(body.dateOfBirth)
+      if (!validVersions(policy)) return reply(origin, 503, { code: 'CONSENT_POLICY_UNAVAILABLE' })
+      const versions = { terms: policy.terms!, privacy: policy.privacy!, emergency: policy.emergency! }
       const identityHash = await hmac(config.hmacKey,
         `carelink:patient-identity:v1:${body.identityType}:${normalized}`)
       const registration: Registration = {
-        fullName: body.fullName.trim(), dateOfBirth: body.dateOfBirth, gender: body.gender.trim(),
+        fullName: body.fullName.trim(), dateOfBirth: body.dateOfBirth, gender: body.gender.trim().toLowerCase(),
         identityType: body.identityType as Registration['identityType'], phone: user.phone!,
         email: user.email.trim().toLowerCase(), address: body.address.trim(),
-          emergencyContact: { name: emergency!.name as string,
-          relation: emergency!.relation as string, phone: emergency!.phone as string },
+        emergencyContact: { name: emergency.name.trim(), relation: emergency.relation.trim(), phone: emergency.phone },
+        consents: { terms: true, privacy: true, emergency: true },
       }
       const requestFingerprint = await hmac(config.hmacKey, JSON.stringify({
+        ownerId: user.id.toLowerCase(), requestId: requestId.toLowerCase(), identityHashVersion: 'v1',
         identityHash: hex(identityHash), registration, consentVersions: versions,
       }))
       const result = await deps.register({ ownerId: user.id, requestId, identityHash,
