@@ -813,3 +813,24 @@ for this increment. All tests used fictional data and local simulations.
 See ONBOARDING_INTEGRATION.md for A's confirmed Auth/identity getter, safe
 directory and enrollment activation dependency. No public live enrollment
 or doctor download flag changed; no hosted operation, push or shared merge.
+
+## Phase 3.9C — hospital booking updates and emergency revalidation
+
+From the published combined baseline `97b2d9d2bf88e9336e9b96eff40178ea39fe604b`.
+Added proposed migration `20261222153000_c_hospital_booking_updates.sql`,
+a private transactional hospital-scoped event store and authenticated
+metadata-only feed/list acknowledgement adapter. No patient identity, booking
+identifier or clinical content is returned. D's UI integration and A's
+review remain pending; no user-wide notifications were broadened.
+Emergency record details are revalidated before and after loading, preserving
+the earlier grant expiry and failing closed on unconfirmed content; live A/B
+emergency interfaces remain required. See `docs/PHASE39C_HANDOFF.md`.
+
+Local results: 351/351 Vitest, 128/128 Node, ESLint passed; disposable SQL
+rehearsal 38 inputs and 16/16 groups, 41/41 public tables RLS enabled, booking
+and ticket contention passed, doctor download gate disabled. Typecheck could
+not complete because the existing D pdfjs-dist package is unavailable here
+(two diagnostics in evidencePdf.ts); full typecheck, production builds and
+strict bundle checks must be rerun in the dependency-complete Windows
+checkout. Browser, Deno and hosted checks not run. No prior migration edits,
+hosted changes, shared merge, push, deployment or new live gate activation.

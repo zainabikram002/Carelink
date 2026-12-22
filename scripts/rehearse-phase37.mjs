@@ -57,6 +57,13 @@ try {
      await query(row[4]);inputs++;console.log('APPLIED',row[2]);await check('supabase/tests/'+test)
    }
  }
+ if(process.argv.includes('--phase39-c')){
+   if(!phase38)throw Error('Run --phase38 before --phase39-c')
+   const file='supabase/migrations/20261222153000_c_hospital_booking_updates.sql'
+   if(createHash('sha256').update(await readFile(file)).digest('hex')!=='7d499c4e89296565fc8f894336f3f6ac338ec5d133350f8cac7aac6135343590')throw Error('Review phase39 C migration digest')
+   await query(file);inputs++;console.log('APPLIED',file)
+   await check('supabase/tests/c_hospital_booking_updates.sql')
+ }
  console.log('RLS',(await client.query("select count(*)::int total,count(*) filter(where relrowsecurity)::int rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'")).rows[0])
  const seed=execFileSync(process.execPath,['--experimental-strip-types','supabase/seed/prepare-a.mts','--local-sql'],{encoding:'utf8'})
  // Only execute if emitted SQL is explicitly local and synthetic.
