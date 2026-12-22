@@ -1,5 +1,9 @@
 # Ayesha · Module D · integration review
 
+## Netlify preparation · integration/team 858e28f
+
+Prepared two package-level Netlify configurations, a build guard and offline PDF acceptance test. See [acceptance record and Zayan handoff](NETLIFY_ACCEPTANCE_D.md). Local checks passed. Hosted origins, activation and deployment remain pending.
+
 ## Phase 3.9R-D hospital emergency dashboard correction
 
 Isolated feature/phase39r-d-hospital-emergency from 14afe804255791cf4b310a8e3b43752a69c930c0.
