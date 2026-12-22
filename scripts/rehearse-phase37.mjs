@@ -36,21 +36,26 @@ try {
  inputs+=8; console.log('APPLIED final eight inputs atomically; total',inputs)
  await query('supabase/jobs/a_session_reaper.sql'); await query('supabase/jobs/a_session_reaper.sql')
  for(const f of ['a_enrollment.sql','a_trusted_enrollment.sql','a_security.sql','20261219090500_b_patient_lab.sql','d_admin.sql','a_jobs.sql','a_booking_fixture.sql']) await check('supabase/tests/'+f)
- if(process.argv.includes('--phase38-activity')){
-   await query('supabase/migrations/20261222141000_a_patient_access_activity.sql');inputs++
-   await check('supabase/tests/a_patient_access_activity.sql')
+ // Phase 3.8 remains a separate reviewed, unapplied migration ledger.
+ // Validate every source before executing any of the selected ordered inputs.
+ const phase38=process.argv.includes('--phase38')
+ const phase38Rows=(await readFile('docs/PHASE38_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
+ const expected=['20261222141000','20261222141100','20261222144000','20261222144100']
+ if(phase38Rows.length!==expected.length)throw Error('Unexpected phase38 migration sequence')
+ for(const [i,row] of phase38Rows.entries()){
+   if(!row[2].startsWith(expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase38 migration order and digest for '+row[4])
  }
- if(process.argv.includes('--phase38-doctor')){
-   await query('supabase/migrations/20261222144000_c_doctor_workspace.sql');inputs++
-   await check('supabase/tests/c_doctor_workspace.sql')
- }
- if(process.argv.includes('--phase38-clinical')){
-   await query('supabase/migrations/20261222144100_c_appointment_clinical_actions.sql');inputs++
-   await check('supabase/tests/c_appointment_clinical_actions.sql')
- }
- if(process.argv.includes('--phase38-admin-evidence')){
-   await query('supabase/migrations/20261222141100_a_admin_evidence_confirmation.sql');inputs++
-   await check('supabase/tests/a_admin_evidence_confirmation.sql')
+ const phase38Checks=[
+   ['--phase38-activity','a_patient_access_activity.sql'],
+   ['--phase38-admin-evidence','a_admin_evidence_confirmation.sql'],
+   ['--phase38-doctor','c_doctor_workspace.sql'],
+   ['--phase38-clinical','c_appointment_clinical_actions.sql']
+ ]
+ for(const [i,row] of phase38Rows.entries()){
+   const [flag,test]=phase38Checks[i]
+   if(phase38||process.argv.includes(flag)){
+     await query(row[4]);inputs++;console.log('APPLIED',row[2]);await check('supabase/tests/'+test)
+   }
  }
  console.log('RLS',(await client.query("select count(*)::int total,count(*) filter(where relrowsecurity)::int rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'")).rows[0])
  const seed=execFileSync(process.execPath,['--experimental-strip-types','supabase/seed/prepare-a.mts','--local-sql'],{encoding:'utf8'})
