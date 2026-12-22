@@ -39,7 +39,9 @@ try {
  // Phase 3.8 remains a separate reviewed, unapplied migration ledger.
  // Validate every source before executing any of the selected ordered inputs.
  const phase38=process.argv.includes('--phase38')
- if(process.argv.includes('--phase39')&&!phase38)throw Error('--phase39 requires --phase38 first')
+ const phase39r=process.argv.includes('--phase39r')
+ if((process.argv.includes('--phase39')||phase39r)&&!phase38)throw Error('Phase 39 rehearsal requires --phase38 first')
+ if(phase39r&&!process.argv.includes('--phase39'))throw Error('--phase39r requires --phase39 first')
  const phase38Rows=(await readFile('docs/PHASE38_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
  const expected=['20261222141000','20261222141100','20261222144000','20261222144100']
  if(phase38Rows.length!==expected.length)throw Error('Unexpected phase38 migration sequence')
@@ -67,7 +69,11 @@ try {
  if(process.argv.includes('--phase39')) for(const row of phase39Rows){
    await query(row[4]);inputs++;console.log('APPLIED',row[2])
  }
- if(process.argv.includes('--phase39')){
+ if(phase39r){
+   const correction='supabase/migrations/20261222156000_b_patient_enrollment_contract_correction.sql'
+   await query(correction);inputs++;console.log('APPLIED',correction)
+}
+ if(process.argv.includes('--phase39')||phase39r){
    for(const file of ['20261222151000_b_patient_enrollment_emergency_reads.sql','c_hospital_booking_updates.sql','review_phase39_hospital_delivery.sql']) await check('supabase/tests/'+file)
    // Diagnostic only: run B's unchanged emergency fixture independently, so
    // a registration failure cannot conceal a later clinical test failure.
