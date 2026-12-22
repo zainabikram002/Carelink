@@ -63,6 +63,8 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
             : { approved: 1 }
         break
       case 'list_appointment_slots':
+        // Queue row id(6) is the affiliation. Booking requires doctors.id and hospitals.id.
+        expect(req.postDataJSON()).toEqual({doctor_id:slot.doctorId,location_id:active.ctxId})
         json = [slot]
         break
       case 'list_appointments':
@@ -85,6 +87,7 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
   await page.addInitScript((s) => localStorage.setItem('carelink-admin-auth', JSON.stringify(s)), session)
   await page.goto('http://127.0.0.1:5184/hospital/schedules')
   await expect(page.getByText('Patient masked · booked')).toHaveCount(2)
+  await expect(page.getByRole('button', {name:/Preview (licence|degree|photo)/})).toHaveCount(0)
   await expect(page.locator('main')).not.toContainText(other.purpose)
   await expect(page.locator('main')).not.toContainText(other.patientId)
   other.status = 'completed'

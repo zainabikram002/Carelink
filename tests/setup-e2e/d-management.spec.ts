@@ -78,7 +78,10 @@ test('main admin verification, organization provisioning and account confirmatio
     }
     await route.fulfill({ json, headers })
   })
-  await page.goto(origin + '/admin/verification?kind=laboratory')
+  await page.goto(origin + '/admin')
+  const pending = page.getByRole('region', {name:'Pending verifications'})
+  await pending.getByRole('link', {name:/Laboratories\s*1/}).click()
+  await expect(page).toHaveURL(origin + '/admin/verification?kind=laboratory')
   await page.getByRole('button', { name: 'approve', exact: true }).click()
   await expect(page.getByText('Queue is empty.')).toBeVisible()
   await expect(page.getByText('Review saved.')).toBeVisible()

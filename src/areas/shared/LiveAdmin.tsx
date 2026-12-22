@@ -131,6 +131,8 @@ export function eligible(row: QueueRow): row is QueueRow & {doctorId:string} {
   return row.kind==='affiliation' && row.status==='approved' && row.licence==='approved' && !!row.doctorId
 }
 
+const verificationTypes = [['doctor','Doctors'],['hospital','Hospitals'],['laboratory','Laboratories'],['clinic','Private clinics']] as const
+
 export function LiveAdmin() {
   const {session,signOut} = useSession()
   const a = session!.active
@@ -148,7 +150,7 @@ export function LiveAdmin() {
   const [email,setEmail] = useState('')
   const invite = useAction()
   const stats = useQuery({queryKey:['admin',scope,'stats'],enabled:path===root,queryFn:hospital?api.admin.getHospitalStats:api.admin.getPlatformStats})
-  const queue = useQuery({queryKey:['admin',scope,'queue'],queryFn:listAdminQueue,refetchInterval:30000,enabled:path===nav[1]?.to || (hospital && (path==='/hospital/schedules'||path===root))})
+  const queue = useQuery({queryKey:['admin',scope,'queue'],queryFn:listAdminQueue,refetchInterval:30000,enabled:path===nav[1]?.to || path===root || (hospital && path==='/hospital/schedules')})
   const [params,setParams] = useSearchParams()
   const requested = params.get('kind')
   const kind = requested==='hospital'||requested==='clinic'||requested==='laboratory'?requested:'doctor'
@@ -170,6 +172,17 @@ export function LiveAdmin() {
         {stats.data && !stats.error && !Object.keys(stats.data).length && <p>No statistics available.</p>}
         {!stats.error && Object.entries(stats.data??{}).map(([k,v])=><StatCard key={k} label={k.replaceAll('_',' ')} value={v}/>)}
       </div>}
+      {!hospital && path===root && <section aria-label="Pending verifications" className="rounded-card border border-line bg-white p-4 space-y-3">
+        <h2 className="font-bold">Pending verifications</h2>
+        {queue.isLoading && <p role="status">Loading queue…</p>}
+        {queue.error && <div role="alert">Queue unavailable. <Button onClick={()=>void queue.refetch()}>Retry queue</Button></div>}
+        {!queue.error && queue.data && <div className="grid gap-3 sm:grid-cols-2">
+          {verificationTypes.map(([key,label])=>
+            <Link className="flex justify-between gap-2 rounded-control bg-paper p-3 hover:bg-ice" key={key} to={'/admin/verification?kind='+key}>
+              {label}<strong>{queue.data.filter(row=>row.kind===key && row.status==='pending').length}</strong>
+            </Link>)}
+        </div>}
+      </section>}
       {path===nav[1]?.to && <>
         {hospital && <form className="flex flex-wrap gap-2" onSubmit={e=>{
           e.preventDefault()
@@ -181,7 +194,7 @@ export function LiveAdmin() {
         {invite.error && <p role="alert">Invitation could not be sent. Check the email and your access.</p>}
         {invite.isSuccess && <p role="status">Invitation sent.</p>}
         {!hospital && <div role="group" aria-label="Verification type" className="flex flex-wrap gap-2">
-          {([['doctor','Doctors'],['hospital','Hospitals'],['laboratory','Laboratories'],['clinic','Private clinics']] as const).map(([key,label])=>
+          {verificationTypes.map(([key,label])=>
             <Button key={key} aria-pressed={kind===key} variant={kind===key?'primary':'secondary'} onClick={()=>setParams({kind:key})}>{label}</Button>)}
         </div>}
         {!hospital && kind==='doctor' && <p className="text-sm text-muted">Check each document before approval. Defer the decision if access is unavailable.</p>}
