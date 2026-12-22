@@ -37,6 +37,6 @@ The current ticket migration permits both patient-owned buckets (`b-private-repo
 
 ## Verification notes
 
-- Available candidate checks: TypeScript, ESLint, Vitest, Portal build, and the 84-test doctor Node suite passed before/around these targeted edits; rerun the relevant checks on this branch before handoff.
+- Available candidate checks after the targeted code edits: TypeScript, ESLint, full Vitest (290/290), report-download Vitest (12/12), Portal production build, and the doctor Node suite (84/84) passed. The focused signer test covers the conservative reported expiry and latency/skew rejection bound.
 - Zayan’s reported PostgreSQL 15.20 / Deno 2.9.9 checks and the two Module B browser tests are independent handoff results, not executions performed by this checkout.
 - PRD reference for B scope: F2–F4. Relevant safety checks include Section 7.2 items 16–23 (ownership, pending/declined visibility, duplicate acceptance, lab isolation, file type/size and signed URL expiry).
