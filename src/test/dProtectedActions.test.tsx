@@ -33,26 +33,26 @@ test.each(['hospital','laboratory'] as const)('confirms exact %s status transiti
   expect(screen.queryByText('Change saved.')).toBeNull()
 })
 
-test('requires an in-range policy value and binds confirmation to its expected value',async()=>{
-  const save = vi.fn(denied)
-  const user = mount(<Policies scope="admin" service={{read:async()=>[
-    {key:'fixture',label:'Test limit',unit:'minutes',value:10,min:1,max:15},
-  ],submit:save}}/>)
-  const input = await screen.findByRole('spinbutton')
-  await user.clear(input)
-  await user.type(input,'22')
-  expect(screen.queryByText('Update Test limit')).toBeNull()
-  await user.clear(input)
-  await user.type(input,'12')
-  await user.click(screen.getByText('Update Test limit'))
-  await submit(user)
-  expect(save).toHaveBeenCalledWith({kind:'platform_setting',key:'fixture',expectedValue:10,value:12,reason:'Review completed'},'test-only')
+test('shows published policy metadata without enabling unsupported changes',async()=>{
+  mount(<Policies scope="admin" service={{read:async()=>[{policyType:'terms',version:'v6',contentSha256:'a'.repeat(64),createdAt:'2026-12-20T00:00:00Z'}]}}/>)
+  await screen.findByText(/terms · v6/)
+  expect(screen.queryByRole('spinbutton')).toBeNull()
+  expect(screen.queryByRole('button')).toBeNull()
+})
+
+test('resolved investigation history is read only',async()=>{
+  const user = mount(<Investigation scope="admin" id="case" service={{close:denied,history:async()=>({
+    id:'case',resolvedAt:'2026-12-20T00:00:00Z',notes:[],
+  })}}/>)
+  await user.click(screen.getByText('Investigation history'))
+  await screen.findByText(/Resolved/)
+  expect(screen.queryByText(/Close flag/)).toBeNull()
 })
 
 test('refuses unrelated investigation notes and hides closure on failure',async()=>{
-  const user = mount(<Investigation scope="admin" id="case" service={{close:denied,history:async()=>[
+  const user = mount(<Investigation scope="admin" id="case" service={{close:denied,history:async()=>({id:'other',resolvedAt:null,notes:[
     {id:'1',flagId:'other',note:'Unrelated',createdAt:'2026-12-20T00:00:00Z'},
-  ]}}/>)
+  ]})}}/>)
   await user.click(screen.getByText('Investigation history'))
   await waitFor(()=>expect(screen.getByText(/History unavailable/)).toBeTruthy())
   expect(screen.queryByText(/Unrelated|Close flag/)).toBeNull()
@@ -60,9 +60,9 @@ test('refuses unrelated investigation notes and hides closure on failure',async(
 
 test('loads only selected flag history before allowing a closure request',async()=>{
   const save = vi.fn(denied)
-  const user = mount(<Investigation scope="admin" id="case" service={{close:save,history:async flagId=>[
+  const user = mount(<Investigation scope="admin" id="case" service={{close:save,history:async flagId=>({id:flagId,resolvedAt:null,notes:[
     {id:'1',flagId,note:'Checked timing',createdAt:'2026-12-20T00:00:00Z'},
-  ]}}/>)
+  ]})}}/>)
   await user.click(screen.getByText('Investigation history'))
   await user.click(await screen.findByText('Close flag case'))
   await submit(user)
