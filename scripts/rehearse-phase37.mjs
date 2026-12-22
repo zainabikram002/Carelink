@@ -85,6 +85,22 @@ try {
      await client.query("select set_config('carelink.test_case',$1,false)",[scenario])
      await check('supabase/tests/a_admin_confirmation.sql')
    }
+   if(process.argv.includes('--phase39-d')){
+     const source='14afe804255791cf4b310a8e3b43752a69c930c0:supabase/tests/d_admin_confirmation.sql'
+     const fixture=execFileSync('git',['show',source],{encoding:'utf8'})
+     for(const scenario of ['flag','hospital','laboratory','expired','stale','bounds']){
+       await client.query("select set_config('carelink.test_case',$1,false)",[scenario])
+       try {
+         await client.query(fixture)
+         console.log('PASS D admin',scenario)
+         passed++
+       } catch(error) {
+         console.error('FAIL D admin',scenario,error.code,error.message)
+         await client.query('rollback')
+         failed++
+       }
+     }
+   }
    await check('supabase/tests/a_security.sql')
    await check('supabase/tests/a_emergency_identity.sql')
    await check('supabase/tests/a_doctor_continuation.sql')

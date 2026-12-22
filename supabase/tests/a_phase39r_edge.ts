@@ -57,6 +57,10 @@ Deno.test('patient service requires enabled gate and seven server arguments',asy
         return {patientId:id,carelinkId:'CL-TEST-AAAA'}
       },
     })
+    const preflight=await handler(new Request(portal,{method:'OPTIONS',headers:{origin:portal}}))
+    assert.equal(preflight.status,enabled?204:403)
+    if(enabled) for(const header of ['apikey','x-client-info','idempotency-key','authorization'])
+      assert.ok(preflight.headers.get('Access-Control-Allow-Headers')?.includes(header))
     assert.equal((await handler(post(input))).status,enabled?201:403)
     assert.equal(called,enabled)
   }
