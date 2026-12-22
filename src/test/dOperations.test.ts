@@ -72,3 +72,20 @@ test('policy projection accepts only valid enrollment metadata',async()=>{
   expect(rpc).toHaveBeenCalledWith('a_admin_get_operation_policies',{})
   await expect(actions.policy!.read()).rejects.toThrow()
 })
+
+test.each(['hospital','laboratory'] as const)('requires an active receipt for %s reactivation',async organizationType=>{
+  const {actions,reply,rpc}=fixture()
+  const operation={...org,organizationType,expectedStatus:'suspended',status:'active'} as const
+  reply({organizationType,organizationId:id,status:'suspended'})
+  await expect(actions.organization!(operation,'test-only')).rejects.toMatchObject({code:'REAUTH_REQUIRED'})
+  reply({organizationType,organizationId:id,status:'active'})
+  await actions.organization!(operation,'test-only')
+  expect(rpc).toHaveBeenLastCalledWith('a_prepare_admin_operation',{p_operation:operation})
+})
+test('unsupported numeric settings never prepare a challenge',async()=>{
+  const {actions,rpc,invoke}=fixture()
+  const input={kind:'platform_setting',key:'login_attempts',expectedValue:5,value:4,reason:'Fictional change'}
+  await expect(actions.organization!(input as never,'test-only')).rejects.toMatchObject({code:'VALIDATION_FAILED'})
+  expect(rpc).not.toHaveBeenCalled()
+  expect(invoke).not.toHaveBeenCalled()
+})

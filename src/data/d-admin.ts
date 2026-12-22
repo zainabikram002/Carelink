@@ -1,7 +1,7 @@
 import type { AdminOperation as AOperation } from './supabase/a'
 
 // Only actions with verified inputs. Publication requires authoritative policy content.
-export type AdminOperation = Exclude<AOperation,{kind:'policy_version'}>
+export type AdminOperation = Extract<AOperation,{kind:'organization_status'|'investigation_close'}>
 type WithoutReason<T> = T extends unknown ? Omit<T,'reason'> : never
 export type Change = WithoutReason<AdminOperation>
 export type Submit = (operation:AdminOperation, password:string)=>Promise<void>

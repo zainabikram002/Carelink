@@ -55,7 +55,43 @@ declare
   receipt jsonb;
   op jsonb;
 begin
-  if scenario='flag' then
+  if scenario='bounds' then
+    -- A 155100 only. Prepare challenges without committing any settings.
+    declare
+      rule record;
+      candidate int;
+      op jsonb;
+      rules jsonb;
+    begin
+      insert into public.platform_settings(key,value) values
+        ('access_idle_minutes','2'),('emergency_minutes','2'),('login_attempts','2'),('evidence_mib','2');
+      set local role authenticated;
+      perform pg_temp.claims(4);
+      begin
+        perform public.a_admin_get_operation_settings();
+        raise exception 'Hospital Admin can read settings';
+      exception when others then if sqlerrm <> 'FORBIDDEN' then raise; end if; end;
+      perform pg_temp.claims(5);
+      rules:=public.a_admin_get_operation_settings();
+      assert jsonb_array_length(rules)=4;
+      for rule in select * from (values ('access_idle_minutes',15),('emergency_minutes',120),
+        ('login_attempts',5),('evidence_mib',10)) r(key,cap)
+      loop
+        assert rules @> jsonb_build_array(jsonb_build_object('key',rule.key,'min',1,'max',rule.cap,'value',2));
+        op:=jsonb_build_object('kind','platform_setting','key',rule.key,
+          'expectedValue',2,'reason','Disposable boundary check');
+        foreach candidate in array array[0,1,rule.cap,rule.cap+1] loop
+          begin
+            perform public.a_prepare_admin_operation(op || jsonb_build_object('value',candidate));
+            assert candidate in (1,rule.cap);
+          exception when raise_exception then
+            assert sqlerrm='VALIDATION_FAILED' and candidate in (0,rule.cap+1),sqlerrm;
+          end;
+        end loop;
+      end loop;
+    end;
+    return;
+  elsif scenario='flag' then
     op:=jsonb_build_object('kind','investigation_close','flagId',pg_temp.uid(801),
       'expectedResolvedAt',null,'reason','Review completed');
   elsif scenario in ('hospital','laboratory','stale','expired') then
@@ -102,10 +138,38 @@ begin
   exception when insufficient_privilege then assert sqlerrm='REAUTH_REQUIRED'; end;
   reset role;
   if scenario='flag' then
+    assert receipt->'result'=jsonb_build_object('flagId',pg_temp.uid(801),'resolved',true);
     perform pg_temp.claims(5);
     set local role authenticated;
+    assert public.a_admin_get_investigation(pg_temp.uid(801))->>'resolvedAt' is not null;
     assert public.a_admin_get_investigation(pg_temp.uid(801))->'notes'->0->>'note'='Review completed';
   else
+    assert receipt->'result'=jsonb_build_object('organizationId',op->'organizationId',
+      'organizationType',scenario,'status','suspended');
+    assert exists(select from carelink_private.logins
+      where id=pg_temp.uid(case when scenario='hospital' then 104 else 106 end) and ended_at is not null);
+
+    -- Reactivation needs a new challenge and fresh login. Old staff sessions stay revoked.
+    op:=op || jsonb_build_object('expectedStatus','suspended','status','active');
+    perform pg_temp.claims(5);
+    set local role authenticated;
+    challenge:=(public.a_prepare_admin_operation(op)->>'operationId')::uuid;
+    reset role;
+    insert into auth.sessions(id,user_id) values(pg_temp.uid(206),pg_temp.uid(5));
+    insert into carelink_private.logins(id,user_id,site,role,expires_at,created_at)
+      values(pg_temp.uid(206),pg_temp.uid(5),'admin','main_admin',now()+interval '10 minutes',clock_timestamp());
+    set local role service_role;
+    perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+    receipt:=public.a_confirm_admin_operation(pg_temp.uid(105),pg_temp.uid(206),challenge);
+    reset role;
+    assert receipt->>'ok'='true' and receipt->>'operationId'=challenge::text;
+    assert receipt->'result'=jsonb_build_object('organizationId',op->'organizationId',
+      'organizationType',scenario,'status','active');
+    if scenario='hospital' then
+      assert (select account_status='active' from hospitals where id=pg_temp.uid(30));
+    else
+      assert (select account_status='active' from laboratories where id=pg_temp.uid(32));
+    end if;
     assert exists(select from carelink_private.logins
       where id=pg_temp.uid(case when scenario='hospital' then 104 else 106 end) and ended_at is not null);
   end if;
