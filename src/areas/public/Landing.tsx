@@ -13,16 +13,16 @@ export function Landing({ signInHref = '/signin' }: { signInHref?: string }) {
   return (
     <div className="min-h-screen bg-paper text-ink">
       <a href="#how" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-white focus:p-2">Skip to content</a>
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-5">
+      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-5 sm:py-5">
         <Brand />
-        <nav aria-label="Main" className="hidden gap-8 text-[14px] font-semibold text-ink md:flex"><a href="#how" className="hover:text-teal-dark">How it works</a><a href="#hospitals" className="hover:text-teal-dark">Hospitals</a><a href="#privacy" className="hover:text-teal-dark">Privacy</a><a href="#features" className="hover:text-teal-dark">Features</a></nav>
+        <nav aria-label="Main" className="order-last flex w-full flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-ink lg:order-none lg:w-auto lg:gap-8"><a href="#how" className="hover:text-teal-dark">How it works</a><a href="#hospitals" className="hover:text-teal-dark">Hospitals</a><a href="#privacy" className="hover:text-teal-dark">Privacy</a><a href="#features" className="hover:text-teal-dark">Features</a></nav>
         <a href={signInHref} className="rounded-control bg-navy px-4 py-2.5 text-[14px] font-semibold text-white hover:bg-ink">Sign in or create account</a>
       </header>
       <main>
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-14 md:grid-cols-2 md:py-20">
           <div>
             <p className="mb-4 flex items-center gap-2 text-[13px] font-bold text-teal-dark"><span className="h-2 w-2 rounded-full bg-teal" aria-hidden />Connected health records</p>
-            <h1 className="text-5xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">One medical history. <span className="text-teal-dark">Every provider.</span></h1>
+            <h1 className="text-4xl sm:text-5xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">One medical history. <span className="text-teal-dark">Every provider.</span></h1>
             <p className="mt-5 max-w-md text-[17px] text-muted">CareLink brings your records together across participating hospitals and verified clinics, and keeps access in your hands.</p>
             <div className="mt-7 flex flex-wrap gap-3"><a href={signInHref} className="rounded-control bg-navy px-5 py-3 font-semibold text-white hover:bg-ink">Get started</a><a href="#how" className="rounded-control border border-line bg-white px-5 py-3 font-semibold text-navy hover:bg-ice">See how it works</a></div>
             <p className="mt-6 max-w-md text-[13px] text-muted">CareLink organises and shares records written by clinicians. It does not diagnose or recommend treatment.</p>

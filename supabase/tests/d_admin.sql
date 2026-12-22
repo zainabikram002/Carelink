@@ -86,6 +86,9 @@ begin
 end $$;
 select pg_temp.bind(3,'portal','doctor'),pg_temp.bind(4,'admin','hospital_admin'),
  pg_temp.bind(5,'admin','main_admin'),pg_temp.bind(9,'admin','hospital_admin');
+insert into public.security_flags(id,kind,resolved_at) values
+ (pg_temp.uid(801),'emergency_review',null),
+ (pg_temp.uid(802),'emergency_review',now());
 set local role authenticated;
 do $$
 declare r uuid; c uuid;
@@ -110,6 +113,14 @@ begin
       or q - array['id','name','kind','status','invitation','doctorId','department',
                    'registration','licence','createdAt']::text[] <> '{}'::jsonb
  ) then raise exception 'unexpected hospital verification fields'; end if;
+ begin
+   perform add_investigation_note('security_flag',pg_temp.uid(801),'Outside scope');
+   raise exception 'hospital wrote an investigation note';
+ exception when others then if sqlerrm <> 'FORBIDDEN' then raise; end if; end;
+ begin
+   perform d_dashboard('emergency');
+   raise exception 'hospital read platform emergency feed';
+ exception when others then if sqlerrm <> 'FORBIDDEN' then raise; end if; end;
  if exists(select from d_feed_signal) then raise exception 'hospital sees signal'; end if;
  if d_dashboard('queue')::text like '%'||r||'%' then raise exception 'queue leaked'; end if;
  perform d_dashboard('hospital');
@@ -135,6 +146,19 @@ begin
    select from jsonb_array_elements(d_dashboard('queue')) q
    where q - array['id','kind','name','status','createdAt']::text[] <> '{}'::jsonb
  ) then raise exception 'unexpected main admin verification fields'; end if;
+ if not exists(select from jsonb_array_elements(d_directory('flags')) f where
+   f->>'id'=pg_temp.uid(801)::text and f->>'status'='open') or
+   exists(select from jsonb_array_elements(d_directory('flags')) f where
+   f->>'id'=pg_temp.uid(802)::text or f - array['id','name','status']::text[] <> '{}'::jsonb)
+ then raise exception 'unsafe flag listing'; end if;
+ begin
+   perform add_investigation_note('security_flag',pg_temp.uid(802),'Closed case');
+   raise exception 'closed flag accepted a note';
+ exception when others then if sqlerrm <> 'VALIDATION_FAILED' then raise; end if; end;
+ perform add_investigation_note('security_flag',pg_temp.uid(801),'Reviewed notification timing');
+ if exists(select from jsonb_array_elements(d_dashboard('activity')) a where
+   a - array['id','actorUserId','action','createdAt']::text[] <> '{}'::jsonb)
+ then raise exception 'unexpected activity content'; end if;
  perform review_clinic_application(c,'approve','');
  perform review_clinic_application(c,'suspend','Review needed');
  perform review_clinic_application(c,'reinstate','Review completed');
@@ -142,6 +166,9 @@ begin
 end $$;
 reset role;
 do $$ begin
+ if not exists(select from investigation_notes where entity_id=pg_temp.uid(801)
+   and author_user_id=pg_temp.uid(5) and note='Reviewed notification timing')
+ then raise exception 'missing scoped investigation note'; end if;
  if not exists(select from clinic_locations where name='Demo clinic' and account_status='active') then
  raise exception 'clinic missing'; end if;
 end $$;

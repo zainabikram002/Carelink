@@ -1,5 +1,21 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.8R-D · D review ready, shared operations pending
+
+Published reviewed 6a320e9 on feature/phase38-d. Added pending verification counts with direct queue links, a fresh case check before displaying transferred evidence, shorter-session expiry handling and denied-preview keyboard coverage. See PHASE38_D.md for the corrected migration range and outstanding A/C decisions.
+
+Strict TypeScript and ESLint passed. Vitest 317 passed including 71 D also run separately. Local Chromium passed 32 mock, 7 intercepted and one additional intercepted denial test at 320px. Both builds, 4 artifact checks, 4 release checks and both unchanged strict checks passed with zero foreign modules. Local synthetic PDF page 2 rendered under the Admin CSP. Hosted signing, live delivery and live role revocation remain unverified. Tailwind warned about the nested booking SQL test dependencies.
+
+With D source over each isolated A/C snapshot (3f53e5e and a6c3652), both strict checks and 5 focused tests passed per snapshot. Disposable PostgreSQL with the 3f53e5e additions passed 13 checks on 35 inputs, including booking contention, evidence authorization and doctor workplace identifiers. RLS enabled on 41/41 public tables. No merge, new migration, deployment or hosted service change.
+
+## Phase 3.8D · Local review ready, release pending A/C
+
+Branch feature/phase38-d from verified cf5c3f80766ebfcd2735238632df4009ba0bf8a0. Commits 596a3dd and 10a4bed implement doctor evidence viewing, audit and emergency filters, flag and organization directory improvements and mobile navigation. See PHASE38_D.md for the migration reservation, security assumptions and owner requests. No new migration. No hosted verification.
+
+- Node 24, local Chromium. Clean offline dependency install with scripts disabled, strict types, ESLint, 316 Vitest (70 D separately), 32 mock and 7 intercepted browser tests passed. An initial direct import lint failure and an exact-label timeout were corrected and rerun. Use the shared queue adapter and select Verification by accessible combobox role.
+- Both production builds, 4 artifact assertions, unchanged strict checks (34 Portal and 7 Admin chunks, zero foreign modules), 4 offline release checks passed. Tailwind warns about scanning nested booking test dependencies. Locally verified page 2 of a synthetic two-page PDF with the production worker and CSP. No live signed document retrieval.
+- Disposable PostgreSQL 19 combined rehearsal passed 11 checks with 33 inputs and RLS on 41/41 public tables. Included D investigation note authorization and metadata checks and A evidence restrictions. Standalone C passed 33 groups including 500 slot races. No persistent hospital delivery verified.
+
 ## Phase 3.7D · Feature review ready, combined release blocked
 
 Started from c0d8f79. Existing Escape and focus handling passed before changes. Added Main Admin keyboard coverage and Manrope assertions, applied shared heading typography, gated the D shell demo label and improved permission, audit and feed feedback. Reviewed loading, empty, error and denial states. No A auth, shared composition, C booking or checker changes.

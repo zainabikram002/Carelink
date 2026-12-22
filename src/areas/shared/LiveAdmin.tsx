@@ -1,3 +1,4 @@
+import { Evidence } from '../admin/Evidence'
 import { Schedule } from '../hospital/Schedule'
 import { Directory } from '../admin/Directory'
 import { useState, useEffect, useRef } from 'react'
@@ -45,6 +46,7 @@ function Review({row}: {row: QueueRow}) {
     {row.kind==='affiliation' && <p>{row.invitation?'Hospital invitation':'Doctor request'}{row.department && ' · '+row.department}</p>}
     <p>{row.registration} {fmtDateTime(row.createdAt)} · {row.status.replace('_',' ')}</p>
     {row.registration && row.licence !== 'approved' && <p className="text-warn-ink">Licence unverified. Approval alone does not grant access.</p>}
+    {row.kind==='doctor' && <Evidence row={row}/>}
     {waiting ? <p>Waiting for the doctor to accept.</p> : row.status !== 'info_requested' && <>
       <Input maxLength={1000} aria-label={'Review note for '+row.name} placeholder="Reason for decision" value={note} onChange={e=>setNote(e.target.value)} />
       <div className="flex gap-2 flex-wrap">{allowedDecisions(row.status).map(d =>
@@ -61,6 +63,9 @@ function Audit({scope}:{scope:string}) {
   const change = useAction()
   const events = useQuery({queryKey:['admin',scope,'events'],queryFn:api.admin.getEmergencyFeed,refetchInterval:5000})
   const [filter,setFilter] = useState('')
+  const [status,setStatus] = useState('')
+  const [actor,setActor] = useState('')
+  const visible = events.data?.filter(e=>!status || e.status===status)
   const last = useRef<string>()
   const toast = useToast()
   const {refetch} = events
@@ -73,19 +78,32 @@ function Audit({scope}:{scope:string}) {
     last.current=newest?.id ?? ''
   },[events.data,toast])
   const activity = useQuery({queryKey:['admin',scope,'activity'],queryFn:api.admin.listActivity})
+  const matching = activity.data?.filter(a=>
+    (!actor || (actor==='system' ? !a.actorUserId : a.actorUserId===actor)) &&
+    a.action.toLowerCase().includes(filter.trim().toLowerCase()))
   const log = useQuery({queryKey:['admin',scope,'log'],queryFn:()=>api.audit.verifyAuditChain(null,null)})
   return <div className="space-y-4 min-w-0 [overflow-wrap:anywhere]">
     <h2 className="font-bold">Emergency monitoring · refreshes every five seconds</h2>
+    <div className="flex flex-wrap items-center gap-3">
+      <label>Review state <select className="rounded-control border border-line p-2" value={status} onChange={e=>setStatus(e.target.value)}>
+        <option value="">All events</option>
+        <option value="awaiting_review">Awaiting review</option>
+        <option value="reviewed_ok">Reviewed</option>
+        <option value="flagged">Flagged</option>
+      </select></label>
+      <Link className="underline" to="/admin/flags">Investigate security flags</Link>
+    </div>
+    {!events.error && !!events.data?.length && !visible?.length && <p role="status">No events in this state.</p>}
     {events.isLoading && <p role="status">Loading events…</p>}
     {!events.error && events.data?.length===0 && <p>No emergency events.</p>}
     {change.isSuccess && <p role="status">Review saved.</p>}
-    {!events.error && events.data?.map(e=><article className={'border rounded-card p-4 space-y-2 '+(e.status==='awaiting_review'?'border-danger bg-danger-soft':'border-line bg-white')} key={e.id}>
-      <p>{e.patientMaskedId} · {fmtDateTime(e.openedAt)} · {e.status}</p>
+    {!events.error && visible?.map(e=><article className={'border rounded-card p-4 space-y-2 '+(e.status==='awaiting_review'?'border-danger bg-danger-soft':'border-line bg-white')} key={e.id}>
+      <p>{e.patientMaskedId} · {fmtDateTime(e.openedAt)} · {e.status.replaceAll('_',' ')} · Doctor {e.doctorUserId?.slice(-8) || 'unavailable'}</p>
       {e.status==='awaiting_review' && <>
-        <Input aria-label="Review reason" value={notes[e.id]??''} onChange={v=>setNotes({...notes,[e.id]:v.target.value})}/>
+        <Input maxLength={1000} aria-label={'Review reason for '+e.patientMaskedId} placeholder="Reason required to flag" value={notes[e.id]??''} onChange={v=>setNotes({...notes,[e.id]:v.target.value})}/>
         {(['reviewed_ok','flagged'] as const).map(outcome=><Button key={outcome}
           disabled={change.isPending || (outcome==='flagged' && !notes[e.id]?.trim())}
-          onClick={()=>change.mutate(()=>api.access.reviewEmergencyEvent(e.id,outcome,notes[e.id]??''))}>
+          onClick={()=>change.mutate(()=>api.access.reviewEmergencyEvent(e.id,outcome,notes[e.id]?.trim()??''))}>
           {outcome==='flagged'?'Flag':'Mark reviewed'}</Button>)}
       </>}
     </article>)}
@@ -97,16 +115,23 @@ function Audit({scope}:{scope:string}) {
     {log.error && <p role="alert">Verification unavailable. Select Verify now to retry.</p>}
     {change.error && <p role="alert">Review could not be saved. Check your access and try again.</p>}
     <Input type="search" aria-label="Search actions" placeholder="Search audit actions" value={filter} onChange={e=>setFilter(e.target.value)}/>
+    {!activity.error && !!activity.data?.length && <label>Actor <select className="max-w-full rounded-control border border-line p-2" value={actor} onChange={e=>setActor(e.target.value)}>
+      <option value="">All actors</option>
+      {[...new Set(activity.data.map(a=>a.actorUserId || 'system'))].map(id=>
+        <option key={id} value={id}>{id==='system'?'System':'User '+id.slice(-8)}</option>)}
+    </select></label>}
     {activity.isLoading && <p role="status">Loading audit activity…</p>}
-    {!activity.error && !!activity.data?.length && !activity.data.some(a=>a.action.toLowerCase().includes(filter.toLowerCase())) && <p>No matching actions.</p>}
+    {!activity.error && !!activity.data?.length && !matching?.length && <p>No matching actions.</p>}
     {!activity.error && activity.data?.length===0 && <p>No activity.</p>}
-    {!activity.error && activity.data?.filter(a=>a.action.toLowerCase().includes(filter.toLowerCase())).map(a=><p key={a.id}>{fmtDateTime(a.createdAt)} · {a.action}</p>)}
+    {!activity.error && matching?.map(a=><p key={a.id}>{fmtDateTime(a.createdAt)} · {a.action} · {a.actorUserId?'User '+a.actorUserId.slice(-8):'System'}</p>)}
   </div>
 }
 
 export function eligible(row: QueueRow): row is QueueRow & {doctorId:string} {
   return row.kind==='affiliation' && row.status==='approved' && row.licence==='approved' && !!row.doctorId
 }
+
+const verificationTypes = [['doctor','Doctors'],['hospital','Hospitals'],['laboratory','Laboratories'],['clinic','Private clinics']] as const
 
 export function LiveAdmin() {
   const {session,signOut} = useSession()
@@ -125,7 +150,7 @@ export function LiveAdmin() {
   const [email,setEmail] = useState('')
   const invite = useAction()
   const stats = useQuery({queryKey:['admin',scope,'stats'],enabled:path===root,queryFn:hospital?api.admin.getHospitalStats:api.admin.getPlatformStats})
-  const queue = useQuery({queryKey:['admin',scope,'queue'],queryFn:listAdminQueue,refetchInterval:30000,enabled:path===nav[1]?.to || (hospital && (path==='/hospital/schedules'||path===root))})
+  const queue = useQuery({queryKey:['admin',scope,'queue'],queryFn:listAdminQueue,refetchInterval:30000,enabled:path===nav[1]?.to || path===root || (hospital && path==='/hospital/schedules')})
   const [params,setParams] = useSearchParams()
   const requested = params.get('kind')
   const kind = requested==='hospital'||requested==='clinic'||requested==='laboratory'?requested:'doctor'
@@ -147,6 +172,17 @@ export function LiveAdmin() {
         {stats.data && !stats.error && !Object.keys(stats.data).length && <p>No statistics available.</p>}
         {!stats.error && Object.entries(stats.data??{}).map(([k,v])=><StatCard key={k} label={k.replaceAll('_',' ')} value={v}/>)}
       </div>}
+      {!hospital && path===root && <section aria-label="Pending verifications" className="rounded-card border border-line bg-white p-4 space-y-3">
+        <h2 className="font-bold">Pending verifications</h2>
+        {queue.isLoading && <p role="status">Loading queue…</p>}
+        {queue.error && <div role="alert">Queue unavailable. <Button onClick={()=>void queue.refetch()}>Retry queue</Button></div>}
+        {!queue.error && queue.data && <div className="grid gap-3 sm:grid-cols-2">
+          {verificationTypes.map(([key,label])=>
+            <Link className="flex justify-between gap-2 rounded-control bg-paper p-3 hover:bg-ice" key={key} to={'/admin/verification?kind='+key}>
+              {label}<strong>{queue.data.filter(row=>row.kind===key && row.status==='pending').length}</strong>
+            </Link>)}
+        </div>}
+      </section>}
       {path===nav[1]?.to && <>
         {hospital && <form className="flex flex-wrap gap-2" onSubmit={e=>{
           e.preventDefault()
@@ -158,22 +194,23 @@ export function LiveAdmin() {
         {invite.error && <p role="alert">Invitation could not be sent. Check the email and your access.</p>}
         {invite.isSuccess && <p role="status">Invitation sent.</p>}
         {!hospital && <div role="group" aria-label="Verification type" className="flex flex-wrap gap-2">
-          {([['doctor','Doctors'],['hospital','Hospitals'],['laboratory','Laboratories'],['clinic','Private clinics']] as const).map(([key,label])=>
+          {verificationTypes.map(([key,label])=>
             <Button key={key} aria-pressed={kind===key} variant={kind===key?'primary':'secondary'} onClick={()=>setParams({kind:key})}>{label}</Button>)}
         </div>}
-        {!hospital && (kind==='doctor'||kind==='clinic') && <p className="text-sm text-muted">
+        {!hospital && kind==='doctor' && <p className="text-sm text-muted">Check each document before approval. Defer the decision if access is unavailable.</p>}
+        {!hospital && kind==='clinic' && <p className="text-sm text-muted">
           Professional evidence preview is unavailable. Defer decisions that require document checks.</p>}
         {queue.isLoading && <p role="status">Loading queue…</p>}
         {queue.error && <div role="alert">Queue unavailable. <Button onClick={()=>void queue.refetch()}>Retry</Button></div>}
         {!queue.error && rows?.length===0 && <p>Queue is empty.</p>}
-        {!queue.error && rows?.map(row=><Review row={row} key={row.id+row.status}/>)}
+        {!queue.error && rows?.map(row=><Review row={row} key={scope+row.kind+row.id+row.status}/>)}
       </>}
       {hospital && (path==='/hospital/schedules'||path===root) && <>
         {queue.isLoading && <p role="status">Loading doctors…</p>}
         {queue.isError ? <div role="alert">Doctor list unavailable. <Button onClick={()=>void queue.refetch()}>Retry</Button></div> :
           queue.data && <Schedule summary={path===root} doctors={queue.data.filter(eligible).map(row=>({id:row.doctorId,name:row.name}))}/>}
       </>}
-      {!hospital && path==='/admin/audit' && <Audit scope={scope}/>}
+      {!hospital && path==='/admin/audit' && <Audit key={scope} scope={scope}/>}
       {!hospital && (["hospital","laboratory","people","flags"] as const).map(section=>path==="/admin/"+section && <Directory section={section} key={section} scope={scope}/>)}
     </div>
   </SidebarLayout>
