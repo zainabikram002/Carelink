@@ -26,23 +26,23 @@ The source SQL is preserved byte-for-byte under `supabase/migration-sources/`; t
 
 ## Review-only entry owner approvals
 
-The input ledger marks 11 Phase 3.9 inputs `review-only`. Only the 154000 entry has explicit A and D approval recorded in `docs/PROGRESS_A.md` and `docs/PROGRESS_D.md`. The others remain pending a written owner review; Fatima's approval to prepare the four C P0 draft inputs does not change these separate ledger statuses.
+The input ledger marks 11 Phase 3.9 inputs `review-only`. A has now completed source-owner review of all A-owned entries on this exact package and approves their promotion to staging. The 154000 entry also has recorded A and D approval. Approval is for promotion preparation only; it does not authorize hosted application or feature activation. Cross-module acknowledgements below remain necessary before calling all entries fully promoted.
 
 | Version | Migration | Required owner review | Evidence/status |
 | --- | --- | --- | --- |
-| 20261222154000 | `review_phase39_hospital_delivery` | A, D | A and D approval recorded; ledger promotion still needs coordinator recording |
-| 20261222155000 | `a_patient_registration` | A, B | Pending recorded sign-off on A/B transaction and hosted enrollment dependencies |
-| 20261222155100 | `a_admin_confirmation` | A, D | Pending recorded sign-off |
-| 20261222155300 | `a_emergency_identity` | A, C | Pending recorded sign-off |
-| 20261222155400 | `a_doctor_evidence` | A, C | Pending recorded sign-off and scanner dependency acknowledgement |
-| 20261222155500 | `a_emergency_category_binding` | A, C, D | Pending recorded sign-off |
-| 20261222155600 | `a_hospital_emergency_updates` | A, D | Pending recorded sign-off |
-| 20261222155700 | `a_runtime_policy` | A, D | Pending recorded sign-off; numeric editing remains off |
+| 20261222154000 | `review_phase39_hospital_delivery` | A, D | A and D approval recorded |
+| 20261222155000 | `a_patient_registration` | A, B | A approval recorded; B's promotion acknowledgement still required |
+| 20261222155100 | `a_admin_confirmation` | A, D | A approval recorded; D's promotion acknowledgement still required |
+| 20261222155300 | `a_emergency_identity` | A, C | A approval recorded; C's interface acknowledgement still required |
+| 20261222155400 | `a_doctor_evidence` | A, C | A approval recorded; C acknowledgement and trusted-scanner dependency remain |
+| 20261222155500 | `a_emergency_category_binding` | A, C, D | A approval recorded; C/D acknowledgements still required |
+| 20261222155600 | `a_hospital_emergency_updates` | A, D | A approval recorded; D's promotion acknowledgement still required |
+| 20261222155700 | `a_runtime_policy` | A, D | A approval recorded; D acknowledgement still required; numeric editing remains off |
 | 20261222156000 | `b_patient_enrollment_contract_correction` | A, B | Pending recorded sign-off |
 | 20261222156100 | `b_carelink_id_format` | A, B | Pending recorded sign-off |
 | 20261222156200 | `b_minimal_enrollment_receipt` | A, B | Pending recorded sign-off for upgrade, privacy and retention |
 
-Approval should be added to this document by Fatima after receiving the owners' exact SHA/version acknowledgements. Until then this is a rehearsable candidate, not a fully approved hosted plan.
+The A sign-off is based on code review plus the two successful disposable rehearsals below. Fatima should add each remaining cross-module acknowledgement to this document against the exact branch SHA. Until then this is a rehearsed candidate, not a fully approved hosted plan.
 
 ## Integrity and rehearsal
 
@@ -54,13 +54,20 @@ node scripts/promote-hosted-migrations.mjs
 
 It checks the 53 original ledger digests, verifies the eight exact source versions and composes one cutover migration. It then checks the resulting 46 deployable migration files. The command was run twice successfully, confirming the generated package is repeatable and its output is stable.
 
-Disposable SQL command:
+Disposable SQL commands:
 
 ```powershell
 node scripts/rehearse-phase37.mjs --phase38 --phase39 --phase39-d
+node scripts/rehearse-promoted-migrations.mjs --phase38 --phase39 --phase39-d --promoted-deployment
 ```
 
-Observed result: PostgreSQL 19.0 on Windows; `COUNTS {"inputs":53,"passed":39,"failed":0}`. This included RLS 41/41, the B receipt test, A/B registration retry and rollback, seven admin scenarios, six D authorization scenarios, seed, booking contention, doctor ticket contention, and the default-off doctor report gate. The SQL assertions all completed successfully. The existing runner then remained waiting in Windows embedded-PostgreSQL shutdown after printing its final counts; it was interrupted during cleanup, so its shell exit status was 1 rather than a clean 0. No SQL assertion failed, but the runner's shutdown/cleanup exit remains a harness limitation to fix or independently close before treating this as a clean full-process pass. This local rehearsal used disposable test-only bootstrap/storage fixtures and did not write hosted Supabase.
+Observed results on PostgreSQL 19.0 / Windows:
+
+- Source-order rehearsal: **53 inputs, 39 groups passed, 0 failed, process exit 0**. `a_enrollment.sql` and `a_trusted_enrollment.sql` passed before the later Phase 3.9 confirmation guards, where their unconfirmed-request fixtures belong.
+- Exact deployment-directory rehearsal: **46 deployable files applied in sorted order, 33 final-state groups passed, 0 failed, process exit 0**. This included RLS 41/41, B receipt regression, A/B registration replay/conflict/rollback, admin scenarios, D authorization scenarios, seed, booking and doctor-ticket contention, and default-off doctor report gate. The two historical enrollment fixtures are intentionally excluded after the later confirmation guard; they pass in the source-order run above.
+- Shutdown: replaced the library's unbounded Windows `exit` wait with a bounded process-tree kill and child-close wait. Both commands exited cleanly; no disposable PostgreSQL process or temp cluster remained.
+
+The exact composite file applied in the deployment-directory run is byte-identical to the output of `scripts/stage-report-migrations.mjs`. Both runs used test-only local bootstrap/storage fixtures and did not connect to hosted Supabase.
 
 For hosted review, after approval of the 11 entries and a fresh backup/recovery check, use `supabase migration list --remote` and `supabase db push --dry-run --remote` from this exact branch. Compare its output to `HOSTED_DEPLOYABLE_MIGRATIONS.csv`; verify the one atomic 20261219122700 migration appears, and no component is separately listed. Do not use `migration repair`, `--include-all`, `--include-seed` or `--yes`. The actual `db push --remote` remains a separate operation requiring Fatima's explicit approval. No linked remote dry-run was executed because the project reference and signed-in CLI access have not been provided in this task.
 

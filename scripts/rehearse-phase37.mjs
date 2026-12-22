@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
 import { randomUUID, createHash } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { checkBookingRace } from '../supabase/tests/a_booking_race.mjs'
 import { checkDoctorReportRace } from '../supabase/tests/a_report_race.mjs'
 const port=await new Promise((resolve,reject)=>{const s=createServer();s.on('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});})
@@ -138,4 +138,4 @@ try {
    console.log('Default-off gate preserved',(await client.query('select enabled from carelink_private.a_doctor_report_gate')).rows[0])
  } else { throw Error('Expected local synthetic seed SQL; no race tests executed') }
 } catch(e){console.error('REHEARSAL STOPPED',e.code??'',e.message);failed++}
-finally {console.log('COUNTS',JSON.stringify({inputs,passed,failed}));for(const c of extras)await c.end().catch(()=>{});if(client)await client.end().catch(()=>{});if(started)await pg.stop().catch(()=>{});await rm(dir,{recursive:true,force:true}); if(failed)process.exitCode=1}
+finally {console.log('COUNTS',JSON.stringify({inputs,passed,failed}));for(const c of extras)await c.end().catch(()=>{});if(client)await client.end().catch(()=>{});if(started&&pg.process?.pid){const child=pg.process;const closed=new Promise(resolve=>child.once('close',resolve));const killer=spawn('taskkill',['/pid',String(child.pid),'/f','/t'],{stdio:'ignore'});await new Promise(resolve=>killer.once('close',resolve));await Promise.race([closed,new Promise(resolve=>setTimeout(resolve,10000))]);pg.process=undefined;}await rm(dir,{recursive:true,force:true}); if(failed)process.exitCode=1}
