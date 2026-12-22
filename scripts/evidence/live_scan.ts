@@ -7,7 +7,7 @@ Deno.test('a real Windows provider scans the same bytes received by the Edge gat
   const token=crypto.randomUUID(),workerToken=crypto.randomUUID()
   const worker=scanner({enabled:true,token:workerToken},scanWithDefender)
   let scanned=false
-  const gateway=scanGateway({enabled:true,token,workerToken,endpoint:'https://scanner.invalid/'},
+  const gateway=scanGateway({enabled:true,token,workerToken,limitBytes:async()=>10485760,endpoint:'https://scanner.invalid/'},
     async (url,options)=>{
       assert.equal(new Headers(options?.headers).get('authorization'),'Bearer '+workerToken)
       const request=new Request(url,options)

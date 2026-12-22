@@ -46,11 +46,13 @@ export function scanner(config: ScanConfig, inspect: (file: Evidence) => Promise
   }
 }
 
-export function scanGateway(config: ScanConfig & { endpoint: string; workerToken: string }, send = fetch) {
+export function scanGateway(config: ScanConfig & { endpoint: string; workerToken: string; limitBytes: () => Promise<number> }, send = fetch) {
   return scanner(config, async file => {
     const endpoint = new URL(config.endpoint)
     if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search ||
         endpoint.hash || config.workerToken.length < 32 || config.workerToken === config.token) return false
+    const maximum = await config.limitBytes()
+    if (!Number.isSafeInteger(maximum) || maximum > limit || maximum < file.bytes.byteLength) return false
     const response = await send(endpoint, {
       method:'POST', redirect:'error', signal:AbortSignal.timeout(15000),
       headers:{ authorization:'Bearer ' + config.workerToken, 'Content-Type':file.mime },

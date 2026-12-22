@@ -64,6 +64,12 @@ begin
     perform public.a_open_emergency(r);
     raise exception 'declaration bypass';
   exception when raise_exception then assert sqlerrm='VALIDATION_FAILED'; end;
+  reset role;
+  insert into public.platform_settings(key,value) values ('access_idle_minutes','3'),('emergency_minutes','30');
+  assert carelink_private.a_runtime_limit('access_idle_minutes')=15;
+  assert carelink_private.a_runtime_limit('emergency_minutes')=120;
+  insert into carelink_private.a_runtime_policy_approvals values ('access_idle_minutes',1,15),('emergency_minutes',1,120);
+  set local role authenticated;
   sid:=(public.a_open_emergency(args||r)->>'id')::uuid;
   v:=public.a_recover_emergency(sid);
   assert v->>'patientRef'=pg_temp.uid(41)::text and v->>'status'='active';
@@ -72,6 +78,8 @@ begin
     raise exception 'replay';
   exception when raise_exception then assert sqlerrm='IDENTITY_MISMATCH'; end;
   reset role;
+  assert (select expires_at-started_at=interval '30 minutes' from public.access_sessions where id=sid);
+  assert (v->>'expiresAt')::timestamptz between clock_timestamp()+interval '170 seconds' and clock_timestamp()+interval '181 seconds';
   update public.access_sessions set scope='private',private_category='lab' where id=sid;
   assert not public.has_private_emergency_access(sid,pg_temp.uid(41),'lab');
   update public.emergency_access_logs set private_reason='Fictional justification for private lab' where session_id=sid;

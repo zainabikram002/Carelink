@@ -3,7 +3,7 @@ import { scanGateway, scanner } from '../functions/a-evidence-scan/scan.ts'
 
 const token = crypto.randomUUID()
 const workerToken = crypto.randomUUID()
-const config = {enabled:true, token, workerToken, endpoint:'https://antivirus.invalid/scan'}
+const config = {enabled:true, token, workerToken, limitBytes:async()=>10485760,endpoint:'https://antivirus.invalid/scan'}
 function request(secret = token, length = 8, mime = 'image/png') {
   return new Request('https://edge.invalid',{ method:'POST', headers:{
     authorization:'Bearer '+secret,'content-type':mime,'content-length':String(length),
@@ -18,7 +18,9 @@ Deno.test('scanner rejects disabled, unauthenticated, unsupported and oversized 
   assert.equal((await gateway(request(workerToken))).status,403)
   for(const size of [0,7,9,10485761])assert.equal((await gateway(request(token,size))).status,400)
   assert.equal((await gateway(request(token,8,'application/pdf'))).status,400)
-  assert.equal((await scanGateway({...config,endpoint:'http://scanner.invalid'},send)(request())).status,422)
+  assert.equal((await scanGateway({...config,limitBytes:async()=>10485760,endpoint:'http://scanner.invalid'},send)(request())).status,422)
+  assert.equal((await scanGateway({...config,limitBytes:async()=>7},send)(request())).status,422)
+  assert.equal((await scanGateway({...config,limitBytes:async()=>{throw Error()}},send)(request())).status,503)
   assert.equal(forwarded,0)
 })
 

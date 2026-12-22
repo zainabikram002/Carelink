@@ -47,7 +47,7 @@ try {
    if(!row[2].startsWith(expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase38 migration order and digest for '+row[4])
  }
  const phase39Rows=(await readFile('docs/PHASE39_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
- const phase39Expected=['20261222150000','20261222150100','20261222150200','20261222151000','20261222153000','20261222154000','20261222155000','20261222155100','20261222155300','20261222155400','20261222155500','20261222155600']
+ const phase39Expected=['20261222150000','20261222150100','20261222150200','20261222151000','20261222153000','20261222154000','20261222155000','20261222155100','20261222155300','20261222155400','20261222155500','20261222155600','20261222155700']
  if(phase39Rows.length!==phase39Expected.length)throw Error('Unexpected phase39 migration sequence')
  for(const [i,row] of phase39Rows.entries()){
    if(!row[2].startsWith(phase39Expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase39 migration order and digest for '+row[4])
@@ -89,6 +89,7 @@ try {
    await check('supabase/tests/a_emergency_identity.sql')
    await check('supabase/tests/a_doctor_continuation.sql')
    await check('supabase/tests/a_hospital_emergency_updates.sql')
+   await check('supabase/tests/a_runtime_policy.sql')
    const { checkPatientRegistration } = await import('../supabase/tests/a_patient_registration.mjs')
    await checkPatientRegistration(client)
    console.log('PASS Edge to named registration SQL, rollback and retry');passed++
