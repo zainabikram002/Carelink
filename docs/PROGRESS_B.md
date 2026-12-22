@@ -1,5 +1,40 @@
 # Module B progress
 
+## Phase 3.6R-B | Security candidate compatibility review | 2026-12-22
+
+- Candidate reviewed: `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc`; Module B
+  baseline: `29791ea7bd5a7724f444b536ce2492aa1d374f86`. This entry records
+  the isolated candidate review and does not change `feature/patient-lab`.
+- The patient adapter remains compatible: `getSignedFileUrl(attachmentId)`
+  calls `b-report-download` with `{ attachmentId }`. Source review confirms
+  patient-owned active reports, patient-uploaded reports, accepted lab reports,
+  and unexpired pending-inbox attachments are authorized through one-use
+  tickets. Declined, expired, cancelled, and purged submissions are denied by
+  the current authorization predicates. Browser RPCs do not return Storage
+  paths or bucket names.
+- Verified locally in the candidate: `npm.cmd run typecheck`,
+  `npm.cmd run lint`, `npm.cmd test` (40 files, 290 tests),
+  `npm.cmd run build:portal`, and
+  `node --experimental-strip-types --test src/areas/doctor/tests/*.test.ts`
+  (84 tests, including the concrete doctor transport tests).
+- `npm.cmd exec vitest -- run tests/backend/b-report-download.test.ts
+  tests/backend/b-supabase.test.ts src/areas/doctor/tests/report-file-transport.test.ts`
+  passed 31 tests in two included files. Vitest excludes the doctor Node test
+  files; those were run with the Node command above. A direct Node run of
+  `tests/backend/b-report-download.test.ts` failed to resolve its extensionless
+  import; its Vitest run passed.
+- `npm.cmd run test:e2e -- tests/e2e/module-b.spec.ts` was blocked before test
+  execution because the configured `127.0.0.1:5173` port was reported in use.
+  PostgreSQL, Deno, Docker, and Supabase CLI were unavailable. No SQL, migration,
+  Edge runtime, or concurrency test was run; no hosted service was contacted.
+- Live patient registration remains pending behind A's approved enrollment
+  and identity service. Patient access-activity API remains pending. Health-card
+  issuance and emergency access depend on A's token/session authorization APIs.
+  These dependencies are not replaced with mock or fabricated live behavior.
+- Doctor report downloads remain disabled until Zayan's independent disposable
+  PostgreSQL, concurrent consume/confirm, and Deno verification passes. No
+  database setting or deployment flag was changed.
+
 ## Phase 3.6B | Build start | 2026-12-22
 
 - Fetched `origin`. The clean `feature/patient-lab` worktree at `b02873e`
