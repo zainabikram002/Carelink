@@ -33,12 +33,13 @@ test('Portal production composition retains A chart invalidation and doctor enro
   assert.ok(output.includes('chart-refresh-'))
   assert.ok(output.includes('a-doctor-enrollment'))
   assert.ok(output.includes('b_list_doctor_timeline'))
+  assert.ok(output.includes('a_get_my_access_activity'))
 })
 
 test('Administration production composition excludes Portal-only clinical adapters', () => {
   const output = javascript('admin')
   for (const marker of ['a_chart_revision', 'chart-refresh-', 'a-doctor-enrollment',
-    'b-report-download', 'b_list_doctor_timeline']) {
+    'b-report-download', 'b_list_doctor_timeline', 'a_get_my_access_activity']) {
     assert.ok(!output.includes(marker), `Portal-only adapter leaked into Administration: ${marker}`)
   }
 })
