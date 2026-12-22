@@ -15,7 +15,7 @@ async function healthy() {
     args:['-NoProfile','-NonInteractive','-Command',
       '$ErrorActionPreference="Stop"; $s=Get-MpComputerStatus; if($s.AMServiceEnabled -and $s.AntivirusEnabled -and $s.RealTimeProtectionEnabled -and $null -ne $s.AntivirusSignatureAge -and $s.AntivirusSignatureAge -le 2){exit 0}; exit 1'],
     stdin:'null',stdout:'null',stderr:'null',clearEnv:true,
-    env:{SystemRoot:'C:\\Windows',windir:'C:\\Windows',ProgramFiles:'C:\\Program Files',
+    env:{SystemDrive:'C:',ProgramData:'C:\\ProgramData',SystemRoot:'C:\\Windows',windir:'C:\\Windows',ProgramFiles:'C:\\Program Files',
       PSModulePath:system+'WindowsPowerShell\\v1.0\\Modules'},
     signal:AbortSignal.timeout(8000),
   }).output()
