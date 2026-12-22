@@ -14,6 +14,12 @@ type EmergencyState = { sessionId: string; eventId: string } & (
   | { status: 'active'; level: 'summary' | 'shared' | 'private'; privateCategory: RecordType | null
       workplaceId: string; expiresAt: string }
 )
+export type AdminOperation =
+  | { kind:'organization_status'; organizationType:'hospital'|'laboratory'; organizationId:string;
+      expectedStatus:'active'|'suspended'; status:'active'|'suspended'; reason:string }
+  | { kind:'policy_version'; policyType:'terms'|'privacy'|'emergency'; expectedVersion:string|null;
+      version:string; contentSha256:string; reason:string }
+  | { kind:'investigation_close'; flagId:string; expectedResolvedAt:null; reason:string }
 
 function failure(message?: unknown): ApiError {
   return new ApiError(typeof message === 'string' && Object.hasOwn(errorMessages, message)
@@ -130,8 +136,9 @@ export function supabaseA(client: GetClient, site: Site) {
   }
   async function confirmPassword(password: string, action:
     | { confirmSuspension: string }
-    | { confirmPrivate: { sessionId: string; category: RecordType } }) {
-    const admin = 'confirmSuspension' in action
+    | { confirmPrivate: { sessionId: string; category: RecordType } }
+    | { confirmAdminOperation: string }) {
+    const admin = 'confirmSuspension' in action || 'confirmAdminOperation' in action
     if (!password || (admin ? site !== 'admin' : site !== 'portal')) throw new ApiError('REAUTH_REQUIRED')
     const db = client()
     const email = (await db.auth.getSession()).data.session?.user.email
@@ -142,6 +149,7 @@ export function supabaseA(client: GetClient, site: Site) {
     if (error || data?.confirmed !== true) {
       throw new ApiError(data?.code === 'RATE_LIMITED' ? 'RATE_LIMITED' : 'REAUTH_REQUIRED')
     }
+    return 'result' in data ? data.result : undefined
   }
   const emergency = {
     state: (session_id: string) => rpc<EmergencyState>('a_emergency_state', { session_id }),
@@ -162,8 +170,17 @@ export function supabaseA(client: GetClient, site: Site) {
     const { data, error } = await client().rpc(name, args ?? {})
     return { data, error }
   }
+  const adminOperations = {
+    getPolicies: () => rpc<unknown[]>('a_admin_get_operation_policies'),
+    getInvestigation: (flagId: string) => rpc<unknown>('a_admin_get_investigation', { p_flag_id: flagId }),
+    prepare: (operation: AdminOperation) => rpc<{ operationId: string; expiresAt: string }>(
+      'a_prepare_admin_operation', { p_operation: operation }),
+    confirm: (operationId: string, password: string) => confirmPassword(password,
+      { confirmAdminOperation: operationId }),
+  }
   return {
     api, emergency, bookingRpc, refreshLogin: () => session(true),
+    adminOperations,
     inviteStaff: (org_type: OrgType, org_id: string, email: string) => setup('invite', { org_type, org_id, email }),
     confirmSuspension: (target: string, password: string) => confirmPassword(password, { confirmSuspension: target }),
   }

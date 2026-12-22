@@ -66,6 +66,20 @@ describe('server login guard', () => {
     expect(send.mock.calls[5]?.[1]?.headers).toMatchObject({ Authorization: 'Bearer ' + token })
   })
 
+  it('binds a Main Admin privileged operation to the current login and fresh password session', async () => {
+    const operationId='00000000-0000-4000-8000-000000000099'
+    const { send, handle } = scenario({ active: { role: 'main_admin' } }, { attempt: 'a' }, issued,
+      { ok: true }, { ok: true, operationId, result: { status: 'suspended' } })
+    const req=request({site:'admin',role:'main_admin',confirmAdminOperation:operationId},config.admin)
+    req.headers.set('authorization','Bearer header.'+btoa(JSON.stringify({session_id:'original'}))+'.sig')
+    expect(await (await handle(req)).json()).toEqual({confirmed:true,result:{ok:true,operationId,result:{status:'suspended'}}})
+    expect(send.mock.calls[4]?.[0]).toBe(config.url+'/rest/v1/rpc/a_confirm_admin_operation')
+    expect(JSON.parse(String(send.mock.calls[4]?.[1]?.body))).toEqual({
+      current_login:'original',fresh_login:'session1',operation_id:operationId,
+    })
+    expect(send.mock.calls[5]?.[0]).toBe(config.url+'/auth/v1/logout?scope=local')
+  })
+
   it('separates the two origins and role lists before contacting Auth', async () => {
     const { send, handle } = scenario()
     expect((await handle(request({}, 'https://untrusted.invalid'))).status).toBe(403)

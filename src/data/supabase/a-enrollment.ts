@@ -12,6 +12,11 @@ export type DoctorEnrollmentCompleteInput = {
   enrollmentId: string; qualification: string; specialty: string; yearsExperience: number
   verificationConsent: true; workplace: 'independent' | 'hospital'; hospitalId?: string; department?: string
 }
+export type DoctorEnrollmentContext = {
+  identity: { userId: string; loginId: string; email: string; phone: string }
+  hospitals: Array<{ id: string; name: string }>
+  consentVersion: string
+}
 
 function failure(message?: unknown): ApiError {
   return new ApiError(typeof message === 'string' && Object.hasOwn(errorMessages, message)
@@ -21,6 +26,24 @@ function failure(message?: unknown): ApiError {
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export function supabaseDoctorEnrollment(client: GetClient, site: Site) {
+  async function getContext(): Promise<DoctorEnrollmentContext> {
+    if (site !== 'portal') throw new ApiError('FORBIDDEN')
+    const { data, error } = await client().functions.invoke('a-doctor-enrollment-context', { method: 'GET' })
+    if (error || !data || !data.identity || !uuid.test(data.identity.userId) ||
+        !uuid.test(data.identity.loginId) || typeof data.identity.email !== 'string' ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.identity.email) ||
+        typeof data.identity.phone !== 'string' || !/^\+[1-9]\d{7,14}$/.test(data.identity.phone) ||
+        !Array.isArray(data.hospitals) || data.hospitals.some((hospital: unknown) => {
+          if (!hospital || typeof hospital !== 'object') return true
+          const item = hospital as Record<string, unknown>
+          return typeof item.id !== 'string' || !uuid.test(item.id) ||
+            typeof item.name !== 'string' || !item.name.trim()
+        }) || typeof data.consentVersion !== 'string' || !data.consentVersion.trim()) {
+      throw failure(data?.code)
+    }
+    return data as DoctorEnrollmentContext
+  }
+
   async function complete(input: DoctorEnrollmentCompleteInput) {
     if (site !== 'portal') throw new ApiError('FORBIDDEN')
     const { enrollmentId, qualification, specialty, yearsExperience, workplace, verificationConsent } = input
@@ -58,5 +81,5 @@ export function supabaseDoctorEnrollment(client: GetClient, site: Site) {
     return { enrollmentId: data.enrollmentId }
   }
 
-  return { stage, complete }
+  return { getContext, stage, complete }
 }

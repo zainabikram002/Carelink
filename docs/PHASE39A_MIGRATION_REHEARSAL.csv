@@ -1,0 +1,4 @@
+﻿"Baseline","Order","Filename","State","Source","SHA256"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","39","20261222150000_a_enrollment_policy_guard.sql","rehearsal","supabase/migrations/20261222150000_a_enrollment_policy_guard.sql","fa0bd336246a340ddd7849c89e345e6e718424fb7244e5d37ddb456cdaf35c04"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","40","20261222150100_a_admin_operation_authorization.sql","rehearsal","supabase/migrations/20261222150100_a_admin_operation_authorization.sql","d4074601c185b6b5df9c290a6f429235290f0b73b9690d4d05d9291a147b6d4f"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","41","20261222150200_a_emergency_booking_notifications.sql","rehearsal","supabase/migrations/20261222150200_a_emergency_booking_notifications.sql","0164f0430265f9c68eff1d63a3d5bc5a9d97aa4058512db3d68d3a55a3e732f6"

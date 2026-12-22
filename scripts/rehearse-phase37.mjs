@@ -39,11 +39,18 @@ try {
  // Phase 3.8 remains a separate reviewed, unapplied migration ledger.
  // Validate every source before executing any of the selected ordered inputs.
  const phase38=process.argv.includes('--phase38')
+ if(process.argv.includes('--phase39')&&!phase38)throw Error('--phase39 requires --phase38 first')
  const phase38Rows=(await readFile('docs/PHASE38_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
  const expected=['20261222141000','20261222141100','20261222144000','20261222144100']
  if(phase38Rows.length!==expected.length)throw Error('Unexpected phase38 migration sequence')
  for(const [i,row] of phase38Rows.entries()){
    if(!row[2].startsWith(expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase38 migration order and digest for '+row[4])
+ }
+ const phase39Rows=(await readFile('docs/PHASE39A_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
+ const phase39Expected=['20261222150000','20261222150100','20261222150200']
+ if(phase39Rows.length!==phase39Expected.length)throw Error('Unexpected phase39 migration sequence')
+ for(const [i,row] of phase39Rows.entries()){
+   if(!row[2].startsWith(phase39Expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase39 migration order and digest for '+row[4])
  }
  const phase38Checks=[
    ['--phase38-activity','a_patient_access_activity.sql'],
@@ -56,6 +63,9 @@ try {
    if(phase38||process.argv.includes(flag)){
      await query(row[4]);inputs++;console.log('APPLIED',row[2]);await check('supabase/tests/'+test)
    }
+ }
+ if(process.argv.includes('--phase39')) for(const row of phase39Rows){
+   await query(row[4]);inputs++;console.log('APPLIED',row[2])
  }
  console.log('RLS',(await client.query("select count(*)::int total,count(*) filter(where relrowsecurity)::int rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'")).rows[0])
  const seed=execFileSync(process.execPath,['--experimental-strip-types','supabase/seed/prepare-a.mts','--local-sql'],{encoding:'utf8'})

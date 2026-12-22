@@ -121,14 +121,17 @@ type AdminOperation =
   | { kind:'organization_status'; organizationType:'hospital'|'laboratory';
       organizationId:UUID; expectedStatus:'active'|'suspended';
       status:'active'|'suspended'; reason:string }
-  | { kind:'platform_setting'; key:string; expectedValue:unknown;
-      value:unknown; reason:string }
+  | { kind:'policy_version'; policyType:'terms'|'privacy'|'emergency';
+      expectedVersion:string|null; version:string; contentSha256:string; reason:string }
   | { kind:'investigation_close'; flagId:UUID; expectedResolvedAt:null;
       reason:string }
 
-POST /functions/v1/a-admin-action
-{ operation: AdminOperation; password: string }
--> { ok:true; operationId: UUID; result: sanitized result }
+Authenticated Admin-site RPC `a_prepare_admin_operation(p_operation jsonb)`
+creates the challenge. The UI then calls `a-login-guard` with
+`{site:'admin',role:'main_admin',email,password,confirmAdminOperation:operationId}`.
+That Edge flow creates a fresh same-user Auth session and calls the service-only
+`a_confirm_admin_operation(current_login,fresh_login,operation_id)` RPC. There is
+no arbitrary operation endpoint and no browser service-role call.
 ```
 
 The Edge handler verifies the current bearer and active Main Admin login,
@@ -141,7 +144,7 @@ for organization suspension, appends audit/investigation history, and returns
 only a sanitized result. Replays, stale state, changed targets, wrong site,
 wrong role and expired challenges fail closed.
 
-Read interfaces proposed for D are `a_admin_get_operation_settings()` and
+Read interfaces for D are `a_admin_get_operation_policies()` and
 `a_admin_get_investigation(flag_id)`, Main Admin-only and metadata-only.
 The setting allowlist and numeric ranges must come from the PRD; A will not
 accept arbitrary keys or invent settings. Hospital Admin gets no policy,
