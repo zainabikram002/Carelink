@@ -1,5 +1,71 @@
 # Module B progress
 
+## Phase 3.8R-B | Patient access history integration | 2026-12-22
+
+- Integrated A's focused Phase 3.8 activity service commit `83eff0d` as
+  local commit `2d1ea8e`. It adds the Portal-only `a_get_my_access_activity()`
+  adapter and proposed migration `20261222141000_a_patient_access_activity.sql`;
+  no client patient ID or direct audit-table read is used. Its handoff and SQL
+  test are included for A/Zayan's disposable verification.
+- The patient overview now reads through `api.patient.getAccessActivity()`
+  and displays the same server-authorized history as the activity page. Lookup,
+  appointment and emergency labels remain distinct. Both screens keep service
+  errors visible instead of treating failures as an empty history. Labels and
+  CSV explain that counts are audited record-detail reads, not proof of time
+  spent or bytes viewed. Existing session-replacement query clearing remains
+  in A's `SessionProvider`.
+- Lab report decisions still go through authenticated `b-lab-decision`; its
+  accept path retains storage orchestration. Lab and imaging are existing
+  `RecordType` values and the submission adapter/SQL accepts both. No clinical
+  DTO or report transport change was needed. Doctor attachment downloads remain
+  gated off.
+- Appointment navigation remains the existing C booking workspace. The
+  standalone booking suite passed 30/30. These are mock/service contract tests;
+  live notification delivery remains unverified.
+- Adult patient enrollment remains blocked pending A/Zayan confirmation of
+  adult age semantics, exact normalized identity and confirmed Auth boundary,
+  emergency-contact payload, authoritative consent-version names, and the
+  transaction/retry contract. The existing proposal names
+  `b_complete_patient_registration(uuid,bytea,jsonb,jsonb)` but is not approved
+  for an enabled live path. Minor/guardian registration remains disabled.
+  B's reserved migration range is `20261222142000`–`20261222142959`.
+- Verification after integration: typecheck passed; lint passed; Vitest passed
+  326/326 across 46 files; both Portal/Admin builds and 4/4 build-isolation
+  checks passed; booking Node tests passed 30/30. The browser test first hit
+  occupied 5173, then used isolated ports; Chrome completed the first case but
+  the second case stopped producing output and was interrupted. The default
+  Playwright Chromium executable is absent. Disposable PostgreSQL could not
+  initialize (`uv_os_get_passwd: ENOMEM`); SQL was not verified. Deno runtime
+  verification was not run. No hosted Supabase was contacted.
+- Runtime material for Zayan: A SQL migration/test are
+  `supabase/migrations/20261222141000_a_patient_access_activity.sql` and
+  `supabase/tests/a_patient_access_activity.sql`; B report decision transport
+  is `supabase/functions/b-lab-decision/index.ts` plus
+  `supabase/functions/b-lab-decision/storage-orchestration.ts`, reached from
+  `src/data/supabase/b.ts`. Verify both SQL and Edge behavior in disposable/local
+  tooling only.
+
+## Phase 3.8B | Clean-baseline follow-up | 2026-12-22
+
+- Started `feature/phase38-b` from the verified combined baseline
+  `cf5c3f80766ebfcd2735238632df4009ba0bf8a0`; Module B's
+  `29791ea7bd5a7724f444b536ce2492aa1d374f86` is an ancestor and was preserved.
+- Routed live patient report acceptance and rejection through the authenticated
+  `b-lab-decision` Edge Function. Acceptance must use its storage orchestrator;
+  the direct patient RPC deliberately rejects acceptance. Added adapter tests for
+  both decision paths.
+- Patient enrollment remains gated pending Fatima/A approval of the shared
+  authenticated registration fields and consent versions. Patient access history
+  remains pending because no authorized A activity service is present in this
+  baseline. Appointment behavior is covered by C booking tests using mock data;
+  live notification delivery remains unverified.
+- TypeScript, ESLint, Vitest (314 tests), Node booking tests (30), production
+  Portal/Admin builds, build isolation, and `git diff --check` passed. Browser
+  tests could not start because port 5173 was occupied. PostgreSQL and Deno are
+  unavailable, so SQL/runtime verification was not performed.
+- Doctor attachment downloads remain disabled by the default-off A gate. No
+  migration, hosted setting, or deployment was changed.
+
 ## Phase 3.7B | Targeted report-download corrections | 2026-12-22
 
 - Working from candidate `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc` on

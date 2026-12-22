@@ -123,16 +123,13 @@ export function createSupabaseB(getClient: Parameters<SupabaseAdapter<ModuleB>>[
       submit: payload => submitLab(payload, false),
       submitWithDuplicateConfirmation: submitLab,
       decideLabSubmission: async (id, decision, reason) => {
-        const { data, error } = await getClient().rpc('b_decide_lab_submission', {
-          p_id: id,
-          p_decision: decision,
-          p_reason: reason ?? null,
+        const result = await edge<unknown>('b-lab-decision', JSON.stringify({ id, decision, reason: reason ?? null }), {
+          'Content-Type': 'application/json',
         })
-        if (error) throw new Error(`B report decision failed: ${error.message}`)
-        if (!data || typeof data !== 'object' || !('id' in data) || !('status' in data) || !('submittedAt' in data)) {
+        if (!result || typeof result !== 'object' || !('id' in result) || !('status' in result) || !('submittedAt' in result)) {
           throw new Error('B report decision returned an invalid response.')
         }
-        return data as unknown as LabSubmission
+        return result as LabSubmission
       },
       cancelLabSubmission: id => command('b_cancel_my_lab_submission', { p_id: id }),
     },

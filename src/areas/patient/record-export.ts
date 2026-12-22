@@ -31,7 +31,7 @@ export async function patientRecordsSha256(records: readonly MedicalRecord[]): P
 }
 
 export function patientActivityCsv(items: readonly AccessActivity[]): string {
-  const header = ['Activity ID', 'Doctor', 'Organization', 'Access type', 'Started at', 'Ended at', 'Records opened']
+  const header = ['Activity ID', 'Doctor', 'Organization', 'Access type', 'Started at', 'Ended at', 'Audited record-detail reads']
   const rows = items.map(item => [item.id, item.doctor, item.organization, item.type, item.startedAt, item.endedAt ?? '', item.openedCount])
   return [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')
 }

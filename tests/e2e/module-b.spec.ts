@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const portal = 'http://127.0.0.1:5173'
+const portal = `http://127.0.0.1:${process.env.CARELINK_E2E_PORTAL_PORT ?? 5173}`
 
 test('public patient registration mounts B while preserving the A sign-in route', async ({ page }) => {
   await page.goto(portal + '/signup/patient')
