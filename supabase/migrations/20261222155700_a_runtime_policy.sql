@@ -39,6 +39,10 @@ begin
   if found and (jsonb_typeof(new.value) is distinct from 'number' or new.value::text !~ '^[0-9]{1,3}$'
       or new.value not between to_jsonb(rule.minimum) and to_jsonb(rule.maximum))
     then raise exception 'VALIDATION_FAILED'; end if;
+  -- Never revive an expired grant by increasing its idle window.
+  if found and tg_op='UPDATE' and new.key='access_idle_minutes' and new.value>old.value
+     and exists(select from public.access_sessions where ended_at is null)
+    then raise exception 'INVALID_TRANSITION'; end if;
   return new;
 end $$;
 revoke all on function carelink_private.a_guard_runtime_setting() from public,anon,authenticated,service_role;

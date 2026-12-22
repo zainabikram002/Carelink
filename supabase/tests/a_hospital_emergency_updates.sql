@@ -100,6 +100,11 @@ do $$ begin
   assert not exists(select from public.notifications where user_id in (pg_temp.hu(3),pg_temp.hu(6)));
   assert (select count(*)=1 from public.audit_logs where action='hospital.emergency_update_read');
 end $$;
+update public.profiles set account_status='suspended' where id=pg_temp.hu(6);
+set local role authenticated;
+select pg_temp.hu_claims(6,106);
+select pg_temp.hu_denied('read');
+reset role;
 update public.role_assignments set status='inactive' where user_id=pg_temp.hu(3) and context_id=pg_temp.hu(21);
 set local role authenticated;
 select pg_temp.hu_claims(3,103);

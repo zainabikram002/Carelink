@@ -80,6 +80,8 @@ begin
   reset role;
   assert (select expires_at-started_at=interval '30 minutes' from public.access_sessions where id=sid);
   assert (v->>'expiresAt')::timestamptz between clock_timestamp()+interval '170 seconds' and clock_timestamp()+interval '181 seconds';
+  update public.platform_settings set value='120' where key='emergency_minutes';
+  assert (select expires_at<statement_timestamp()+interval '31 minutes' from public.access_sessions where id=sid);
   update public.access_sessions set scope='private',private_category='lab' where id=sid;
   assert not public.has_private_emergency_access(sid,pg_temp.uid(41),'lab');
   update public.emergency_access_logs set private_reason='Fictional justification for private lab' where session_id=sid;
@@ -89,7 +91,18 @@ begin
   assert not carelink_private.a_emergency_category_allowed(sid,pg_temp.uid(41),pg_temp.uid(30),'lab');
   perform pg_temp.claims(3);
   set local role authenticated;
-  perform public.end_access_session(sid);
+  reset role;
+  update public.access_sessions set started_at=statement_timestamp()-interval '4 minutes',
+    last_activity_at=statement_timestamp()-interval '4 minutes' where id=sid;
+  assert not (select carelink_private.usable(a) from public.access_sessions a where a.id=sid);
+  begin
+    update public.platform_settings set value='15' where key='access_idle_minutes';
+    raise exception 'revived expired access';
+  exception when raise_exception then assert sqlerrm='INVALID_TRANSITION'; end;
+  perform carelink_private.a_reap_sessions();
+  update public.platform_settings set value='15' where key='access_idle_minutes';
+  assert not (select carelink_private.usable(a) from public.access_sessions a where a.id=sid);
+  set local role authenticated;
   v:=public.a_recover_emergency(sid);
   assert v->>'status'='closed' and not (v ? 'patientRef') and v->>'noteStatus'='required';
   for i in 1..4 loop

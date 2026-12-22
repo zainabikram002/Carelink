@@ -25,5 +25,10 @@ begin
   end loop;
   assert (select locked_until>clock_timestamp() from public.auth_attempts where id=t);
   assert public.a_begin_login('fictional@example.invalid','portal','patient')->>'code'='RATE_LIMITED';
+  update public.platform_settings set value='5' where key='login_attempts';
+  insert into public.platform_settings(key,value) values ('evidence_mib','10');
+  assert public.a_doctor_evidence_limit_bytes()=10485760;
+  assert carelink_private.a_runtime_limit('login_attempts')=5;
+  assert public.a_begin_login('fictional@example.invalid','portal','patient')->>'code'='RATE_LIMITED';
 end $$;
 rollback;
