@@ -523,3 +523,7 @@ automatic merge. Keep all existing live-feature gates intact.
 2. Resolve the existing baseline rehearsal digest discrepancy and run Phase 38 then Phase 39 in disposable PostgreSQL.
 3. Add B transaction and D/booking integration tests after owners confirm contracts.
 4. Keep all gates disabled until required live activation verification is complete.
+
+## Phase 3.9C review update (2026-12-22)
+
+Reviewed C's `4f66a0dbf6168a2b7c64de0b893171453df44869` handoff, SQL, and adapter. A approves C's private transactional hospital booking update feed as the sole durable hospital-admin feed, subject to a combined disposable PostgreSQL rehearsal and Admin-site strict isolation review. Removed the redundant A hospital-booking recipient trigger and renamed the A migration to `20261222150200_a_emergency_notifications.sql`. A's existing participant notifications remain separate. Details and all five requested A interfaces are in `PHASE39A_CONFIRMED_INTERFACES.md`.

@@ -47,27 +47,4 @@ create trigger a_emergency_hospital_notifications after insert on public.emergen
   for each row execute function carelink_private.a_notify_emergency_hospital_admins();
 revoke all on function carelink_private.a_notify_emergency_hospital_admins() from public,anon,authenticated,service_role;
 
-create function carelink_private.a_notify_booking_hospital_admins() returns trigger
-language plpgsql security definer set search_path=pg_catalog,public,carelink_private as $$
-declare recipient uuid; action text;
-begin
-  if old.status is not distinct from new.status or new.status not in ('booked','cancelled','completed','no_show') then return new; end if;
-  action:='appointment.'||new.status::text;
-  for recipient in
-    select distinct r.user_id from public.role_assignments r
-    join public.profiles p on p.id=r.user_id and p.account_status='active'
-    join public.hospitals h on h.id=r.context_id and h.account_status='active'
-    where new.location_id is not null and r.role='hospital_admin' and r.status='active'
-      and r.context_type='hospital' and r.context_id=new.location_id
-  loop
-    perform public.notify(recipient,action,'Hospital appointment updated',
-      'An appointment at your hospital changed.','appointment',new.id,
-      action||'.'||new.id::text||'.'||recipient::text);
-  end loop;
-  return new;
-end $$;
-create trigger a_booking_hospital_notifications after update of status on public.appointments
-  for each row execute function carelink_private.a_notify_booking_hospital_admins();
-revoke all on function carelink_private.a_notify_booking_hospital_admins() from public,anon,authenticated,service_role;
-
 commit;

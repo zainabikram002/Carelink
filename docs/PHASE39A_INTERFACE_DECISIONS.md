@@ -1,15 +1,15 @@
-# Phase 3.9A — shared P0 interface handoff
+# Phase 3.9A â€” shared P0 interface handoff
 
 Baseline: `97b2d9d2bf88e9336e9b96eff40178ea39fe604b`
 Branch: `feature/phase39-a`
-Migration reservation: A `20261222150000–20261222150959`.
+Migration reservation: A `20261222150000â€“20261222150959`.
 
 This is the first Phase 3.9A handoff so B, C and D can implement in parallel.
 It records the concrete A proposal against current code. Owner approval is
 still required where noted; live gates stay off until approval and disposable
 integration verification.
 
-## 1. Adult patient enrollment — A/B
+## 1. Adult patient enrollment â€” A/B
 
 **Portal auth step:** create the Auth identity through Supabase Auth, then
 confirm email and phone. Do not create a CareLink profile or patient row until
@@ -37,7 +37,7 @@ derived from Auth. Password is handled only by Auth.
 
 A normalizes CNIC by removing spaces/hyphens and requiring exactly 13 digits.
 Passport uses Unicode NFKC, trim, uppercase, removal of formatting spaces and
-hyphens, and an ASCII alphanumeric check (6–20 characters). A computes
+hyphens, and an ASCII alphanumeric check (6â€“20 characters). A computes
 HMAC-SHA-256 over `carelink:patient-identity:v1:<type>:<normalized>` using a
 server-only key. Raw identity is never logged, stored, sent to PostgREST, or
 included in idempotency data. B stores the digest plus key version `v1` and a
@@ -51,6 +51,7 @@ public.b_complete_patient_registration(
   p_request_id uuid,               -- Idempotency-Key, bound to p_owner_id
   p_identity_hash bytea,
   p_identity_hash_version text,    -- 'v1'
+  p_request_fingerprint bytea,     -- HMAC of canonical identity/profile/consents
   p_registration jsonb,            -- allowlisted profile data; no raw ID
   p_consent_versions jsonb         -- exactly terms/privacy/emergency
 ) returns jsonb                    -- {patientId, carelinkId}
@@ -76,7 +77,7 @@ canonicalization, digest version storage, exact transactional columns, and
 whether B accepts the internal A policy guard. Proposed B migration must follow
 A's `150000` helper; coordinate B's next free version before creating it.
 
-## 2. Confirmed doctor enrollment and evidence — A/C
+## 2. Confirmed doctor enrollment and evidence â€” A/C
 
 The existing C `ConfirmedDoctorIdentity` contract remains:
 
@@ -110,11 +111,11 @@ throttling, quarantine/scanner status and orphan cleanup interfaces before
 activation. No signed evidence preview or doctor report-download gate is
 enabled by this contract.
 
-## 3. Main Admin operations — A/D
+## 3. Main Admin operations â€” A/D
 
 All privileged writes use a single action-bound reauthentication envelope.
 The browser never calls a service-role RPC and never sends a free-standing
-“reauthenticated” flag.
+â€œreauthenticatedâ€ flag.
 
 ```ts
 type AdminOperation =
@@ -152,7 +153,7 @@ investigation or global organization-control access. D should wire the
 existing organization directory and investigation screens to these typed
 interfaces; old account-level suspension remains separate.
 
-## 4. Emergency patient, session and notification scope — A/B/C/D
+## 4. Emergency patient, session and notification scope â€” A/B/C/D
 
 Patient identity comes only from A's resolved, short-lived, one-use QR
 reference, bound to the current doctor login and selected workplace. C sends
@@ -188,43 +189,40 @@ patient identity, reason, category or clinical data. `notify` uses
 delivery is excluded until B verifies contact-account ownership and the team
 approves a separate provider and consent contract.
 
-## 5. Durable hospital booking notifications — A/C/D
+## 5. Durable hospital booking updates — C/D, reviewed by A
 
-C continues to call the transactional A-owned `c_booking_event(action,
-payload)` bridge from booking mutations. A re-reads the appointment and
-derives patient, doctor, hospital and actor from server records/current login;
-payload IDs are consistency assertions only. Delivery happens in the same
-transaction, so notification/audit failure rolls back the booking mutation.
+C owns the durable hospital feed in proposed migration
+`20261222153000_c_hospital_booking_updates.sql`. A will not add a second
+hospital booking notification trigger or reuse the generic user inbox for
+this feed. C derives event and hospital from the canonical appointment row;
+the same transaction inserts a metadata-only event for each currently
+authorized hospital admin. Clinics are excluded. Recipient/event uniqueness
+provides idempotency, and newly assigned admins receive no historical backfill.
 
-For hospital appointments only, A targets active `hospital_admin` role
-assignments whose `context_id` equals the appointment hospital and whose
-profile and hospital are active. No clinic notifications. `booked`,
-`cancelled`, `completed`, `no_show` and reschedule replacement events use
-deterministic per-recipient keys:
-`booking:<event-kind>:<appointment-id>:<recipient-user-id>`. Rescheduling
-notifies once against the replacement appointment; the old cancellation is
-suppressed when it has `rescheduledTo`. Actor is not notified about their own
-participant event. Hospital admins receive safe appointment metadata for
-their own hospital only. Bodies never include patient ID/name, visit purpose,
-cancellation reason or clinical data.
+D's adapter is `hospitalBookingUpdates()` from `src/data/c-portal.ts`. It
+returns `list(beforeId?) -> {hospitalId,updates,hasMore}` with updates limited
+to `{id,type,createdAt,read}`, and `markRead(id)`. SQL RPCs are
+`c_list_hospital_booking_updates(p_before uuid|null)` and
+`c_mark_hospital_booking_update_read(p_id uuid)`. Neither accepts caller
+selected hospital, user, appointment or patient IDs. Server-side active
+hospital-role/context checks remain authoritative; revoked assignments cannot
+read old events. D should acknowledge only on explicit user action.
 
-D consumes a hospital-scoped list/read API. Every read and mark-read checks
-the current active hospital role and resolves the notification's appointment
-to the same hospital. Generic user inbox access is not a substitute for this
-tenant filter. Notifications persist in the existing `public.notifications`
-table and can use its existing Realtime publication as a refresh signal.
-
+A approves this as the single hospital booking-update implementation for
+integration, subject to isolated PostgreSQL execution against A's Phase 3.9
+migrations and D's Admin-site/site-isolation review. In-app persistence is
+provided; push, email, SMS, realtime delivery and retention/pruning are not
+part of this interface. The Admin UI must poll or use an independently
+verified refresh signal.
 ## Proposed migration dependency order
 
-Existing reviewed base and C P0 drafts first; then Phase 3.8 A activity and
-evidence confirmation, B report-ticket sources, D admin, C doctor workspace
-and clinical-action migrations. Phase 3.9 A `20261222150000` adds policy
-versions, current-version guard, and A operation/event helpers after the C
-appointment tables exist. B's patient transaction migration must be ordered
-after `150000` once Zainab confirms its slot. Keep later A migrations within
-`20261222150001–22150959`; do not edit any prior migration. Rehearse the full
-ordered list on disposable PostgreSQL before requesting integration.
-
+Apply the reviewed baseline and Phase 3.8 migrations first, followed by Phase
+3.9 A `20261222150000` enrollment policy guard, `20261222150100` Main Admin
+reauthentication, and `20261222150200` emergency authorization/recipients. C's
+`20261222153000_c_hospital_booking_updates.sql` owns the persistent hospital
+booking feed and follows the A migrations. B's patient transaction migration
+must follow `150000` after Zainab confirms its reserved version. Rehearse the
+full ordered list on disposable PostgreSQL; do not register hosted migrations.
 ## Immediate owner actions
 
 - **Zainab:** review and accept/revise the adult B RPC signature, identity
@@ -234,8 +232,8 @@ ordered list on disposable PostgreSQL before requesting integration.
 - **Ayesha:** review the AdminOperation variants, exact reauth flow, setting
   key allowlist source, investigation closure semantics and hospital inbox
   scope. Start UI adapters against these DTOs behind disabled live writes.
-- **Fatima/Ayesha:** confirm event wording and participant delivery policy;
-  A implements hospital recipient filtering/idempotency in the transaction.
+- **Fatima/Ayesha:** review C's durable hospital feed retention, polling,
+  Admin-site composition and UI integration. A does not duplicate the feed.
 - **All owners:** review emergency record-category mapping and recipient
   allowlist. Do not enable emergency record reads or contact delivery before
   B/C/D confirmation.
