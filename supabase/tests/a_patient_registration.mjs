@@ -30,16 +30,28 @@ export async function checkPatientRegistration(db) {
       }
     },
   })
-  const submit = async (changes = {}) => {
+  const submit = async (changes = {}, requestKey = key) => {
     await db.query('savepoint attempt; set local role service_role')
     const response = await handle(new globalThis.Request(portal, { method: 'POST', headers: {
-      origin: portal, authorization: 'Bearer fixture', 'content-type': 'application/json', 'idempotency-key': key,
+      origin: portal, authorization: 'Bearer fixture', 'content-type': 'application/json', 'idempotency-key': requestKey,
     }, body: JSON.stringify({ ...body, ...changes }) }))
     await db.query(response.ok ? 'reset role; release attempt' : 'rollback to attempt; release attempt')
     return response.json()
   }
   await db.query('begin')
   try {
+    // Fail on any second service-callable overload, including another set
+    // of named arguments that could make PostgREST dispatch ambiguous.
+    const { rows } = await db.query(`
+      select proargnames, oidvectortypes(proargtypes) as types, prorettype::regtype::text as output
+      from pg_proc where pronamespace='public'::regnamespace
+        and proname='b_complete_patient_registration'
+        and has_function_privilege('service_role',oid,'execute')`)
+    assert.deepEqual(rows, [{
+      proargnames: ['p_owner_id','p_request_id','p_identity_hash','p_identity_hash_version',
+        'p_request_fingerprint','p_registration','p_consent_versions'],
+      types: 'uuid, uuid, bytea, text, bytea, jsonb, jsonb', output:'jsonb',
+    }])
     const publisher = randomUUID()
     await db.query("insert into auth.users(id,email) values($1,'policy@carelink.invalid')", [publisher])
     await db.query("insert into public.profiles(id,email,full_name) values($1,'policy@carelink.invalid','Publisher')", [publisher])
@@ -55,9 +67,24 @@ export async function checkPatientRegistration(db) {
     assert.equal(failure, 'force_failure')
     assert.equal(await scalar('select count(*)::int result from public.profiles where id=$1',[owner.id]), 0)
     await db.query('alter table public.consents drop constraint force_failure')
+    // B writes the audit last. A failure here must undo the role, consents,
+    // patient and retry receipt together, leaving the same key usable.
+    await db.query(`alter table public.audit_logs add constraint fail_registration_audit
+      check(action <> 'patient.registered') not valid`)
+    assert.deepEqual(await submit(), {code:'REGISTRATION_UNAVAILABLE'})
+    assert.equal(failure, 'fail_registration_audit')
+    assert.equal(await scalar(`select (
+      exists(select from public.profiles where id=$1) or
+      exists(select from public.patients where user_id=$1) or
+      exists(select from public.consents where user_id=$1) or
+      exists(select from public.role_assignments where user_id=$1) or
+      exists(select from carelink_private.b_patient_enrollment_requests where owner_id=$1)
+    ) result`,[owner.id]), false)
+    await db.query('alter table public.audit_logs drop constraint fail_registration_audit')
     const receipt = await submit()
     assert.match(receipt.carelinkId, /^CL-[A-Z0-9-]{4,64}$/)
     assert.deepEqual(await submit({gender:'female',identityNumber:'1234512345671'}), receipt)
+    assert.deepEqual(await submit({},randomUUID()), {code:'IDEMPOTENCY_CONFLICT'})
     assert.deepEqual(await submit({identityNumber:'12345-1234567-2'}), {code:'IDEMPOTENCY_CONFLICT'})
     assert.deepEqual(await submit({address:'Another address'}), {code:'IDEMPOTENCY_CONFLICT'})
     await db.query("update carelink_private.a_enrollment_policy_versions set is_current=false where policy_type='terms'")
