@@ -23,6 +23,7 @@ export function Evidence({row}: {row: QueueRow}) {
 function Preview({user,id,kind,expires}: {user:string;id:string;kind:EvidenceKind;expires:string}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [message, setMessage] = useState('Checking access…')
+  const [enlarged,setEnlarged] = useState(false)
   const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
   const closed = useRef(false)
@@ -101,13 +102,30 @@ function Preview({user,id,kind,expires}: {user:string;id:string;kind:EvidenceKin
     })
     return ()=>{ stopped=true; dispose?.(); target.width=0 }
   },[file,page])
+  function changePage(next:number) {
+    // Never label pixels from the previous page as the newly selected one.
+    setMessage('Preparing preview…')
+    setPage(next)
+    const viewport = canvas.current?.parentElement
+    if (viewport) {
+      viewport.scrollTop = 0
+      viewport.scrollLeft = 0
+    }
+  }
   return <div className="space-y-3">
     <p role="status">{message || 'Preview closes within 60 seconds or when you leave this tab.'}</p>
-    <canvas className="max-w-full" hidden={!!message} ref={canvas} role="img" aria-label={kind+' page '+page}/>
+    {!message && <Button variant="secondary" aria-pressed={enlarged} onClick={()=>setEnlarged(!enlarged)}>
+      {enlarged?'Fit to width':'Enlarge document'}
+    </Button>}
+    <div className="max-h-[55dvh] overflow-auto" role="region" aria-label="Document preview"
+      hidden={!!message} tabIndex={message ? -1 : 0}>
+      <canvas className={enlarged?'w-[200%] max-w-none':'max-w-full'} ref={canvas}
+        role="img" aria-label={kind+' page '+page}/>
+    </div>
     {file && pages>1 && <div className="flex flex-wrap gap-2 items-center">
-      <Button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</Button>
-      <span>Page {page} of {pages}</span>
-      <Button disabled={page===pages} onClick={()=>setPage(page+1)}>Next</Button>
+      <Button disabled={page===1} onClick={()=>changePage(page-1)}>Previous</Button>
+      <span aria-live="polite">Page {page} of {pages}</span>
+      <Button disabled={page===pages} onClick={()=>changePage(page+1)}>Next</Button>
     </div>}
   </div>
 }
