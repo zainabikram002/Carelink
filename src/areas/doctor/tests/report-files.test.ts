@@ -12,17 +12,18 @@ const origin="https://storage.example.test";
 const good=origin+"/storage/v1/object/sign/medical-files/sample/original.pdf?token=fictional";
 const response=()=>new Response(raw,{headers:{"content-type":"application/pdf","content-length":String(raw.length)}});
 test("protected original file port requests only the listed attachment and returns identical bytes",async()=>{
-  let lists=0;const sign:string[]=[];
+  let lists=0;const sign:unknown[]=[];
   const port=createSignedReportFilePort({
     async listAuthorizedAttachments(scope){lists++;assert.deepEqual(scope,{patientId:"patient",sessionId:"session",workplaceId:"hospital",recordId:"record"});return meta();},
-    async getSignedFileUrl(id){sign.push(id);return {url:good,expiresAt:after(300_000)};}
+    async getSignedFileUrl(id,scope){sign.push([id,scope]);return {url:good,expiresAt:after(300_000)};}
   },route,origin,()=>now,async (u,init)=>{
     assert.equal(u,good);assert.equal(init?.credentials,"omit");assert.equal(init?.redirect,"error");assert.equal(init?.cache,"no-store");assert.equal(init?.referrerPolicy,"no-referrer");return response();
   });
   assert.deepEqual(await port.list(record),[f]);
   const result=await port.open(record,f.id);
   assert.deepEqual(new Uint8Array(await result.blob.arrayBuffer()),raw);
-  assert.equal(result.expiresAt,after(300_000));assert.equal(lists,3);assert.deepEqual(sign,[f.id]);
+  assert.equal(result.expiresAt,after(300_000));assert.equal(lists,3);
+  assert.deepEqual(sign,[[f.id,{sessionId:route.id,workplaceId:route.workplaceId}]]);
 });
 test("wrong patient/session, private, pending and unrelated attachment are rejected before signing",async()=>{
   let signed=0;

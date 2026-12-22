@@ -41,6 +41,8 @@ export const mockBooking = workspace?.booking
 export const watchChartSignals = live?.watchChartSignals
 export const readChartRevision = live?.readChartRevision
 export const clinicalRpc = live?.clinicalRpc
+export const doctorReportTransport = site === 'portal' ? live?.doctorReportTransport : undefined
+export type { GetClient } from './supabase/client'
 export const bookingRpc = live?.bookingRpc
 export const completeDoctorEnrollment = site === 'portal' ? live?.doctorEnrollment?.complete : undefined
 // A-owned trusted registration service is composed only in the Portal bundle.

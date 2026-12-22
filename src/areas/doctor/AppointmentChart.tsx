@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { api, clinicalRpc } from '../../data'
+import { api, clinicalRpc, doctorReportTransport } from '../../data'
 import type { Workplace } from '../../contract/types'
 import type { AppointmentWithTime } from '../booking/backend/rpc'
 import { createScopedClinicalPort, createScopedPatientReads, openBookedAppointment } from './backend/shared-workplace-port'
 import { useVerifiedChart } from './useVerifiedChart'
 import { ClinicalRecords } from './pages/ClinicalPages'
 import type { CareRoute } from './clinical'
+import { createSignedReportFilePort } from './backend/report-file-port'
 
 export function AppointmentChart({ visit, ctx, userId, back }: {
   visit: AppointmentWithTime; ctx: Workplace; userId: string; back: () => void
@@ -52,6 +53,11 @@ export function AppointmentChart({ visit, ctx, userId, back }: {
 
 function Chart({ route, ctx, userId, back }: { route: CareRoute; ctx: Workplace; userId: string; back: () => void }) {
   const [ended, setEnded] = useState(false)
+  const reportFiles = useMemo(() => {
+    const origin = import.meta.env.VITE_SUPABASE_URL
+    if (!doctorReportTransport || typeof origin !== 'string' || !origin) return undefined
+    return createSignedReportFilePort(doctorReportTransport, route, origin)
+  }, [route])
   const reads = createScopedPatientReads(api, route, ctx, userId, clinicalRpc!)
   const { chart, revision, refresh, lock } = useVerifiedChart(reads.chart, route.id, route.expiresAt, ended)
   const actions = createScopedClinicalPort(api, route, ctx, userId, clinicalRpc!, Date.now, lock)
@@ -76,5 +82,6 @@ function Chart({ route, ctx, userId, back }: { route: CareRoute; ctx: Workplace;
       back()
     }}
     review={actions.review} mode="supabase"
+    reportFiles={reportFiles}
     clinicalActions={{ api: actions, icdCodes: [], formulary: [], fictionalDemo: false }} />
 }

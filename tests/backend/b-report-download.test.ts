@@ -1,6 +1,6 @@
 ﻿import { describe, expect, it, vi } from 'vitest'
 import {
-  AttachmentUnavailable, createAttachmentDownload, parseDownloadRequest, type DownloadPorts,
+  AttachmentUnavailable, createAttachmentDownload, parseDownloadRequest, SIGNING_CLOCK_SKEW_MS, type DownloadPorts,
 } from '../../supabase/functions/b-report-download/download'
 
 const attachment = '10000000-0000-4000-8000-000000000001'
@@ -81,7 +81,7 @@ describe('private attachment signing flow', () => {
       workplaceId: '50000000-0000-4000-8000-000000000005' }
     await expect(createAttachmentDownload(requestScope, value, true)).resolves.toEqual({
       url: 'https://storage.example/private-signed',
-      expiresAt: new Date(fixedNow + 60_000).toISOString(),
+      expiresAt: new Date(fixedNow + 60_000 + SIGNING_CLOCK_SKEW_MS).toISOString(),
     })
     expect(calls).toEqual([
       ['prepare', requestScope],
@@ -104,7 +104,7 @@ describe('private attachment signing flow', () => {
     })
     await createAttachmentDownload({ attachmentId: attachment, sessionId: '40000000-0000-4000-8000-000000000004',
       workplaceId: '50000000-0000-4000-8000-000000000005' }, value, true)
-    expect(calls.find(call => call[0] === 'sign')?.[3]).toBe(17)
+    expect(calls.find(call => call[0] === 'sign')?.[3]).toBe(12)
   })
 
   it('preserves patient downloads with a maximum five-minute URL lifetime', async () => {
@@ -132,12 +132,12 @@ describe('private attachment signing flow', () => {
       .rejects.toBeInstanceOf(AttachmentUnavailable)
   })
 
-  it('keeps doctor downloads disabled by default and requires the exact chart grant', async () => {
+  it('rejects disabled doctor requests before preparing a ticket', async () => {
     const { value, calls } = ports()
     const scope = { attachmentId: attachment, sessionId: '40000000-0000-4000-8000-000000000004',
       workplaceId: '50000000-0000-4000-8000-000000000005' }
     await expect(createAttachmentDownload(scope, value)).rejects.toBeInstanceOf(AttachmentUnavailable)
-    expect(calls.some(call => call[0] === 'consume' || call[0] === 'sign')).toBe(false)
+    expect(calls).toEqual([])
     const wrongScope = { ...scope, sessionId: '60000000-0000-4000-8000-000000000006' }
     await expect(createAttachmentDownload(wrongScope, value, true)).rejects.toBeInstanceOf(AttachmentUnavailable)
   })
@@ -176,6 +176,47 @@ describe('private attachment signing flow', () => {
     await expect(createAttachmentDownload({ attachmentId: attachment,
       sessionId: '40000000-0000-4000-8000-000000000004',
       workplaceId: '50000000-0000-4000-8000-000000000005' }, value, true))
+      .rejects.toBeInstanceOf(AttachmentUnavailable)
+  })
+
+  it('includes signing latency and clock skew in the latest possible URL expiry', async () => {
+    const now = vi.fn().mockReturnValueOnce(fixedNow)
+      .mockReturnValueOnce(fixedNow + 1_000)
+      .mockReturnValueOnce(fixedNow + 1_001)
+    const { value } = ports({
+      now,
+      prepare: async () => ({ ticket, audience: 'patient', expiresAt: new Date(fixedNow + 306_000).toISOString(),
+        sessionId: null, workplaceId: null }),
+      consume: async () => ({
+        path: '30000000-0000-4000-8000-000000000003/report.pdf',
+        bucket: 'medical-files', audience: 'patient', expiresAt: new Date(fixedNow + 306_000).toISOString(),
+        sessionId: null, workplaceId: null,
+      }),
+      confirm: async () => ({ audience: 'patient', expiresAt: new Date(fixedNow + 306_000).toISOString(),
+        sessionId: null, workplaceId: null }),
+    })
+    await expect(createAttachmentDownload({ attachmentId: attachment, sessionId: null, workplaceId: null }, value))
+      .resolves.toEqual({ url: 'https://storage.example/private-signed',
+        expiresAt: new Date(fixedNow + 306_000).toISOString() })
+  })
+
+  it('discards a signed URL when signing latency plus clock skew exceeds access expiry', async () => {
+    const now = vi.fn().mockReturnValueOnce(fixedNow)
+      .mockReturnValueOnce(fixedNow + 2_000)
+      .mockReturnValueOnce(fixedNow + 2_001)
+    const { value } = ports({
+      now,
+      prepare: async () => ({ ticket, audience: 'patient', expiresAt: new Date(fixedNow + 306_000).toISOString(),
+        sessionId: null, workplaceId: null }),
+      consume: async () => ({
+        path: '30000000-0000-4000-8000-000000000003/report.pdf',
+        bucket: 'medical-files', audience: 'patient', expiresAt: new Date(fixedNow + 306_000).toISOString(),
+        sessionId: null, workplaceId: null,
+      }),
+      confirm: async () => ({ audience: 'patient', expiresAt: new Date(fixedNow + 306_000).toISOString(),
+        sessionId: null, workplaceId: null }),
+    })
+    await expect(createAttachmentDownload({ attachmentId: attachment, sessionId: null, workplaceId: null }, value))
       .rejects.toBeInstanceOf(AttachmentUnavailable)
   })
 

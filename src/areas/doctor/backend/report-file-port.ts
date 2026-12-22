@@ -85,8 +85,10 @@ export function createVerifiedAttachmentPort<R,S extends Record<string,string>>(
 export type ReportAttachmentTransport={
   // A/B-owned authorized attachment metadata projection, not getRecord.
   listAuthorizedAttachments(scope:Scope):Promise<unknown>;
-  // Existing shared B api.records.getSignedFileUrl(attachmentId), unchanged.
-  getSignedFileUrl(id:string):Promise<{url:string;expiresAt:string}>;
+  // Doctor transport sends the active route scope with the attachment ID.
+  // Its adapter calls b-report-download with {attachmentId,sessionId,workplaceId};
+  // this is not the patient-only Module B adapter contract.
+  getSignedFileUrl(id:string,scope:Pick<Scope,"sessionId"|"workplaceId">):Promise<{url:string;expiresAt:string}>;
 };
 /** Expected origin is trusted deployment config, never an attachment response. */
 export function createSignedReportFilePort(transport:ReportAttachmentTransport,route:CareRoute,storageOrigin:string,
@@ -96,7 +98,7 @@ export function createSignedReportFilePort(transport:ReportAttachmentTransport,r
   return createScopedReportFilePort({
     list:scope=>transport.listAuthorizedAttachments(scope),
     async read(f,_scope,limit,signal){
-      const signed=await transport.getSignedFileUrl(f.id);
+      const signed=await transport.getSignedFileUrl(f.id,{sessionId:_scope.sessionId,workplaceId:_scope.workplaceId});
       const end=expiry(signed.expiresAt,clock(),limit);
       const url=new URL(signed.url);
       if(url.origin!==configured.origin||url.username||url.password||url.hash||

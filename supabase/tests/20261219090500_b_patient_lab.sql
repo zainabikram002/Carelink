@@ -47,7 +47,10 @@ begin
     end if;
   end loop;
   if has_function_privilege('authenticated','public.b_get_my_attachment_path(uuid)','EXECUTE')
-     or has_function_privilege('authenticated','public.b_consume_attachment_download_ticket(uuid)','EXECUTE') then
+     or has_function_privilege('authenticated','public.b_consume_attachment_download_ticket(uuid)','EXECUTE')
+     or has_function_privilege('authenticated','public.b_log_my_attachment_url_issued(uuid)','EXECUTE')
+     or not has_function_privilege('authenticated','public.b_list_authorized_report_attachments(uuid,uuid,uuid,uuid)','EXECUTE')
+     or has_function_privilege('anon','public.b_list_authorized_report_attachments(uuid,uuid,uuid,uuid)','EXECUTE') then
     raise exception 'Browser role can directly obtain a private attachment path';
   end if;
   if has_function_privilege('authenticated',

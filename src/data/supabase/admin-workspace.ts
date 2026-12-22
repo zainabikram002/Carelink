@@ -16,6 +16,7 @@ export function createAdminWorkspace(url?: string, anonKey?: string) {
     watchChartSignals: undefined,
     readChartRevision: undefined,
     clinicalRpc: undefined,
+    doctorReportTransport: undefined,
     watchEmergencies: watchEmergencies(client),
     directory: directory(client),
     adminQueue: adminQueue(client),

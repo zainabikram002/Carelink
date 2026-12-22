@@ -18,6 +18,12 @@ export type DownloadPorts = {
   now?: () => number
 }
 
+// Supabase Storage signs with its own clock. Treat the URL as expiring this
+// much later than the Edge clock predicts to cover bounded service clock skew.
+// The expiry check below also measures from the signing response, so request
+// latency is included in the bound.
+export const SIGNING_CLOCK_SKEW_MS = 5_000
+
 export class AttachmentUnavailable extends Error {
   constructor() { super('ATTACHMENT_UNAVAILABLE') }
 }
@@ -80,6 +86,11 @@ export async function createAttachmentDownload(
   ports: DownloadPorts,
   doctorDownloadsEnabled = false,
 ): Promise<{ url: string; expiresAt: string }> {
+  // A scoped request can only be for a doctor. Reject while the feature is
+  // disabled before issuing a ticket or calling any backend port.
+  if ((request.sessionId !== null || request.workplaceId !== null) && !doctorDownloadsEnabled) {
+    throw new AttachmentUnavailable()
+  }
   const now = ports.now ?? Date.now
   const prepared = await ports.prepare(request)
   if (!prepared || !uuid.test(prepared.ticket) ||
@@ -98,21 +109,26 @@ export async function createAttachmentDownload(
       !Number.isFinite(Date.parse(consumed.expiresAt)) ||
       Date.parse(consumed.expiresAt) > Date.parse(prepared.expiresAt)) throw new AttachmentUnavailable()
 
-  const startedAt = now()
-  const remainingSeconds = Math.floor((Date.parse(consumed.expiresAt) - startedAt) / 1000)
+  const signStartedAt = now()
+  const remainingSeconds = Math.floor(
+    (Date.parse(consumed.expiresAt) - signStartedAt - SIGNING_CLOCK_SKEW_MS) / 1000,
+  )
   const lifetime = Math.min(consumed.audience === 'doctor' ? 60 : 300, remainingSeconds)
   if (lifetime < 2) throw new AttachmentUnavailable()
 
   const url = await ports.sign(consumed.bucket, consumed.path, lifetime)
   if (!url || !url.startsWith('https://')) throw new AttachmentUnavailable()
+  // The signer may receive the request after signStartedAt. Using the response
+  // time plus the requested TTL is a conservative latest-expiry bound and
+  // includes all signing latency. Add a fixed allowance for clock skew between
+  // Edge and Storage. Do not return the signed URL if that bound exceeds access.
+  const signedResponseAt = now()
+  const expiresAt = signedResponseAt + lifetime * 1000 + SIGNING_CLOCK_SKEW_MS
   const confirmation = await ports.confirm(prepared.ticket)
   if (!confirmation || confirmation.audience !== consumed.audience ||
       confirmation.sessionId !== consumed.sessionId || confirmation.workplaceId !== consumed.workplaceId ||
       !Number.isFinite(Date.parse(confirmation.expiresAt))) throw new AttachmentUnavailable()
 
-  // Storage starts the URL lifetime when signing begins. Keep that absolute
-  // deadline and discard the URL if the caller's confirmed access ends sooner.
-  const expiresAt = startedAt + lifetime * 1000
   if (expiresAt > Date.parse(confirmation.expiresAt) || expiresAt - now() < 2_000) {
     throw new AttachmentUnavailable()
   }

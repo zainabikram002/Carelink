@@ -7,6 +7,7 @@ import { clientFor, watchLoginRemoval } from './client'
 import { supabaseB } from './b'
 import { clinicalTransport, supabaseC } from './c'
 import { supabaseD } from './d'
+import { createDoctorReportAttachmentTransport } from '../../areas/doctor/backend/report-file-transport'
 
 export function createPortalWorkspace(url?: string, anonKey?: string) {
   const site = 'portal' as const
@@ -21,6 +22,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),
     clinicalRpc: clinicalTransport(client),
+    doctorReportTransport: createDoctorReportAttachmentTransport(client),
     watchEmergencies: undefined,
     directory: undefined,
     adminQueue: undefined,

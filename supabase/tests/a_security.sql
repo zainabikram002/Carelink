@@ -306,11 +306,20 @@ begin
     assert grant_data->>'patientId'=pg_temp.uid(41)::text and grant_data->>'scope'='shared';
     if n=1 and to_regprocedure('public.b_get_my_attachment_location(uuid,uuid,uuid)') is not null
        and exists(select from public.b_record_attachments where record_id=pg_temp.uid(690)) then
-      declare attachment_id uuid; prepared jsonb; consumed jsonb; ticket uuid; original_expiry timestamptz;
+      declare attachment_id uuid; prepared jsonb; metadata jsonb; consumed jsonb; ticket uuid; original_expiry timestamptz;
       begin
         select id into strict attachment_id from public.b_record_attachments where record_id=pg_temp.uid(690);
         perform pg_temp.claims(3);
         set local role authenticated;
+        metadata:=public.b_list_authorized_report_attachments(
+          pg_temp.uid(41),(grant_data->>'id')::uuid,pg_temp.uid(30),pg_temp.uid(690));
+        assert metadata->>'patientId'=pg_temp.uid(41)::text
+          and metadata->>'sessionId'=grant_data->>'id'
+          and metadata->>'workplaceId'=pg_temp.uid(30)::text
+          and jsonb_array_length(metadata->'files')=1;
+        assert not (metadata ? 'path') and not (metadata ? 'bucket')
+          and not exists(select from jsonb_array_elements(metadata->'files') as f(value)
+            where f.value ? 'path' or f.value ? 'bucket' or f.value ? 'object_path');
         prepared:=public.b_get_my_attachment_location(attachment_id,(grant_data->>'id')::uuid,pg_temp.uid(30));
         assert not (prepared ? 'path') and not (prepared ? 'bucket') and prepared->>'ticket' is not null;
         ticket:=(prepared->>'ticket')::uuid;
