@@ -1,3 +1,4 @@
+import { adminOperations } from './d-operations'
 import { loadEvidence, type EvidenceKind } from './d-evidence'
 import type { ModuleD, ModuleA } from '../../contract/api'
 import type { RequestStatus } from '../../contract/enums'
@@ -55,8 +56,17 @@ export const supabaseD: SupabaseAdapter<ModuleD> = client => ({
 
 export type Section = 'people' | 'hospital' | 'laboratory' | 'flags'
 export type DirectoryEntry = {id:string; name:string; status:string; verification?:string}
-export const directory = (client:GetClient) => (section:Section) =>
-  rpc<DirectoryEntry[]>(client,'d_directory',{section})
+export const directory = (client:GetClient) => Object.assign(
+  (section:Section) => rpc<DirectoryEntry[]>(client,'d_directory',{section}),
+  {
+    // No production activation. Local opt-in is limited to the disposable emulator.
+    controls: import.meta.env.DEV && import.meta.env.MODE==='admin' &&
+      import.meta.env.VITE_SUPABASE_URL==='http://127.0.0.1:54321' &&
+      import.meta.env.VITE_D_LOCAL_ADMIN_REHEARSAL==='true'
+      ? (auth:ModuleA['auth'],user:string)=>adminOperations(client,auth,user)
+      : undefined,
+  },
+)
 
 export const watchEmergencies = (client:GetClient) => (refresh:()=>void) => {
   // Never register a platform feed on the public website.

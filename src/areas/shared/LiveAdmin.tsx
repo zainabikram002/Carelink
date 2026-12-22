@@ -1,11 +1,13 @@
+import { Policies } from '../admin/ProtectedActions'
 import { Evidence } from '../admin/Evidence'
+import { BookingUpdates } from '../hospital/BookingUpdates'
 import { Schedule } from '../hospital/Schedule'
 import { Directory } from '../admin/Directory'
 import { useState, useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../auth/SessionProvider'
-import { api, listAdminQueue, watchEmergencies } from '../../data'
+import { api, listDirectory, listAdminQueue, watchEmergencies } from '../../data'
 import type { QueueRow } from '../../data'
 import type { AffiliationDecision } from '../../contract/enums'
 import { Button, Input, SidebarLayout, StatCard, useToast } from '../../ui/components'
@@ -137,6 +139,8 @@ export function LiveAdmin() {
   const {session,signOut} = useSession()
   const a = session!.active
   const hospital = a.role==='hospital_admin'
+  const controls = a.role==='main_admin' && a.accountStatus==='active'
+    ? listDirectory?.controls?.(api.auth,a.userId) ?? {} : {}
   const root = hospital?'/hospital':'/admin'
   const scope = a.userId+root+a.ctxId
   const nav = [
@@ -162,7 +166,8 @@ export function LiveAdmin() {
     <div className="space-y-4 min-w-0 [overflow-wrap:anywhere]">
       <h1 className="font-display text-2xl font-bold">{nav.find(n=>n.to===path)?.label??'Page unavailable'}</h1>
       {!nav.some(n=>n.to===path) && <p role="alert">This page is unavailable. <Link className="underline" to={root}>Return to overview</Link></p>}
-      {!hospital && path==='/admin/policies' && <section className="space-y-2 rounded-card border border-line bg-white p-5">
+      {!hospital && path==='/admin/policies' && controls.policy && <Policies scope={scope} service={controls.policy}/>}
+      {!hospital && path==='/admin/policies' && !controls.policy && <section className="space-y-2 rounded-card border border-line bg-white p-5">
         <h2 className="font-bold">Policy editing unavailable</h2>
         <p>Session duration, emergency limits, upload limits and sign-in lockouts require verified settings and password confirmation. No changes can be made here.</p>
       </section>}
@@ -206,12 +211,15 @@ export function LiveAdmin() {
         {!queue.error && rows?.map(row=><Review row={row} key={scope+row.kind+row.id+row.status}/>)}
       </>}
       {hospital && (path==='/hospital/schedules'||path===root) && <>
+        {import.meta.env.DEV && import.meta.env.MODE==='admin' && import.meta.env.VITE_DATA_MODE==='supabase' &&
+         import.meta.env.VITE_SUPABASE_URL==='http://127.0.0.1:54321' && import.meta.env.VITE_D_LOCAL_BOOKING_UPDATES==='true' &&
+         a.accountStatus==='active' && a.ctxType==='hospital' && a.ctxId && <BookingUpdates user={a.userId} hospital={a.ctxId} scope={scope}/>}
         {queue.isLoading && <p role="status">Loading doctors…</p>}
         {queue.isError ? <div role="alert">Doctor list unavailable. <Button onClick={()=>void queue.refetch()}>Retry</Button></div> :
           queue.data && <Schedule summary={path===root} doctors={queue.data.filter(eligible).map(row=>({id:row.doctorId,name:row.name}))}/>}
       </>}
       {!hospital && path==='/admin/audit' && <Audit key={scope} scope={scope}/>}
-      {!hospital && (["hospital","laboratory","people","flags"] as const).map(section=>path==="/admin/"+section && <Directory section={section} key={section} scope={scope}/>)}
+      {!hospital && (["hospital","laboratory","people","flags"] as const).map(section=>path==="/admin/"+section && <Directory controls={controls} section={section} key={section} scope={scope}/>)}
     </div>
   </SidebarLayout>
 }
