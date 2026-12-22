@@ -1,6 +1,7 @@
 import { PolicyLimits } from '../admin/PolicyLimits'
 import { Policies } from '../admin/ProtectedActions'
 import { Evidence } from '../admin/Evidence'
+import { EmergencyUpdates } from '../hospital/EmergencyUpdates'
 import { BookingUpdates } from '../hospital/BookingUpdates'
 import { Schedule } from '../hospital/Schedule'
 import { Directory } from '../admin/Directory'
@@ -8,7 +9,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../auth/SessionProvider'
-import { api, listDirectory, listAdminQueue, watchEmergencies } from '../../data'
+import { api, hospitalEmergencyUpdates, listDirectory, listAdminQueue, watchEmergencies } from '../../data'
 import type { QueueRow } from '../../data'
 import type { AffiliationDecision } from '../../contract/enums'
 import { Button, Input, SidebarLayout, StatCard, useToast } from '../../ui/components'
@@ -208,6 +209,11 @@ export function LiveAdmin() {
         {!queue.error && rows?.length===0 && <p>Queue is empty.</p>}
         {!queue.error && rows?.map(row=><Review row={row} key={scope+row.kind+row.id+row.status}/>)}
       </>}
+      {hospital && path===root && import.meta.env.DEV && import.meta.env.MODE==='admin' &&
+       import.meta.env.VITE_DATA_MODE==='supabase' && import.meta.env.VITE_SUPABASE_URL==='http://127.0.0.1:54321' &&
+       import.meta.env.VITE_D_LOCAL_EMERGENCY_UPDATES==='true' && hospitalEmergencyUpdates &&
+       a.accountStatus==='active' && a.ctxType==='hospital' && a.ctxId &&
+       <EmergencyUpdates userId={a.userId} hospitalId={a.ctxId} service={hospitalEmergencyUpdates}/>}
       {hospital && (path==='/hospital/schedules'||path===root) && <>
         {import.meta.env.DEV && import.meta.env.MODE==='admin' && import.meta.env.VITE_DATA_MODE==='supabase' &&
          import.meta.env.VITE_SUPABASE_URL==='http://127.0.0.1:54321' && import.meta.env.VITE_D_LOCAL_BOOKING_UPDATES==='true' &&

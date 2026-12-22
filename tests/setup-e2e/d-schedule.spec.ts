@@ -62,6 +62,12 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
               ]
             : { affiliated: 1, emergencies: 99, patientName: 'Hidden patient' }
         break
+      case 'a_list_hospital_emergency_updates':
+        expect(process.env.VITE_D_LOCAL_EMERGENCY_UPDATES).toBe('true')
+        expect(new URL(page.url()).pathname).toBe('/hospital')
+        expect(req.postDataJSON()).toEqual({p_before:null})
+        json = {hospitalId:active.ctxId,updates:[],hasMore:false}
+        break
       case 'list_appointment_slots':
         // Queue row id(6) is the affiliation. Booking requires doctors.id and hospitals.id.
         expect(req.postDataJSON()).toEqual({doctor_id:slot.doctorId,location_id:active.ctxId})
@@ -110,6 +116,8 @@ test('hospital RPC schedule masks bookings, confirms cancellation and refreshes 
   expect(writes).toEqual([{ id: booking.id, reason: 'Hospital closed' }])
   await expect(page.getByRole('button', { name: /^Delete / })).toBeVisible()
   await page.getByRole('link', { name: 'Overview' }).click()
+  await expect(page.getByRole('region',{name:'Emergency updates'}))
+    .toHaveCount(process.env.VITE_D_LOCAL_EMERGENCY_UPDATES === 'true' ? 1 : 0)
   await expect(page.getByText('Open slots').locator('..')).toHaveText('Open slots1')
   await expect(page.locator('main')).not.toContainText('Hidden patient')
   await expect(page.locator('main')).not.toContainText('emergencies')
