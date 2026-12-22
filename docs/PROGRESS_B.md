@@ -1,5 +1,26 @@
 # Module B progress
 
+## Phase 3.8B | Clean-baseline follow-up | 2026-12-22
+
+- Started `feature/phase38-b` from the verified combined baseline
+  `cf5c3f80766ebfcd2735238632df4009ba0bf8a0`; Module B's
+  `29791ea7bd5a7724f444b536ce2492aa1d374f86` is an ancestor and was preserved.
+- Routed live patient report acceptance and rejection through the authenticated
+  `b-lab-decision` Edge Function. Acceptance must use its storage orchestrator;
+  the direct patient RPC deliberately rejects acceptance. Added adapter tests for
+  both decision paths.
+- Patient enrollment remains gated pending Fatima/A approval of the shared
+  authenticated registration fields and consent versions. Patient access history
+  remains pending because no authorized A activity service is present in this
+  baseline. Appointment behavior is covered by C booking tests using mock data;
+  live notification delivery remains unverified.
+- TypeScript, ESLint, Vitest (314 tests), Node booking tests (30), production
+  Portal/Admin builds, build isolation, and `git diff --check` passed. Browser
+  tests could not start because port 5173 was occupied. PostgreSQL and Deno are
+  unavailable, so SQL/runtime verification was not performed.
+- Doctor attachment downloads remain disabled by the default-off A gate. No
+  migration, hosted setting, or deployment was changed.
+
 ## Phase 3.7B | Targeted report-download corrections | 2026-12-22
 
 - Working from candidate `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc` on
