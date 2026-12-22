@@ -84,3 +84,38 @@ No SQL migration in this step. Existing 29-group disposable C database
 suite remains the last SQL validation. Live B protected file issuance,
 RLS/storage policies, cross-role access, expiration and actual audit remain
 release gates, not complete production claims.
+
+## Phase 3.6C follow-up — pending A/B approval (2026-12-22)
+
+The original five-minute signed-preview contract above is superseded **for
+ordinary appointment doctor downloads only** by the reviewed security design.
+C is prepared to call the dedicated `b_list_authorized_report_attachments`
+RPC with patient/session/workplace/record UUIDs and the `b-report-download`
+Edge function with attachment/session/workplace UUIDs. No patient-only signing
+fallback, Storage path request, emergency authorization or browser service-role
+client is introduced. UUIDs, response scope, active doctor account/workplace,
+expiry, MIME, size and file signature are checked before display. The server
+still owns exact grant authorization at every stage.
+
+The requested server TTL is at most 60 seconds, bounded by session expiry.
+The reviewed ae4a58c Edge implementation reported a conservative expiry bound
+including a five-second clock allowance, not an exact token expiry. C accepts
+that bound only up to 65 seconds from receipt and within the current authorized
+metadata deadline; local preview deadline is at most 60 seconds from the signing
+request start (earlier if any deadline is shorter). The viewer clears expired
+previews on its local timer; actual timer delivery depends on the browser.
+Late signer responses are rejected before fetching after local expiry or
+cancellation, and bytes are reauthorized before publishing. This does not revoke an already-issued
+URL or a downloaded file. A/B must confirm the final bound semantics and test
+real Storage before enabling the viewer. Existing mock and separate emergency
+preview policies remain unchanged. Keep the HTTPS origin and `medical-files`
+allowlist until B's patient-upload mapping is explicitly agreed.
+
+`AppointmentChart` now accepts optional `reportService` (transport and trusted
+HTTPS origin) and passes the scoped port to the authorized chart. The current
+Portal does NOT supply it. After the corrected combined candidate and A/B
+release gate are approved, the Portal composer may inject the approved service
+through this prop, with no replacement of C's chart closure or notification
+implementation. A must retain the server default-off gate and prevent ticket
+creation while disabled. B must fix the SQL field, encoding, bucket and SQL test
+issues. The frontend checks are defense in depth, never an authorization grant.

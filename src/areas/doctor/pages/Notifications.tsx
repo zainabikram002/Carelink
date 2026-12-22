@@ -12,30 +12,34 @@ export type NotificationState={kind:"loading"|"error"}|{kind:"ready";rows:Doctor
 // One scoped read for header and screen. Polling fallback until A supplies a
 // Realtime invalidation signal. No stale context is carried over on remount.
 export function useDoctorNotifications(port:DoctorNotificationPort|undefined,contextKey:string,refreshKey=0){
-  const [internal,setInternal]=useState<{key:string;state:NotificationState}>({key:contextKey,state:{kind:"loading"}});
+  const [internal,setInternal]=useState<{key:string;port:DoctorNotificationPort|undefined;state:NotificationState}>({key:contextKey,port,state:{kind:"loading"}});
   const [version,setVersion]=useState(0);
   useEffect(()=>{
     if(!port)return;
     let live=true,seq=0;
     async function read(){
       const current=++seq;
+      if(!navigator.onLine){setInternal({key:contextKey,port,state:{kind:"error"}});return;}
       try{
         const rows=validateDoctorNotifications(await port!.list());
-        if(live&&current===seq)setInternal({key:contextKey,state:{kind:"ready",rows}});
-      }catch{if(live&&current===seq)setInternal({key:contextKey,state:{kind:"error"}});}
+        if(live&&current===seq)setInternal({key:contextKey,port,state:{kind:"ready",rows}});
+      }catch{if(live&&current===seq)setInternal({key:contextKey,port,state:{kind:"error"}});}
     }
     void read();
     const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void read();},15000);
     function onFocus(){void read();}
+    function onOffline(){++seq;setInternal({key:contextKey,port,state:{kind:"error"}});}
+    window.addEventListener("offline",onOffline);
+    window.addEventListener("online",onFocus);
     window.addEventListener("focus",onFocus);
-    return()=>{live=false;clearInterval(timer);window.removeEventListener("focus",onFocus);};
+    return()=>{live=false;clearInterval(timer);window.removeEventListener("focus",onFocus);window.removeEventListener("offline",onOffline);window.removeEventListener("online",onFocus);};
   },[port,contextKey,version,refreshKey]);
-  const state:NotificationState=internal.key===contextKey?internal.state:{kind:"loading"};
+  const state:NotificationState=!port?{kind:"error"}:internal.key===contextKey&&internal.port===port?internal.state:{kind:"loading"};
   return {state,refresh:()=>setVersion(v=>v+1)};
 }
 export function DoctorNotificationBell({state,onOpen}:{state:NotificationState;onOpen:()=>void}){
   const count=state.kind==="ready"?unreadCount(state.rows):0;
-  return <button type="button" aria-label={count?("Notifications ("+count+" unread)"):"Notifications"} title="Notifications" onClick={onOpen}
+  return <button type="button" aria-label={count?("Open notifications ("+count+" unread)"):"Open notifications"} title="Notifications" onClick={onOpen}
     className={button+" relative h-10 w-10 !p-0"}>
     <Bell size={19} strokeWidth={1.8} aria-hidden="true"/>
     {count>0&&<span className="absolute -right-1 -top-1 min-w-[19px] rounded-full bg-[#1F5B83] px-1 py-0.5 text-center text-[10px] font-bold text-white">{count>99?"99+":count}</span>}
@@ -63,7 +67,7 @@ export function DoctorNotifications({state,port,refresh,openSchedule,openItem,vi
   }
   return <section className="space-y-4 text-[#0F2744]">
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-[28px] font-extrabold tracking-tight">Notifications</h1><p className="mt-1 text-sm text-[#526679]">Updates for your current workspace.</p></div>
+      <div><h1 className="text-[28px] font-extrabold tracking-tight">Notifications</h1><p className="mt-1 text-sm text-[#526679]">Appointment updates for your current workplace.</p></div>
       <button className={button} disabled={busy||state.kind!=="ready"||unreadCount(rows)===0} onClick={()=>void action()}><Check size={16} aria-hidden="true"/> Mark all read</button>
     </header>
     {error&&<p role="alert" className={card+" p-3 text-sm text-red-800"}>{error}</p>}

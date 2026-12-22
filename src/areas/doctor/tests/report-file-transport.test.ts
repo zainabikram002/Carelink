@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createDoctorReportAttachmentTransport } from '../backend/report-file-transport.ts'
-import type { GetClient } from '../../../data'
 
 const attachmentId = '10000000-0000-4000-8000-000000000001'
 const scope = { sessionId: '20000000-0000-4000-8000-000000000002',
@@ -29,7 +28,7 @@ function transport(options: {
       },
     },
   }
-  const getClient = (() => client) as unknown as GetClient
+  const getClient = () => client
   return { api: createDoctorReportAttachmentTransport(getClient), calls }
 }
 
@@ -67,4 +66,12 @@ test('doctor transport hides invocation failures and rejects malformed signed re
   await assert.rejects(failure.api.getSignedFileUrl(attachmentId, scope), /Report download unavailable\./)
   const malformed = transport({ invokeResult: { data: { path: 'patient/report.pdf' }, error: null } })
   await assert.rejects(malformed.api.getSignedFileUrl(attachmentId, scope), /Report download unavailable\./)
+})
+
+
+test('invalid attachment or metadata identifiers never send a request', async () => {
+  const { api, calls } = transport()
+  await assert.rejects(api.getSignedFileUrl('invalid', scope), /unavailable/)
+  await assert.rejects(api.listAuthorizedAttachments({ ...reportScope, patientId: '' }), /unavailable/)
+  assert.deepEqual(calls, [])
 })

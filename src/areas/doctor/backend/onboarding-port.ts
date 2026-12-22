@@ -39,6 +39,12 @@ export function createDoctorProfilePort(reads:Pick<DoctorProfilePort,"getProfile
 }
 
 
+export type DoctorEvidenceInput = Pick<DoctorRegistrationInput, "registrationNumber"|"fullName"|"phone"|"qualification"|"specialty"|"verificationConsent"|"workplace"|"documents"> & {
+  yearsExperience:number;
+  hospitalId?:string;
+  department?:string;
+};
+
 type EnrollmentPayload = Pick<DoctorRegistrationInput, "qualification"|"specialty"|"verificationConsent"|"workplace"> & {
   enrollmentId:string;
   yearsExperience:number;
@@ -47,8 +53,8 @@ type EnrollmentPayload = Pick<DoctorRegistrationInput, "qualification"|"specialt
 };
 
 export interface EnrollmentService {
-  // Auth and private uploads only. This method must never forward input to PostgREST.
-  stage(input:DoctorRegistrationInput):Promise<{enrollmentId:string}>;
+  // Confirmed Auth is an A-owned prerequisite. Evidence staging never receives credentials.
+  stage(input:DoctorEvidenceInput):Promise<{enrollmentId:string}>;
   // A's trusted endpoint binds the grant to the verified owner before invoking C.
   complete(payload:EnrollmentPayload):Promise<RegistrationReceipt>;
 }
@@ -56,16 +62,28 @@ export interface EnrollmentService {
 export function createDoctorRegistration(service:EnrollmentService):RegisterDoctor {
   return async input=>{
     const {workplace,qualification,specialty,yearsExperience,verificationConsent}=input;
-    if(verificationConsent!==true || !input.registrationNumber.trim() ||
+    if(verificationConsent!==true || !input.registrationNumber.trim() || !input.fullName.trim() ||
+       !qualification.trim() || !specialty.trim() || !/^\d{1,3}$/.test(yearsExperience) || Number(yearsExperience)>80 ||
+       (workplace!=="hospital" && workplace!=="independent") ||
+       (workplace==="hospital" && (!input.hospitalId.trim() || !input.department.trim())) ||
        !input.documents.photo || !input.documents.licence || !input.documents.degree)
       throw new Error("VALIDATION_FAILED");
-    const {enrollmentId}=await service.stage(input);
+    // Construct a new allow-listed payload: neither email nor password crosses this boundary.
+    // A derives confirmed identity from Auth; the server validates file bytes and approval.
+    const professional = {
+      qualification:qualification.trim(), specialty:specialty.trim(),
+      yearsExperience:Number(yearsExperience), verificationConsent, workplace,
+      ...(workplace==="hospital"?{hospitalId:input.hospitalId,department:input.department.trim()}:{})
+    };
+    const {enrollmentId}=await service.stage({
+      ...professional, registrationNumber:input.registrationNumber.trim().toUpperCase(),
+      fullName:input.fullName.trim(), phone:input.phone.trim(),
+      documents:{photo:input.documents.photo,licence:input.documents.licence,degree:input.documents.degree}
+    });
     if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(enrollmentId))
       throw new Error("REGISTRATION_NOT_CONFIRMED");
     const result=await service.complete({
-      enrollmentId, qualification:qualification.trim(), specialty:specialty.trim(),
-      yearsExperience:Number(yearsExperience), verificationConsent, workplace,
-      ...(workplace==="hospital"?{hospitalId:input.hospitalId,department:input.department.trim()}:{})
+      enrollmentId, ...professional
     });
     if(!receiptIsPending(result,workplace)) throw new Error("REGISTRATION_NOT_CONFIRMED");
     return {licenceStatus:result.licenceStatus,affiliationStatus:result.affiliationStatus};

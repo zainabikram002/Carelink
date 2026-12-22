@@ -95,7 +95,13 @@ test("enrollment sends only scoped fields and an opaque grant to completion",asy
   const input={...fields,password:"fictional",verificationConsent:true as const,
     documents:{photo:new File(["a"],"a.png"),licence:new File(["b"],"b.pdf"),degree:new File(["c"],"c.pdf")}};
   const register=createDoctorRegistration({
-    async stage(request){assert.equal(request,input);return {enrollmentId};},
+    async stage(request){
+      assert.deepEqual(request,{registrationNumber:fields.registrationNumber,fullName:fields.fullName,phone:fields.phone,
+        qualification:fields.qualification,specialty:fields.specialty,yearsExperience:5,verificationConsent:true,workplace:"hospital",
+        hospitalId:"h1",department:fields.department,documents:input.documents});
+      assert.equal("password" in request,false);assert.equal("email" in request,false);
+      return {enrollmentId};
+    },
     async complete(payload){
       assert.deepEqual(payload,{enrollmentId,qualification:fields.qualification,specialty:fields.specialty,
         yearsExperience:5,verificationConsent:true,workplace:"hospital",hospitalId:"h1",department:fields.department});
@@ -107,4 +113,17 @@ test("enrollment sends only scoped fields and an opaque grant to completion",asy
     async stage(){return {enrollmentId:""};},
     async complete(){throw new Error("must not complete");}
   })(input),/REGISTRATION_NOT_CONFIRMED/);
+});
+
+
+test("independent evidence does not stage stale workplace fields or credentials; rejected staging never completes",async()=>{
+  const input={...fields,workplace:"independent" as const,password:"fictional",verificationConsent:true as const,
+    documents:{photo:new File(["a"],"a.png"),licence:new File(["b"],"b.pdf"),degree:new File(["c"],"c.pdf")}};
+  let completed=false;const register=createDoctorRegistration({
+    async stage(request){assert.equal("hospitalId" in request,false);assert.equal("department" in request,false);
+      assert.equal("password" in request,false);assert.equal("email" in request,false);throw Error("verification unavailable");},
+    async complete(){completed=true;return {licenceStatus:"pending",affiliationStatus:"not_requested"};}
+  });
+  await assert.rejects(register(input),/verification unavailable/);assert.equal(completed,false);
+  await assert.rejects(register({...input,yearsExperience:"-1"}),/VALIDATION_FAILED/);
 });

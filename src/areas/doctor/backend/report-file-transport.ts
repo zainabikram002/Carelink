@@ -1,5 +1,14 @@
 import type { ReportAttachmentTransport } from './report-file-port'
-import type { GetClient } from '../../../data'
+// Narrow structural port: A injects its already-authenticated Portal client. No
+// dependency on A's internal modules or direct client construction in C.
+type ClientResult = { data: unknown; error: unknown }
+export type ReportClientGetter = () => {
+  rpc(name: string, args: Record<string, string>): PromiseLike<ClientResult>
+  functions: { invoke(name: string, options: { body: Record<string, string>; headers: Record<string, string> }): PromiseLike<ClientResult> }
+}
+
+const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+const validId = (id: string) => typeof id === 'string' && uuid.test(id)
 
 type SignedResponse = { url: string; expiresAt: string }
 
@@ -16,9 +25,12 @@ function signedResponse(value: unknown): SignedResponse {
 }
 
 /** Uses the portal's authenticated Supabase client for both scoped RPCs and Edge invocation. */
-export function createDoctorReportAttachmentTransport(getClient: GetClient): ReportAttachmentTransport {
+export function createDoctorReportAttachmentTransport(getClient: ReportClientGetter): ReportAttachmentTransport {
   return {
     async listAuthorizedAttachments(scope) {
+      if (![scope.patientId, scope.sessionId, scope.workplaceId, scope.recordId].every(validId)) {
+        throw new Error('Report attachments unavailable.')
+      }
       const { data, error } = await getClient().rpc('b_list_authorized_report_attachments', {
         p_patient_id: scope.patientId,
         p_session_id: scope.sessionId,
@@ -29,7 +41,7 @@ export function createDoctorReportAttachmentTransport(getClient: GetClient): Rep
       return data
     },
     async getSignedFileUrl(attachmentId, scope) {
-      if (!attachmentId || !scope.sessionId || !scope.workplaceId) {
+      if (![attachmentId, scope.sessionId, scope.workplaceId].every(validId)) {
         throw new Error('Report download unavailable.')
       }
       const { data, error } = await getClient().functions.invoke('b-report-download', {
