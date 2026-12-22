@@ -1,4 +1,5 @@
-import type { ModuleD } from '../../contract/api'
+import { loadEvidence, type EvidenceKind } from './d-evidence'
+import type { ModuleD, ModuleA } from '../../contract/api'
 import type { RequestStatus } from '../../contract/enums'
 import { ApiError, errorMessages, type ErrorCode } from '../../contract/errors'
 import type { SupabaseAdapter, GetClient } from './client'
@@ -23,8 +24,11 @@ async function rpc<T>(client: GetClient, name: string, args: Record<string, unkn
   return data
 }
 
-export const adminQueue = (client: GetClient) => () =>
-  rpc<QueueRow[]>(client,'d_dashboard',{section:'queue'})
+export const adminQueue = (client: GetClient) => Object.assign(
+  () => rpc<QueueRow[]>(client,'d_dashboard',{section:'queue'}),
+  { preview: (id: string, kind: EvidenceKind, signal: AbortSignal, user: string, auth: ModuleA['auth']) =>
+    loadEvidence(client, id, kind, signal, user, auth) },
+)
 
 export const supabaseD: SupabaseAdapter<ModuleD> = client => ({
   affiliations: {
