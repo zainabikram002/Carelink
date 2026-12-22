@@ -1,5 +1,14 @@
 # Zayan · Module A · Integration review
 
+## Phase 3.7A | Local correction branch
+
+Based on ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc. The forward migration fixes
+doctor exchange, requires a private database switch and preserves the separate
+Edge gate. Both remain off outside disposable fixtures. A security SQL,
+patient and doctor race tests, mock browsers and production sign-in checks
+passed. B SQL, upload typechecking and chart setup remain blocked. See the
+[verification and integration handoff](PHASE37A.md) for exact scope and results.
+
 ## Phase 3.6R defensive security audit
 
 ### Fatima correction pass | 22 December 2026
