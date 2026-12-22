@@ -89,6 +89,8 @@ test('main admin verification, organization provisioning and account confirmatio
   await expect(page.getByRole('alert')).toContainText('Directory access denied')
   await page.getByRole('button', { name: 'Retry' }).click()
   await page.getByRole('combobox', {name:'Verification', exact:true}).selectOption('approved')
+  await expect(page.getByText(/Organization suspension and reactivation are unavailable/)).toBeVisible()
+  await expect(page.getByRole('button',{name:/Suspend|Reactivate/})).toHaveCount(0)
   await page.getByLabel('Existing staff email').fill('staff@carelink.invalid')
   await page.getByRole('button', { name: 'Assign staff' }).click()
   await expect(page.getByText('Staff assignment saved.')).toBeVisible()
