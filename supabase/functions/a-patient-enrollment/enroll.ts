@@ -11,7 +11,6 @@ type User = { id: string; email: string; email_confirmed_at: string | null; phon
   phone_confirmed_at: string | null; is_anonymous?: boolean }
 type Registration = {
   fullName: string; dateOfBirth: string; gender: string; identityType: 'cnic'|'passport';
-  consents: { terms: true; privacy: true; emergency: true }
   phone: string; email: string; address: string;
   emergencyContact: { name: string; relation: string; phone: string }
 }
@@ -134,10 +133,8 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
         identityType: body.identityType as Registration['identityType'], phone: user.phone!,
         email: user.email.trim().toLowerCase(), address: body.address.trim(),
         emergencyContact: { name: emergency.name.trim(), relation: emergency.relation.trim(), phone: emergency.phone },
-        consents: { terms: true, privacy: true, emergency: true },
       }
       const requestFingerprint = await hmac(config.hmacKey, JSON.stringify({
-        ownerId: user.id.toLowerCase(), requestId: requestId.toLowerCase(), identityHashVersion: 'v1',
         identityHash: hex(identityHash), registration, consentVersions: versions,
       }))
       const result = await deps.register({ ownerId: user.id, requestId, identityHash,

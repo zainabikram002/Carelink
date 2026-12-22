@@ -52,6 +52,8 @@ Deno.test('patient service requires enabled gate and seven server arguments',asy
         assert.equal(args.p_request_fingerprint.length,66)
         assert.equal(args.p_registration.gender,'female')
         assert.equal('identityNumber' in args.p_registration,false)
+        assert.equal('consents' in args.p_registration,false)
+        assert.equal(Object.keys(args.p_registration).length,8)
         return {patientId:id,carelinkId:'CL-TEST-AAAA'}
       },
     })

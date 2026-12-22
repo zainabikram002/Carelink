@@ -68,8 +68,20 @@ try {
    await query(row[4]);inputs++;console.log('APPLIED',row[2])
  }
  if(process.argv.includes('--phase39')){
+   // Verify the exact B-owned correction without importing a second migration
+   // into A's slot. A clean review checkout needs the published B Git object.
+   const bPath='supabase/migrations/20261222156000_b_patient_enrollment_contract_correction.sql'
+   const bCommit='95d690be59a3c43246bfd2be52a9ce4a2598ea81'
+   const bBytes=await readFile(bPath).catch(error=>{
+     if(error.code!=='ENOENT')throw error
+     return execFileSync('git',['show',bCommit+':'+bPath])
+   })
+   if(createHash('sha256').update(bBytes).digest('hex')!=='af3e02b1ee37f701f77adca6aaa7a5ad410489112830579504a54ff35290a4fc')
+     throw Error('Review Phase 39R B registration migration digest')
+   await client.query(bBytes.toString('utf8'));inputs++;console.log('APPLIED',bPath)
    for(const file of ['20261222151000_b_patient_enrollment_emergency_reads.sql','c_hospital_booking_updates.sql','review_phase39_hospital_delivery.sql']) await check('supabase/tests/'+file)
    for(const scenario of ['flag','hospital','laboratory','expired','stale','setting','policy']){
+     console.log('ADMIN SCENARIO',scenario)
      await client.query("select set_config('carelink.test_case',$1,false)",[scenario])
      await check('supabase/tests/a_admin_confirmation.sql')
    }

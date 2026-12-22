@@ -43,6 +43,7 @@ test('derives confirmed owner/email/phone, versions, hashes and returns only reg
   expect(call.registration.phone).toBe(user.phone)
   expect(call.registration).not.toHaveProperty('identityNumber')
   expect(call.registration).not.toHaveProperty('password')
+  expect(call.registration).not.toHaveProperty('consents')
   expect(call.consentVersions).toEqual(versions)
   expect(call.identityHash).toHaveLength(32)
   expect(call.requestFingerprint).toHaveLength(32)
@@ -79,17 +80,16 @@ test('keeps the live route disabled and rejects other site origins before Auth c
   expect(d.authenticate).not.toHaveBeenCalled()
 })
 
-test('binds the exact canonical registration and ordered policy snapshot to the owner and request',async()=>{
+test('fingerprints exactly the eight registration fields, identity hash and ordered policy snapshot',async()=>{
   const d=deps({policyVersions:async()=>({emergency:versions.emergency,terms:versions.terms,privacy:versions.privacy})})
   const sign=(value:string)=>createHmac('sha256','fixture').update(value).digest('hex')
   await patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)(request())
   const call=vi.mocked(d.register).mock.calls[0]![0]
   const expected=sign(JSON.stringify({
-    ownerId:user.id,requestId:idempotencyKey,identityHashVersion:'v1',
     identityHash:sign('carelink:patient-identity:v1:cnic:1234512345671'),
     registration:{fullName:input.fullName,dateOfBirth:input.dateOfBirth,gender:'female',
       identityType:'cnic',phone:user.phone,email:user.email,address:input.address,
-      emergencyContact:input.emergencyContact,consents:input.consents},
+      emergencyContact:input.emergencyContact},
     consentVersions:versions,
   }))
   expect(Buffer.from(call.requestFingerprint).toString('hex')).toBe(expected)

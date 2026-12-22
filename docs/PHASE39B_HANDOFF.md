@@ -5,11 +5,11 @@ Baseline: `97b2d9d2bf88e9336e9b96eff40178ea39fe604b` on
 
 ## Zayan / patient enrollment boundary
 
-On combined candidate 7b2541f, the additive 155000 migration supersedes
+On combined candidate 7b2541f, B migration 156000 plus A guard 155000 supersede
 the original 151000 four-argument function. Use the single seven-argument
 [A/B registration contract](PHASE39A_INTERFACE_DECISIONS.md#1-adult-patient-enrollment--ab).
 It includes the fingerprint, server policy snapshot and atomic patient
-role assignment. A/B review is pending. Leave enrollment disabled.
+role assignment. A accepts Zainab's 95d690b contract. Leave enrollment disabled.
 
 ## Fatima / emergency record reads
 
