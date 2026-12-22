@@ -849,3 +849,49 @@ Combined checks: 377/377 Vitest, 128/128 Node, lint and Portal build passed.
 and separate B emergency fixture). Typecheck blocked by missing PDF
 dependency. Admin build/isolation, browser and Deno unverified. This
 candidate is blocked for release; no hosted changes.
+
+## Phase 3.9R-C — confirmed clinical continuations
+
+Created from `7b2541ffc65da888000c336877124480b22c89b8`.
+Composed A confirmed doctor enrollment context and staged evidence service
+with the C registration adapter, rechecking identity, policy version and
+approved directory. Added Portal-only B emergency reader composition with
+A session state/actions, exact grant/patient/workplace binding, before/after
+authorization and durable metadata-only closure/outcome handling. Existing
+emergency UI hides expired outcome submission. A/B live verification,
+identity/recovery and confirmed Auth continuation remain outstanding; no live
+route was activated. See `docs/PHASE39RC_HANDOFF.md`.
+
+Actual local checks: full Vitest 390/390 (60 files); new focused 13/13
+(included); doctor/booking Node 128/128; lint and Portal build passed.
+A test-only optional tuple access diagnostic was fixed and focused tests
+and typecheck rerun. Strict typecheck still reports only the two existing
+missing pdfjs-dist diagnostics in D's evidence renderer. Admin build,
+artifact checks, strict site isolation, browser and Deno checks not run
+here. Full Windows build verification required. No migration changes,
+so known combined B SQL failures still stand; SQL not rerun this increment.
+No hosted changes, push, deployment or shared merge.
+
+## Phase 3.9R-C emergency/enrollment Portal wiring
+
+Correction branch `feature/phase39r-c-emergency-enrollment`, based on
+`01e87bd7d041a29557c45784240ba4960770f2ef`; A contract ref
+`9a1ccd6f3a8bb5e952e1f6917a17999fb9275c65`.
+
+Portal emergency access now calls A's confirmed-phone identity matcher and
+clears the patient phone when matching settles. Recovery calls A's
+`a_recover_emergency`; active sessions bind the server-confirmed patient
+reference and original expiry before B reads. Closed recovery returns only
+outcome metadata, and closed sessions cannot load clinical details. The
+verified hospital doctor route now mounts the C emergency view with A/B
+services, and the private step uses A's password confirmation dialog.
+Doctor registration now obtains A's confirmed Auth identity and safe
+directory before rendering the password-free professional enrollment form.
+Routes remain gated if approved services or verified context are unavailable.
+
+Focused coverage includes successful match/recovery, expired recovery, wrong
+workplace, revoked doctor context, stale responses, closed-session record
+denial and confirmed doctor continuation. Full `npm run check` passed:
+TypeScript, ESLint, 394/394 Vitest, Portal and Admin builds, and 4/4 build
+isolation checks; final lint emitted no warnings. Live hosted Auth, PostgREST, Storage, scanner and
+scheduled cleanup remain unverified. No migration, shared merge or deployment.

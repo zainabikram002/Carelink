@@ -54,11 +54,13 @@ test("emergency adapter calls A-only transport and delegates private reauthentic
   const calls:unknown[]=[];
   const candidate={maskedRef:"masked",patientRef:"reference"};
   const api=createEmergencyPort(async(name,args)=>{calls.push([name,args]);return {data:candidate,error:null};},async(name,body)=>{calls.push([name,body]);return {data:{sessionId:"session",patientRef:"resolved-patient"},error:null};},{
-    async matchCareLinkId(){return candidate;},
+    async matchCareLinkId(_id,phone){calls.push(["identity",phone]);return candidate;},
     async load(){return view;},
+    async recover(){return view;},
     async expandPrivate(id,category,reason){calls.push(["reauth",id,category,reason]);},
     async outcome(id,note){calls.push(["outcome",id,note]);}
   });
+  assert.deepEqual(await api.matchCareLinkId(" CL-DEMO-0042 ","+923000000000"),candidate);
   assert.deepEqual(await api.resolveQr(" demo-token "),candidate);
   assert.deepEqual(await api.open({patientRef:"reference",category:"other",reason:"Fictional demo reason",acknowledged:true}),{sessionId:"session",patientRef:"resolved-patient"});
   await api.expandShared("session","Fictional shared justification");
@@ -66,6 +68,7 @@ test("emergency adapter calls A-only transport and delegates private reauthentic
   await api.end("session");
   await api.outcome("event","Demo outcome");
   assert.deepEqual(calls,[
+    ["identity","+923000000000"],
     ["resolve_health_card_token",{token:"demo-token"}],
     ["a-emergency-open",{patient_ref:"reference",category:"other",reason:"Fictional demo reason",acknowledged:true}],
     ["expand_emergency_access",{session_id:"session",level:"shared",reason:"Fictional shared justification"}],

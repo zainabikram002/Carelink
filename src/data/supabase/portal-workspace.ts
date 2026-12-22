@@ -7,6 +7,7 @@ import { supabaseDoctorEnrollment } from './a-enrollment'
 import { readChartRevision, watchChartSignals } from './chart-signals'
 import { clientFor, watchLoginRemoval } from './client'
 import { supabaseB } from './b'
+import { createSupabaseBEmergencyReads } from './b-emergency'
 import { clinicalTransport, supabaseC } from './c'
 import { supabaseD } from './d'
 import { createDoctorReportAttachmentTransport } from '../../areas/doctor/backend/report-file-transport'
@@ -25,6 +26,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
     continuePatientEnrollment: patientContinuation(client, site),
     hospitalEmergencyUpdates: undefined,
+    emergencyReads: createSupabaseBEmergencyReads(client),
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),
     clinicalRpc: clinicalTransport(client),

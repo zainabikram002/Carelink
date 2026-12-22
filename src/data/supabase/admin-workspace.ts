@@ -16,6 +16,7 @@ export function createAdminWorkspace(url?: string, anonKey?: string) {
     doctorEnrollment: undefined,
     continuePatientEnrollment: undefined,
     hospitalEmergencyUpdates: hospitalEmergencies(client, site, core.api.auth),
+    emergencyReads: undefined,
     watchChartSignals: undefined,
     readChartRevision: undefined,
     clinicalRpc: undefined,
