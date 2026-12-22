@@ -142,6 +142,24 @@ describe('private attachment signing flow', () => {
     await expect(createAttachmentDownload(wrongScope, value, true)).rejects.toBeInstanceOf(AttachmentUnavailable)
   })
 
+  it('rejects cross-audience tickets and non-promoted doctor attachments before signing', async () => {
+    const scope = { attachmentId: attachment, sessionId: '40000000-0000-4000-8000-000000000004',
+      workplaceId: '50000000-0000-4000-8000-000000000005' }
+    const cross = ports({ prepare: async () => ({ ticket, audience: 'patient', sessionId: null,
+      workplaceId: null, expiresAt: new Date(fixedNow + 90_000).toISOString() }) })
+    await expect(createAttachmentDownload(scope, cross.value, true)).rejects.toBeInstanceOf(AttachmentUnavailable)
+    expect(cross.calls.some(call => call[0] === 'consume' || call[0] === 'sign')).toBe(false)
+    for (const bucket of ['quarantine', 'b-private-reports']) {
+      const bad = ports({ consume: async () => ({
+        path: '30000000-0000-4000-8000-000000000003/report.pdf', bucket, audience: 'doctor',
+        sessionId: scope.sessionId, workplaceId: scope.workplaceId,
+        expiresAt: new Date(fixedNow + 90_000).toISOString(),
+      }) })
+      await expect(createAttachmentDownload(scope, bad.value, true)).rejects.toBeInstanceOf(AttachmentUnavailable)
+      expect(bad.calls.some(call => call[0] === 'sign')).toBe(false)
+    }
+  })
+
   it('rejects expired, inconsistent, or unsafe signer results', async () => {
     const cases: Partial<DownloadPorts>[] = [
       { consume: async () => null },

@@ -87,13 +87,15 @@ export async function createAttachmentDownload(
 ): Promise<{ url: string; expiresAt: string }> {
   // A scoped request can only be for a doctor. Reject while the feature is
   // disabled before issuing a ticket or calling any backend port.
-  if ((request.sessionId !== null || request.workplaceId !== null) && !doctorDownloadsEnabled) {
+  const scoped = request.sessionId !== null || request.workplaceId !== null
+  if (scoped && (!doctorDownloadsEnabled || !request.sessionId || !request.workplaceId)) {
     throw new AttachmentUnavailable()
   }
   const now = ports.now ?? Date.now
   const prepared = await ports.prepare(request)
   if (!prepared || !uuid.test(prepared.ticket) ||
-      !['patient', 'doctor'].includes(prepared.audience) ||
+      prepared.audience !== (scoped ? 'doctor' : 'patient') ||
+      prepared.sessionId !== request.sessionId || prepared.workplaceId !== request.workplaceId ||
       !Number.isFinite(Date.parse(prepared.expiresAt))) throw new AttachmentUnavailable()
   if (prepared.audience === 'doctor' && (!doctorDownloadsEnabled || !request.sessionId || !request.workplaceId ||
       prepared.sessionId !== request.sessionId || prepared.workplaceId !== request.workplaceId)) {
@@ -104,6 +106,7 @@ export async function createAttachmentDownload(
   if (!consumed || typeof consumed.path !== 'string' || !consumed.path ||
       !safeStoragePath.test(consumed.path) ||
       !buckets.has(consumed.bucket) || consumed.audience !== prepared.audience ||
+      (consumed.audience === 'doctor' && consumed.bucket !== 'medical-files') ||
       consumed.sessionId !== prepared.sessionId || consumed.workplaceId !== prepared.workplaceId ||
       !Number.isFinite(Date.parse(consumed.expiresAt)) ||
       Date.parse(consumed.expiresAt) > Date.parse(prepared.expiresAt)) throw new AttachmentUnavailable()
@@ -133,7 +136,7 @@ export async function createAttachmentDownload(
       confirmation.sessionId !== consumed.sessionId || confirmation.workplaceId !== consumed.workplaceId ||
       !Number.isFinite(Date.parse(confirmation.expiresAt))) throw new AttachmentUnavailable()
 
-  if (latestPossibleExpiry > Date.parse(confirmation.expiresAt) || expiresAt - now() < 2_000) {
+  if (latestPossibleExpiry > Math.min(Date.parse(consumed.expiresAt), Date.parse(confirmation.expiresAt)) || expiresAt - now() < 2_000) {
     throw new AttachmentUnavailable()
   }
   return { url, expiresAt: new Date(expiresAt).toISOString() }
