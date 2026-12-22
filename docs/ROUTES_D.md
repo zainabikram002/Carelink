@@ -1,3 +1,24 @@
+# Phase 3.6D · Administration handoff
+
+Baseline bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6 includes B and C. The Phase 3.2 table below is historical. The 13 Portal mappings in src/areas/shared/PortalRoutes.tsx and A's role and site guards stay authoritative.
+
+| Administration path | Scope and behavior |
+| --- | --- |
+| /hospital and /hospital/schedules | Active hospital_admin, current hospital only. Both dashboard implementations mount Schedule with approved, licensed doctors. The overview shows Karachi-day appointments excluding cancellations, plus future unoccupied slots. |
+| /hospital/affiliations | Invitations and decisions for this hospital. An approval never grants a licence. |
+| /admin and /admin/verification | main_admin only. The live queue accepts kind=doctor, hospital, laboratory or clinic. The live plural hospitals path redirects to /admin/hospital. |
+| /admin/hospital and /admin/laboratory | Live directories and staff assignment for approved active organizations. Verification links select the corresponding queue. Organization status changes still need an authorized API. |
+| /admin/people and /admin/flags | Live account actions with reasons, A's password confirmation for suspension, investigation notes. |
+| /admin/audit | Platform emergency metadata, review and audit integrity. No access to clinical charts. |
+
+Mock organization and people placeholders do not provide live administration. Do not substitute simulated writes. Policies, evidence preview and organization suspension require A coordination. Keep P1/P2 and AI off.
+
+## Schedule contract and refresh
+
+Use hospitalSchedule() from src/data/c-portal.ts for both modes. C binds the current user and hospital, checks scope around calls and strips clinical fields. D joins by slotId and sends ISO times from Karachi inputs. An occupied slot requires confirmed cancellation with a reason before deletion. C owns overlap checks, write serialization, patient and doctor notifications and session closure.
+
+The active schedule and overview refetch while visible every 15 seconds, on focus/reconnect and after writes. Booking changes trigger a generic local toast. The live provider queue refreshes every 30 seconds. Confirm the read and audit budget with A/C before rollout. These are screen updates, not durable delivery. Request a hospital-scoped event from A/C for booking, cancellation and outcome changes. Recheck recipient status and workplace server-side. Send no patient, reason or clinical payload. Invalidate the scoped lists only. Never use the chart or platform emergency feed for scheduling.
+
 # Phase 3.2 routing and registration handoff
 
 A+D now includes the approved integration/team baseline 4a858620ea3cb716d5fff9fad1a8208b044dc6bc. Landing and both administration dashboards are mounted. The table lists the named target exports for the remaining screens. B and C files are absent from this PR.
@@ -56,3 +77,22 @@ A's corrective migration 20261219121500 now invokes D's private helper after D 2
 Use the same migration owner for A's trusted SECURITY DEFINER transaction and D's SECURITY INVOKER helper. No extra grants are needed under that owner. The effective caller needs USAGE on carelink_private and EXECUTE on the function, underlying table and row-lock privileges, applicable RLS authorization and execution rights on public.log_audit and public.notify. Do not grant direct execution to PUBLIC, anon, authenticated or service_role.
 
 After server validation pass the newly inserted doctors.id, active approved hospitals.id and trimmed department (1–120 characters). The active profile must exist. Success returns the pending affiliation UUID, records affiliation.submit and notifies active hospital_admin assignments at that hospital. No licence, clinical session or access is granted. Invalid inputs raise VALIDATION_FAILED. An existing active request raises DUPLICATE_ACTIVE_REQUEST. Propagate errors so registration rolls back.
+
+## Phase 3.6R-D · Entry points and ownership handoff
+
+The app entry points now import only their own routes and pass them to D's SiteShell. The frame owns layout, the site mismatch check and shared sign-in and unavailable routes. The Portal keeps its 13 mappings, landing and development-only gallery. Admin maps only siteRoles.admin through RequireRole. Both use the original SessionProvider, SignIn and guards. The historical combined src/auth/mountAccess.tsx remains in A's tree but neither website calls it. Coordinate its retirement with A to avoid a second active router.
+
+### Integration questions for Zayan and Fatima
+
+- A owns SignIn, shared translations and Supabase composition. Split the sign-in illustration copy by site at compile time so the Portal never imports the Admin illustration text. Select Portal-only chart transports at build time in the live factory. Retain the runtime site gates, session clearing, server checks, D's site-scoped feed and C's Admin scheduling transport. Keep scripts/check-carelink-sites.mjs unchanged. Recheck both generated dependency graphs and the two release guards.
+- A and C should confirm an audited Main Admin preview scoped to a verification request and a specific professional document, with expiry, revocation, permitted content types and explicit denial for other roles. No raw object paths, generic file viewer or clinical file access. The current application exposes no evidence link.
+- A should confirm policy read, allowed keys and bounds, purpose-bound password confirmation and audited update support. The live /admin/policies page explains the gate without accepting any input. Organization status changes require a distinct approved operation. Individual suspension uses the existing target-bound confirmation only.
+- C owns scheduling. D uses doctorId from approved affiliations, never the review row ID or login user ID. Hospital context is supplied by the active session. C's cancel uses the appointment ID and trimmed reason. A doctor outcome should clear the cancel action and update hospital metadata after refresh. Validate these assumptions with Fatima against a combined test backend. D polls and shows an in-page notice. A/C should define durable recipient filtering at the active hospital for booking, cancellation and outcome changes, including deduplication and revocation. No clinical details in notifications.
+
+## Phase 3.7D scheduling handoff
+
+- D exports named Schedule from src/areas/hospital/Schedule.tsx. Both hospital shells pass doctors: { id: string, name: string }[] and optional summary: boolean (true for /hospital, false for /hospital/schedules). LiveAdmin.eligible requires approved affiliation and licence. Supply row.doctorId matching C's doctor identifier, never the affiliation ID. A supplies the active hospital context.
+- Import named hospitalSchedule from src/data/c-portal.ts and await hospitalSchedule() without arguments. C's createHospitalSchedule in src/areas/booking/backend/hospital.ts checks role, expiry, user and hospital before and after calls. Preserve the shared mockBooking store and live bookingRpc from src/data/index.ts.
+- listSlots(doctorId) calls list_appointment_slots({doctor_id,location_id}). listAppointments() calls list_appointments({}) and projects id, slotId, doctorId, status, startsAt, endsAt and a Masked label. Require hospital scope on the server. No patient identity, purpose or clinical content in D.
+- manageSlot(op, input) calls manage_hospital_slots({op,payload:input}) for create, edit or delete. Slot contains id, doctorId, locationId, startsAt and endsAt. Use UUIDs and ISO UTC timestamps, display in Karachi. Return the matching slot. C enforces collisions and booked-slot restrictions.
+- cancel(id, reason) calls cancel_appointment({id,reason}) with 1–1000 trimmed characters. C verifies the same hospital and cancelled result. Invalidate scoped queries after mutations and refresh on focus, reconnect and every 15 seconds while visible. A/C must deliver persistent hospital-scoped booking events independently of this refresh.

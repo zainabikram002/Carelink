@@ -29,9 +29,9 @@ export function createPatientReadPort(rpc:RpcTransport,expected:CareRoute,clock=
   }
   function route(x:unknown):CareRoute{
     const r=obj(x);
-    const out={id:str(r.id),workplaceId:str(r.workplaceId),patientId:str(r.patientId),label:str(r.label),maskedRef:str(r.maskedRef),visit:str(r.visit),expiresAt:date(r.expiresAt),active:r.active===true};
+    const out={id:str(r.id),workplaceId:str(r.workplaceId),patientId:str(r.patientId),label:str(r.label),maskedRef:str(r.maskedRef),visit:str(r.visit),expiresAt:date(r.expiresAt),accessType:expected.accessType,active:r.active===true};
     if(out.id!==expected.id||out.patientId!==expected.patientId||out.workplaceId!==expected.workplaceId||!remainingSeconds(out,expected.workplaceId,clock()))return invalid();
-    return out;
+    return {...out,expiresAt:new Date(Math.min(Date.parse(out.expiresAt),Date.parse(expected.expiresAt))).toISOString()};
   }
   function record(x:unknown):SharedRecord{
     const r=obj(x);

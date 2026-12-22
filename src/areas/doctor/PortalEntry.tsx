@@ -6,14 +6,23 @@ import { appointments, demoHospitals, patientIdentity } from '../../data/c-porta
 import { PatientAppointments } from '../booking'
 import { DoctorOnboarding } from './pages/DoctorOnboarding'
 import { createDoctorRegistration } from './backend/onboarding-port'
+import { preparePortalDoctorEnrollment } from './backend/portal-continuations'
 
 export function Registration() {
   const navigate = useNavigate()
   const hospitals = useQuery({ queryKey: ['doctor-signup-directory'], queryFn: demoHospitals,
     enabled: data.mode === 'mock', retry: false })
-  if (data.mode !== 'mock') return <section className="auth-message"><h1>Doctor registration</h1>
-    <p>Registration is unavailable until private evidence verification is connected.</p>
-    <Link to="/signin?role=doctor">Doctor sign in</Link></section>
+  const enrollment = useQuery({ queryKey: ['doctor-confirmed-enrollment-context'],
+    queryFn: preparePortalDoctorEnrollment, enabled: data.mode === 'supabase', retry: false, gcTime: 0 })
+  if (data.mode === 'supabase') return enrollment.isPending
+    ? <p role="status" className="auth-message">Checking confirmed Auth identity and enrollment availability...</p>
+    : enrollment.data ? <DoctorOnboarding mode="supabase" identity={enrollment.data.identity}
+      register={enrollment.data.register} hospitals={enrollment.data.hospitals}
+      directoryState="ready" reloadDirectory={()=>void enrollment.refetch()}
+      onSignIn={()=>navigate('/signin?role=doctor')} />
+      : <section className="auth-message"><h1>Doctor registration</h1>
+        <p role="alert">Confirmed Auth enrollment is unavailable. Sign in with the confirmed account or try again later.</p>
+        <button onClick={()=>void enrollment.refetch()}>Retry</button>{' '}<Link to="/signin?role=doctor">Doctor sign in</Link></section>
   // This receipt exists for one submission only. Never store credentials or evidence.
   const register = createDoctorRegistration({
     async stage() { return { enrollmentId: crypto.randomUUID() } },

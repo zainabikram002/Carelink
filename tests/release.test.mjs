@@ -69,7 +69,7 @@ for (const [site, path, role, roleId, foreign] of sites) {
       })
       await page.goto(origin + path)
       await expect(page.getByRole('heading', { name: role + ' sign in' })).toBeVisible()
-      await expect(page.getByText(/Use demo details|Mock OTP|Use a setup code/)).toHaveCount(0)
+      await expect(page.getByText(/Use demo details|Mock OTP|Use a setup code|Demo workspace/i)).toHaveCount(0)
       if (configured) {
         await page.locator('#email').fill('synthetic@example.invalid')
         await page.locator('#password').fill('synthetic-only')

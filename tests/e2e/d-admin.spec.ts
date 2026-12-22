@@ -8,7 +8,8 @@ async function login(page: Page,role: string) {
 }
 
 async function widths(page: Page) {
-  for(const width of [1280,1024,768,390]) {
+  await expect(page.locator('h1').first()).toHaveCSS('font-family', /Manrope/)
+  for(const width of [1280,1024,768,390,320]) {
     await page.setViewportSize({width,height:850})
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
@@ -120,4 +121,58 @@ test('Portal screens stay guarded and separate from administration',async({page}
   await page.goto('http://127.0.0.1:5174/signup/doctor')
   await expect(page.getByRole('heading',{name:'Doctor registration'})).toHaveCount(0)
   await expect(page.getByRole('heading')).toBeVisible()
+})
+
+test('hospital creates, edits and removes a future slot through C', async ({page})=>{
+  await login(page,'hospital_admin')
+  await page.getByRole('link',{name:'Schedules and bookings'}).click()
+  const day = new Date(Date.now()+21*86400000).toISOString().slice(0,10)
+  await page.getByRole('button',{name:'Create slot',exact:true}).click()
+  await page.getByLabel('Starts (Karachi)').fill(day+'T11:00')
+  await page.getByLabel('Ends (Karachi)').fill(day+'T11:30')
+  await page.getByRole('button',{name:'Confirm create slot'}).click()
+  const date = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Karachi'}).format(new Date(day))
+  await page.getByRole('button',{name:new RegExp('Edit .*'+date+'.*11:30')}).click()
+  await page.getByLabel('Ends (Karachi)').fill(day+'T11:45')
+  await page.getByRole('button',{name:'Confirm edit slot'}).click()
+  const remove = page.getByRole('button',{name:new RegExp('Delete .*'+date+'.*11:45')})
+  await expect(remove).toBeVisible()
+  await widths(page)
+  await remove.click()
+  await page.getByRole('button',{name:'Confirm delete slot'}).click()
+  await expect(remove).toHaveCount(0)
+})
+
+test('mobile schedule navigation supports Escape and keyboard focus',async({page})=>{
+  await page.setViewportSize({width:320,height:700})
+  await login(page,'hospital_admin')
+  await expect(page.locator('h1').first()).toHaveCSS('font-family', /Manrope/)
+  const menu=page.getByRole('button',{name:'Open menu'})
+  await menu.press('Enter')
+  const schedule=page.getByRole('link',{name:'Schedules and bookings'})
+  await schedule.press('Escape')
+  await expect(menu).toBeFocused()
+  await menu.press('Enter')
+  await schedule.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(page.getByRole('heading',{name:'Schedules and bookings'})).toBeVisible()
+  await expect(page.getByText('No bookings at this hospital.')).toBeVisible()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
+test('Main Admin mobile menu returns focus on dismissal and navigation', async ({page}) => {
+  await page.setViewportSize({width:320,height:700})
+  await login(page,'main_admin')
+  await expect(page.locator('h1').first()).toHaveCSS('font-family', /Manrope/)
+  const menu = page.getByRole('button',{name:'Open menu'})
+  const audit = page.getByRole('link',{name:'Audit and emergency review'})
+  await menu.press('Enter')
+  await audit.press('Escape')
+  await expect(menu).toBeFocused()
+  await expect(menu).toHaveAttribute('aria-expanded','false')
+  await menu.press('Enter')
+  await audit.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+  await expect(menu).toHaveAttribute('aria-expanded','false')
+  await expect(page).toHaveURL(/\/admin\/audit$/)
 })

@@ -4,7 +4,7 @@ import { corsHeadersFor, corsJson, corsText, parseAllowedOrigins, preflightRespo
 
 const maximumBytes = 10 * 1024 * 1024
 
-async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint8Array | null> {
+async function readBoundedBody(request: Request, maxBytes: number): Promise<ArrayBuffer | null> {
   if (!request.body) return null
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
@@ -19,10 +19,11 @@ async function readBoundedBody(request: Request, maxBytes: number): Promise<Uint
     }
     chunks.push(value)
   }
-  const body = new Uint8Array(total)
+  const body = new ArrayBuffer(total)
+  const view = new Uint8Array(body)
   let offset = 0
   for (const chunk of chunks) {
-    body.set(chunk, offset)
+    view.set(chunk, offset)
     offset += chunk.byteLength
   }
   return body

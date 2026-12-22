@@ -43,3 +43,11 @@ test("shared imaging remains distinct and private imaging is rejected",async()=>
     else await assert.rejects(port.chart());
   }
 });
+
+test("chart response cannot extend its original appointment grant",async()=>{
+  const appointment={...route,accessType:"appointment" as const};
+  const port=createPatientReadPort(async()=>({error:null,data:{route:{...appointment,expiresAt:"2030-01-01T01:00:00Z"},records:[record]}}),appointment,()=>now);
+  const chart=await port.chart();
+  assert.equal(chart.route.accessType,"appointment");
+  assert.equal(Date.parse(chart.route.expiresAt),Date.parse(appointment.expiresAt));
+});

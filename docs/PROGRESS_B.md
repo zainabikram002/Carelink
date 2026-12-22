@@ -1,5 +1,253 @@
 # Module B progress
 
+## Phase 3.9B | Adult transaction and emergency reads | 2026-12-22
+
+- Started `feature/phase39-b` from approved combined baseline
+  `97b2d9d2bf88e9336e9b96eff40178ea39fe604b`. A's latest fetched
+  `feature/core-security` still contains the patient enrollment proposal but
+  no `a-patient-enrollment` Edge Function or `a_complete_patient_enrollment`
+  transaction. B therefore implemented the proposal's owner-only transaction
+  without enabling the live signup path.
+- Added reserved B migration `20261222151000_b_patient_enrollment_emergency_reads.sql`.
+  Its service-role-only `b_complete_patient_registration(uuid,bytea,jsonb,jsonb)`
+  rejects minor dates and raw identity fields, checks confirmed Auth email and
+  phone plus exact E.164 phone match, creates profile/patient/B detail/health
+  rows and three versioned consents atomically, returns the same result on an
+  exact same-owner retry, and uses a generic duplicate error. The A service
+  must still establish the trusted bearer boundary and role assignment.
+- Added authenticated B emergency projection and detail RPCs. Both call A's
+  `a_emergency_state()`; summary scope cannot read records, shared scope reads
+  shared active records, and private scope additionally rechecks the exact
+  stored category with `has_private_emergency_access()` on every list/detail
+  read. Appointment sessions are denied. Detail reads are audited. No storage
+  path or signed URL is returned.
+- Added `createSupabaseBEmergencyReads()` for Fatima's existing
+  `createSharedEmergencyPort`, plus the exact SQL/Edge wiring checklist in
+  `docs/PHASE39B_HANDOFF.md`. Integration still needs Fatima's DTO adjustment:
+  C seeds its emergency view with the pre-open opaque scan reference, while A's
+  open response and B's read use the authorized patient UUID as `patientRef`.
+  A's CareLink-ID identity resolver is also still a dependency.
+- Existing lab, quarantine, patient visibility and report transport code was
+  left unchanged. Full Vitest includes those regression suites. Standalone
+  doctor/booking suite passed 126/126; those cover mock/adapter behavior, not
+  live notification delivery.
+- `npm.cmd run check` passed: TypeScript, lint, 351 Vitest tests, both builds,
+  and 4/4 build isolation checks. The new focused B emergency adapter tests
+  passed 3/3. Standalone doctor/booking tests passed 126/126. Playwright on
+  isolated ports launched both Module B cases but stalled before outcomes and
+  was interrupted. Disposable SQL rehearsal could not initialize embedded
+  PostgreSQL (`uv_os_get_passwd: ENOMEM`); B migration SQL remains unverified.
+  Deno and `psql` are unavailable. No hosted Supabase was contacted.
+- Still blocked: Zayan's live patient-enrollment Edge/transaction orchestration
+  and role creation; Fatima's emergency session-reference DTO wiring and A's
+  patient-ID identity resolver. Minor/guardian registration and unverified
+  doctor downloads remain disabled.
+
+## Phase 3.8R-B | Patient access history integration | 2026-12-22
+
+- Integrated A's focused Phase 3.8 activity service commit `83eff0d` as
+  local commit `2d1ea8e`. It adds the Portal-only `a_get_my_access_activity()`
+  adapter and proposed migration `20261222141000_a_patient_access_activity.sql`;
+  no client patient ID or direct audit-table read is used. Its handoff and SQL
+  test are included for A/Zayan's disposable verification.
+- The patient overview now reads through `api.patient.getAccessActivity()`
+  and displays the same server-authorized history as the activity page. Lookup,
+  appointment and emergency labels remain distinct. Both screens keep service
+  errors visible instead of treating failures as an empty history. Labels and
+  CSV explain that counts are audited record-detail reads, not proof of time
+  spent or bytes viewed. Existing session-replacement query clearing remains
+  in A's `SessionProvider`.
+- Lab report decisions still go through authenticated `b-lab-decision`; its
+  accept path retains storage orchestration. Lab and imaging are existing
+  `RecordType` values and the submission adapter/SQL accepts both. No clinical
+  DTO or report transport change was needed. Doctor attachment downloads remain
+  gated off.
+- Appointment navigation remains the existing C booking workspace. The
+  standalone booking suite passed 30/30. These are mock/service contract tests;
+  live notification delivery remains unverified.
+- Adult patient enrollment remains blocked pending A/Zayan confirmation of
+  adult age semantics, exact normalized identity and confirmed Auth boundary,
+  emergency-contact payload, authoritative consent-version names, and the
+  transaction/retry contract. The existing proposal names
+  `b_complete_patient_registration(uuid,bytea,jsonb,jsonb)` but is not approved
+  for an enabled live path. Minor/guardian registration remains disabled.
+  B's reserved migration range is `20261222142000`–`20261222142959`.
+- Verification after integration: typecheck passed; lint passed; Vitest passed
+  326/326 across 46 files; both Portal/Admin builds and 4/4 build-isolation
+  checks passed; booking Node tests passed 30/30. The browser test first hit
+  occupied 5173, then used isolated ports; Chrome completed the first case but
+  the second case stopped producing output and was interrupted. The default
+  Playwright Chromium executable is absent. Disposable PostgreSQL could not
+  initialize (`uv_os_get_passwd: ENOMEM`); SQL was not verified. Deno runtime
+  verification was not run. No hosted Supabase was contacted.
+- Runtime material for Zayan: A SQL migration/test are
+  `supabase/migrations/20261222141000_a_patient_access_activity.sql` and
+  `supabase/tests/a_patient_access_activity.sql`; B report decision transport
+  is `supabase/functions/b-lab-decision/index.ts` plus
+  `supabase/functions/b-lab-decision/storage-orchestration.ts`, reached from
+  `src/data/supabase/b.ts`. Verify both SQL and Edge behavior in disposable/local
+  tooling only.
+
+## Phase 3.8B | Clean-baseline follow-up | 2026-12-22
+
+- Started `feature/phase38-b` from the verified combined baseline
+  `cf5c3f80766ebfcd2735238632df4009ba0bf8a0`; Module B's
+  `29791ea7bd5a7724f444b536ce2492aa1d374f86` is an ancestor and was preserved.
+- Routed live patient report acceptance and rejection through the authenticated
+  `b-lab-decision` Edge Function. Acceptance must use its storage orchestrator;
+  the direct patient RPC deliberately rejects acceptance. Added adapter tests for
+  both decision paths.
+- Patient enrollment remains gated pending Fatima/A approval of the shared
+  authenticated registration fields and consent versions. Patient access history
+  remains pending because no authorized A activity service is present in this
+  baseline. Appointment behavior is covered by C booking tests using mock data;
+  live notification delivery remains unverified.
+- TypeScript, ESLint, Vitest (314 tests), Node booking tests (30), production
+  Portal/Admin builds, build isolation, and `git diff --check` passed. Browser
+  tests could not start because port 5173 was occupied. PostgreSQL and Deno are
+  unavailable, so SQL/runtime verification was not performed.
+- Doctor attachment downloads remain disabled by the default-off A gate. No
+  migration, hosted setting, or deployment was changed.
+
+## Phase 3.7B | Targeted report-download corrections | 2026-12-22
+
+- Working from candidate `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc` on
+  `fix/phase37-b-report-download`. The pre-existing RPC reference and Phase
+  3.6R review updates were committed separately as `c56a7066cdd42d8e89c0e24bfe575b1c3ea73c43`.
+- Corrected B SQL test fixture insertion with explicit column names and aligned
+  the one-use ticket field with the attachment fields. Removed test-role
+  SELECT/UPDATE grants on the temporary fixture table. Fixture setup and
+  private table/path mutations run as the test owner; API calls remain under
+  `authenticated` or `service_role` as intended. Authorization-denial tests
+  now catch SQLSTATE 42501 (`insufficient_privilege`) and verify the expected
+  generic denial where needed.
+- Deno body reconstruction in `b-external-upload` and `b-lab-submit` now passes
+  an `ArrayBuffer` to `Request` while retaining byte-counted request limits and
+  existing report validation.
+- The download handler still uses the response-time + TTL + skew upper bound
+  to reject a URL that could exceed authorization. It reports a separate
+  conservative expiry based on signing start + TTL - skew, so the rejection
+  allowance is not shown to the patient as extra usable time.
+- Bucket mapping reviewed for Zayan: external patient uploads write to
+  `b-private-reports` and retain that attachment bucket; lab uploads begin in
+  `quarantine`, and accepted attachments move to `medical-files`. The current
+  patient signer scope supports all three states. No shared migration was
+  changed; Zayan owns any migration correction if his disposable run finds a
+  mismatch.
+- Added `PHASE37B_P0_READINESS.md` against PRD v6 F2–F4 and Section 7.2. Live
+  registration remains blocked on A enrollment/identity, access activity and
+  health card/emergency API paths depend on A, and doctor downloads remain
+  disabled. The matrix records Zayan’s independent verification separately
+  from checks run in this checkout.
+- Checks run after code changes: report-download Vitest **12/12**; full Vitest
+  **290/290 across 40 files**; strict TypeScript; ESLint; doctor Node tests
+  **84/84**; Portal production build; `git diff --check`. Local PostgreSQL and
+  Deno executables are unavailable, so this checkout did not rerun SQL or Deno.
+
+## Phase 3.6R-B | Security candidate compatibility review | 2026-12-22
+
+- Candidate reviewed: `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc`; Module B
+  baseline: `29791ea7bd5a7724f444b536ce2492aa1d374f86`. This entry records
+  the isolated candidate review and does not change `feature/patient-lab`.
+- The patient adapter remains compatible: `getSignedFileUrl(attachmentId)`
+  calls `b-report-download` with `{ attachmentId }`. Source review confirms
+  patient-owned active reports, patient-uploaded reports, accepted lab reports,
+  and unexpired pending-inbox attachments are authorized through one-use
+  tickets. Declined, expired, cancelled, and purged submissions are denied by
+  the current authorization predicates. Browser RPCs do not return Storage
+  paths or bucket names.
+- Verified locally in the candidate: `npm.cmd run typecheck`,
+  `npm.cmd run lint`, `npm.cmd test` (40 files, 290 tests),
+  `npm.cmd run build:portal`, and
+  `node --experimental-strip-types --test src/areas/doctor/tests/*.test.ts`
+  (84 tests, including the concrete doctor transport tests).
+- `npm.cmd exec vitest -- run tests/backend/b-report-download.test.ts
+  tests/backend/b-supabase.test.ts src/areas/doctor/tests/report-file-transport.test.ts`
+  passed 31 tests in two included files. Vitest excludes the doctor Node test
+  files; those were run with the Node command above. A direct Node run of
+  `tests/backend/b-report-download.test.ts` failed to resolve its extensionless
+  import; its Vitest run passed.
+- `npm.cmd run test:e2e -- tests/e2e/module-b.spec.ts` was blocked before test
+  execution because the configured `127.0.0.1:5173` port was reported in use.
+  PostgreSQL, Deno, Docker, and Supabase CLI were unavailable. No SQL, migration,
+  Edge runtime, or concurrency test was run; no hosted service was contacted.
+- Live patient registration remains pending behind A's approved enrollment
+  and identity service. Patient access-activity API remains pending. Health-card
+  issuance and emergency access depend on A's token/session authorization APIs.
+  These dependencies are not replaced with mock or fabricated live behavior.
+- Doctor report downloads remain disabled until Zayan's independent disposable
+  PostgreSQL, concurrent consume/confirm, and Deno verification passes. No
+  database setting or deployment flag was changed.
+
+## Phase 3.6B | Build start | 2026-12-22
+
+- Fetched `origin`. The clean `feature/patient-lab` worktree at `b02873e`
+  was fast-forwarded to its remote B tip `f97d093`, then normally integrated
+  with the approved `integration/team` baseline `bb0cf4f`. The approved
+  baseline already contained the remote B tip, so no B change was lost.
+- Initial integrated verification passed: strict TypeScript, ESLint, and
+  Vitest (263 tests in 36 files).
+- Added unapplied B migration `20261219122700_b_doctor_report_files.sql`.
+  It proposes a server-derived appointment-scoped attachment metadata RPC
+  and extends the existing signed-file location helper for eligible shared
+  doctor reports. It does not grant direct table or bucket access.
+- Added `PHASE36B_REPORT_FILES_HANDOFF.md` for A/C review. The live doctor
+  file route remains gated until A confirms context/expiry and C accepts the
+  metadata response. Signed URLs cannot revoke bytes already downloaded and
+  may remain valid through their short expiry.
+- Live patient registration and guardian linking remain gated on A's trusted
+  identity/account contract. Emergency private-category file access remains
+  gated on a distinct A authorization scope and audit contract. Do not invent
+  shared API signatures or enable either operation.
+- Patient downloads retain 300 seconds. Doctor downloads are capped at 60
+  seconds and bounded by the remaining appointment authorization; the Edge
+  Function withholds the URL if the session budget is insufficient after
+  signing/audit. The existing patient-owned and pending-inbox paths must be
+  retained by SQL validation. No disposable PostgreSQL tool is present in
+  this environment, so migration execution and RLS/role tests need the
+  combined disposable harness. No hosted service was contacted.
+- Contract check against C's `ReportAttachmentTransport`: the proposed
+  metadata keys match `patientId`, `sessionId`, `workplaceId`, `recordId`,
+  `expiresAt`, and `files[{id,name,mime,size}]`. The existing C consumer
+  already bounds URL lifetime and rechecks metadata after downloading bytes.
+  The proposed B Edge flow now audits `file.url_issued` after signing and
+  reauthorizes before returning the URL.
+- Zayan confirmed `122700` was available and Zainab authorized the local
+  rename from `122600` to `122700`. The migration remains unapplied and still
+  requires combined SQL verification and source review by the team.
+- Integrated baseline checks: Vitest 263/263,
+  strict TypeScript, ESLint, both builds, build isolation 2/2 and release
+  checks 4/4 passed. The focused B Playwright run remained incomplete: it
+  produced no case results and was interrupted after hanging. Assertions and
+  test files were not changed. The subsequent Edge Function audit change was
+  not typechecked by Deno. Disposable SQL and Deno Edge Function checks were
+  unavailable.
+- Phase 3.6R-B continuation: retained the migration at its authorized,
+  unapplied `20261219122700` version and added a 60-second doctor URL cap
+  bounded by the A appointment session expiry. Patient download TTL stays at
+  300 seconds. The Edge route audits a signed URL under the caller JWT and
+  withholds it on audit failure or insufficient remaining grant time.
+- Reverification after this change: strict TypeScript and ESLint passed;
+  Vitest passed 266/266 (37 files); portal and admin production builds passed
+  and build isolation passed 2/2; Chrome release checks passed 4/4. The
+  focused patient/lab Playwright suite passed 2/2 and C appointment suite
+  passed 4/4 using prestarted local Vite servers with `CARELINK_REUSE_SERVERS=1`.
+  This workaround resolved the runner teardown hang without changing tests or
+  assertions. These browser tests use fictional mock data/services; no live
+  booking notification delivery was exercised. The A booking event helper
+  emits appointment notifications to the patient and doctor.
+- Added a patient enrollment handoff proposal. No A-approved enrollment
+  receipt/guardian contract or teammate response is available in this local
+  session, so live patient registration and minor enrollment remain fail-closed.
+  Emergency private-category report projection is also not enabled without an
+  A authorization contract. No teammate message could be sent from the tools
+  available here; the migration, report-file handoff and Edge source are local
+  review artifacts ready to forward.
+- `deno`, `psql`, `pg_ctl`, Docker and Supabase CLI are absent. The migration,
+  RLS behavior and Edge Function were not executed. Do not enable live doctor
+  attachment access until A/C source review, transport verification and the
+  combined disposable SQL harness pass. No hosted service was contacted.
+
 **Owner:** Zainab
 **Branch:** `feature/patient-lab`
 **Phase:** 3.3.1 Session correction

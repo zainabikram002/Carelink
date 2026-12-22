@@ -1,11 +1,21 @@
 -- Local test database only. Never apply this file as a migration or on Supabase.
 create schema auth;
-create table auth.users(id uuid primary key, email text unique, email_confirmed_at timestamptz, deleted_at timestamptz);
+create table auth.users(id uuid primary key, email text unique, email_confirmed_at timestamptz,
+  phone text, phone_confirmed_at timestamptz, deleted_at timestamptz);
 create table auth.sessions(id uuid primary key, user_id uuid references auth.users(id), ip inet);
 -- Deliberately absent from production migrations. Local seed preparation cannot
 -- create an Auth identity unless this plain PostgreSQL test harness is present.
 create schema carelink_test;
 revoke all on schema carelink_test from public;
+-- Disposable PostgreSQL metadata fixture only. Supabase provides this schema itself.
+create schema storage;
+create table storage.buckets (
+  id text primary key,
+  name text not null,
+  public boolean not null default false,
+  file_size_limit bigint,
+  allowed_mime_types text[]
+);
 create function carelink_test.add_fictional_user(uid uuid, address text) returns void
 language plpgsql as $$
 begin

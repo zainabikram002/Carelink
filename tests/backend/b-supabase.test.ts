@@ -13,18 +13,35 @@ describe('Module B Supabase adapter', () => {
     expect(rpc).toHaveBeenCalledWith('b_get_my_profile', undefined)
   })
 
-  it('sends patient decisions through the B-owned atomic RPC', async () => {
-    const rpc = vi.fn().mockResolvedValue({
+  it('sends patient decisions through the B storage orchestration Edge Function', async () => {
+    const invoke = vi.fn().mockResolvedValue({
       data: { id: 'submission-1', status: 'accepted', submittedAt: '2026-12-19T10:00:00Z' },
       error: null,
     })
-    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+    const adapter = createSupabaseB((() => ({ functions: { invoke } })) as unknown as GetClient)
 
     await expect(adapter.lab.decideLabSubmission('submission-1', 'accept')).resolves.toEqual({
       id: 'submission-1', status: 'accepted', submittedAt: '2026-12-19T10:00:00Z',
     })
-    expect(rpc).toHaveBeenCalledWith('b_decide_lab_submission', {
-      p_id: 'submission-1', p_decision: 'accept', p_reason: null,
+    expect(invoke).toHaveBeenCalledWith('b-lab-decision', {
+      body: JSON.stringify({ id: 'submission-1', decision: 'accept', reason: null }),
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+
+  it('sends decline decisions and their reason through the authenticated Edge Function', async () => {
+    const invoke = vi.fn().mockResolvedValue({
+      data: { id: 'submission-1', status: 'declined', submittedAt: '2026-12-19T10:00:00Z' },
+      error: null,
+    })
+    const adapter = createSupabaseB((() => ({ functions: { invoke } })) as unknown as GetClient)
+
+    await expect(adapter.lab.decideLabSubmission('submission-1', 'decline', 'Incorrect patient')).resolves.toMatchObject({
+      status: 'declined',
+    })
+    expect(invoke).toHaveBeenCalledWith('b-lab-decision', {
+      body: JSON.stringify({ id: 'submission-1', decision: 'decline', reason: 'Incorrect patient' }),
+      headers: { 'Content-Type': 'application/json' },
     })
   })
 
@@ -112,16 +129,16 @@ describe('Module B Supabase adapter', () => {
   })
 
   it('surfaces server authorization and integration failures', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE' } })
-    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+    const invoke = vi.fn().mockResolvedValue({ data: null, error: { message: 'AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE' } })
+    const adapter = createSupabaseB((() => ({ functions: { invoke } })) as unknown as GetClient)
 
     await expect(adapter.lab.decideLabSubmission('submission-1', 'decline', 'Incorrect patient'))
       .rejects.toThrow('AUDIT_OR_NOTIFICATION_SERVICE_UNAVAILABLE')
   })
 
   it('rejects malformed RPC responses instead of claiming a decision succeeded', async () => {
-    const rpc = vi.fn().mockResolvedValue({ data: { id: 'submission-1' }, error: null })
-    const adapter = createSupabaseB((() => ({ rpc })) as unknown as GetClient)
+    const invoke = vi.fn().mockResolvedValue({ data: { id: 'submission-1' }, error: null })
+    const adapter = createSupabaseB((() => ({ functions: { invoke } })) as unknown as GetClient)
 
     await expect(adapter.lab.decideLabSubmission('submission-1', 'accept'))
       .rejects.toThrow('invalid response')

@@ -85,3 +85,34 @@ lookup engine; corrections/versioning (P1) require canonical B/D contracts;
 the body map (P2) is now implemented in the rehearsal (Step 23), with
 authorized explicit body-region metadata. Continuity/handover remains a
 stretch goal. Keep unavailable routes out of navigation until implemented.
+
+## Phase 3.6C — Integrated Portal mount
+
+The Phase 3.4H reviewed source (39a44bc65de69519ec88f736136cfd9787862857)
+matches the merged team baseline bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6.
+The actual Portal now mounts the bell and appointment inbox without changing
+the shared route map. Use /app/doctor?inbox=1, or open the bell/dashboard
+shortcut. Read-only history includes cancelled, completed and no-show
+appointments; it never reopens their charts. A focused active appointment
+must exist in the authorized workplace list before it can be selected.
+
+Mock uses the already-integrated C booking store, not a second sample store.
+Live transport uses A's existing authenticated account inbox and C's
+authorized appointments list. The adapter checks identity, role, account
+status, workplace and expiry around reads/writes, projects only appointment
+notifications matching that list, and marks only matching IDs individually.
+The account-wide server inbox remains account-wide: client-side projection
+is NOT a substitute for server-side workplace authorization. A still needs
+a workplace-scoped read/mutation contract and transactional recipient/event
+review. A's current generic appointment message does not by itself guarantee
+correct cancellation wording, no self-alert or hospital recipient delivery.
+Do not claim those live features are verified. Mark-all may partially
+succeed if authorization changes or a write fails; refresh to reconcile.
+
+Both the schedule and inbox refresh on a 15-second foreground interval
+outside the clinical chart; the inbox also refreshes on reconnect/focus.
+Offline clears the inbox, and late responses cannot publish for a replaced
+context/port. Chart privacy, grant checks and idle timing remain unchanged.
+No patient names are fabricated: schedule rows use an appointment reference
+until a verified scoped patient-label projection is approved. Other
+notification categories and hospital-admin delivery remain A/D handoffs.

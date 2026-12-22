@@ -1,4 +1,8 @@
-import type { ModuleD } from '../../contract/api'
+import { z } from 'zod'
+import { emergencyReviews } from '../../contract/enums'
+import { adminOperations } from './d-operations'
+import { loadEvidence, type EvidenceKind } from './d-evidence'
+import type { ModuleD, ModuleA } from '../../contract/api'
 import type { RequestStatus } from '../../contract/enums'
 import { ApiError, errorMessages, type ErrorCode } from '../../contract/errors'
 import type { SupabaseAdapter, GetClient } from './client'
@@ -23,8 +27,26 @@ async function rpc<T>(client: GetClient, name: string, args: Record<string, unkn
   return data
 }
 
-export const adminQueue = (client: GetClient) => () =>
-  rpc<QueueRow[]>(client,'d_dashboard',{section:'queue'})
+export function adminQueue(client: GetClient) {
+  const queue = () => rpc<QueueRow[]>(client,'d_dashboard',{section:'queue'})
+  return Object.assign(queue, {
+    preview: (id: string, kind: EvidenceKind, signal: AbortSignal, user: string, auth: ModuleA['auth']) =>
+      loadEvidence(client, id, kind, signal, user, auth, queue),
+  })
+}
+
+// Keep arbitrary server fields out of dashboard cards, toasts and cached events.
+const count = z.number().int().safe().nonnegative()
+const hospitalStats = z.object({affiliated:count,pending:count,suspended:count}).partial()
+const platformStats = z.object({patients:count,doctors:count,hospitals:count,laboratories:count,
+  clinics:count,flags:count,emergencies:count}).partial()
+const emergencyFeed = z.array(z.object({
+  id:z.string().uuid(),doctorUserId:z.string().uuid(),patientMaskedId:z.string().regex(/^CL-••••-[a-z0-9]{4}$/i),
+  openedAt:z.string().datetime({offset:true}),status:z.enum(emergencyReviews),
+}))
+function counts(schema:typeof hospitalStats | typeof platformStats, data:unknown):Record<string,number> {
+  return Object.fromEntries(Object.entries(schema.parse(data)).filter((pair):pair is [string,number]=>typeof pair[1]==='number'))
+}
 
 export const supabaseD: SupabaseAdapter<ModuleD> = client => ({
   affiliations: {
@@ -40,19 +62,30 @@ export const supabaseD: SupabaseAdapter<ModuleD> = client => ({
   admin: {
     ...pendingD.admin,
     addInvestigationNote: (entity_type,entity_id,note) => rpc(client,"add_investigation_note",{entity_type,entity_id,note}),
-    getHospitalStats: () => rpc(client,'d_dashboard',{section:'hospital'}),
-    getPlatformStats: () => rpc(client,'d_dashboard',{section:'platform'}),
+    getHospitalStats: async () => counts(hospitalStats,await rpc(client,'d_dashboard',{section:'hospital'})),
+    getPlatformStats: async () => counts(platformStats,await rpc(client,'d_dashboard',{section:'platform'})),
     listActivity: () => rpc(client,'d_dashboard',{section:'activity'}),
-    getEmergencyFeed: () => rpc(client,'d_dashboard',{section:'emergency'}),
+    getEmergencyFeed: async () => emergencyFeed.parse(await rpc(client,'d_dashboard',{section:'emergency'})),
   },
 })
 
 export type Section = 'people' | 'hospital' | 'laboratory' | 'flags'
 export type DirectoryEntry = {id:string; name:string; status:string; verification?:string}
-export const directory = (client:GetClient) => (section:Section) =>
-  rpc<DirectoryEntry[]>(client,'d_directory',{section})
+export const directory = (client:GetClient) => Object.assign(
+  (section:Section) => rpc<DirectoryEntry[]>(client,'d_directory',{section}),
+  {
+    // No production activation. Local opt-in is limited to the disposable emulator.
+    controls: import.meta.env.DEV && import.meta.env.MODE==='admin' &&
+      import.meta.env.VITE_SUPABASE_URL==='http://127.0.0.1:54321' &&
+      import.meta.env.VITE_D_LOCAL_ADMIN_REHEARSAL==='true'
+      ? (auth:ModuleA['auth'],user:string)=>adminOperations(client,auth,user)
+      : undefined,
+  },
+)
 
 export const watchEmergencies = (client:GetClient) => (refresh:()=>void) => {
+  // Never register a platform feed on the public website.
+  if (import.meta.env.MODE === 'portal') throw new ApiError('FORBIDDEN')
   const db=client()
   const channel=db.channel('admin-emergency-refresh')
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'d_feed_signal'},refresh)

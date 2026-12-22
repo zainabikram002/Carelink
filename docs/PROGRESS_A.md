@@ -1,4 +1,153 @@
-# Zayan · Module A · A2 local build
+﻿# Zayan · Module A · Integration review
+
+## Phase 3.8R-A | P0 security continuation | 2026-12-22
+
+Started isolated `feature/phase38r-a-services` from
+`origin/feature/phase38-ac-services` at `a6c3652`, which includes the approved
+`cf5c3f8` baseline and Fatima's `3f53e5e` doctor workspace. Preserved the
+worktree's existing AGENTS.md edit, untracked archives and unrelated installer.
+Added A migration `20261222141100_a_admin_evidence_confirmation.sql` and a
+post-signing exact-object confirmation to the default-off Main Admin evidence
+viewer. The new SQL test is rollback-only and is available through the
+`--phase38-admin-evidence` disposable rehearsal flag. No existing migration
+source changed.
+
+Reviewed current B and C handoffs: patient enrollment is still blocked on
+Zainab's A/B trust-boundary, receipt, consent-version and retry approval; adult
+only, minors gated. C's verified workspace and exact-grant clinical action
+integration are present in the branch; doctor enrollment remains gated on
+scanner/quarantine, rate limits, orphan cleanup and isolated Auth/Storage/SQL
+verification. Existing A account suspension changes user accounts, not
+organizations. D has not supplied approved organization/policy mutation and
+action-bound reauthentication contracts. Durable hospital notifications and
+expanded emergency recipients remain dependent on C/D/B contracts. See
+[Phase 3.8R-A review](PHASE38R_A_REVIEW.md).
+
+Verification: focused evidence Edge tests 8/8; full Vitest 343/343; strict
+TypeScript and ESLint passed; Portal/Admin builds and 4/4 build checks passed;
+both strict site-isolation checks passed. Disposable PG 19 started, but the
+existing combined runner stopped before SQL application because its older
+manifest hash for unchanged A `20261219121700_a_enrollment_service.sql` does
+not match this approved baseline. No hash was bypassed; the new SQL test is
+unverified. Deno is absent, so B lab decision Edge runtime verification is
+also outstanding. No hosted operation, merge, deployment or push.
+
+## Phase 3.7 combined review | 2026-12-22
+
+Fatima acting as Module A owner combined the verified 244b4af security baseline with the published B/C/D branches and B correction patches. Added A bounded Edge JSON limits and signer audience/bucket/expiry checks. Both production site isolation checks and the disposable combined SQL rehearsal now pass. Full Deno/browser and live shared P0 dependencies remain outstanding. See [combined report](PHASE37_COMBINED.md) for exact test results and limits.
+
+
+## Phase 3.7A | Local correction branch
+
+Based on ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc. The forward migration fixes
+doctor exchange, requires a private database switch and preserves the separate
+Edge gate. Both remain off outside disposable fixtures. A security SQL,
+patient and doctor race tests, mock browsers and production sign-in checks
+passed. B SQL, upload typechecking and chart setup remain blocked. See the
+[verification and integration handoff](PHASE37A.md) for exact scope and results.
+
+## Phase 3.6R defensive security audit
+
+### Fatima correction pass | 22 December 2026
+
+Working from candidate `8df9438` on `feature/core-security`. Corrected the
+Bearer header expression; gated doctor downloads behind
+`B_DOCTOR_REPORT_DOWNLOADS_ENABLED=true` (unset/false disables them); fixed
+patient versus doctor RPC overload selection; and made the reported signed URL
+expiry use the instant Storage signing begins, then reject it if caller-JWT
+confirmation shows a shorter access deadline. The ticket flow binds exact
+appointment session and workplace, caps pending patient access by login and
+submission expiry, and checks that attachment location is unchanged at consume
+and confirmation. Browser RPC responses do not contain Storage paths.
+
+Added TypeScript regression coverage for default-off gating and expiry after a
+signing delay, plus SQL regression assertions for the selected doctor session,
+workplace, no-path ticket, changed login, expired session, privacy revocation,
+audit failure, confirmation replay and changed attachment location. Pending
+inbox expiry is also asserted. These SQL additions are unexecuted: PostgreSQL/
+Supabase CLI and Deno are not available in this environment. The focused
+attachment suite passed 10/10; the full Vitest run had 287/288 pass due to an
+unrelated admin UI timing failure, after which production builds were run
+separately. No hosted settings changed; the doctor route remains disabled.
+
+Static review recorded in [SECURITY_AUDIT_PHASE36R.md](SECURITY_AUDIT_PHASE36R.md).
+The local tree is at `420ba4a` on `feature/core-security` and 76 commits ahead
+of its tracking remote; the supplied integration handover describes separate,
+unpublished snapshots. Fixed the login guard's unbounded pre-check body read
+with a 4 KB streamed cap. Its focused 11-test suite, strict TypeScript and
+ESLint pass. The full local check passed before that fix (277 Vitest tests,
+both builds and 4 artifact assertions).
+
+Open review gates: B's proposed doctor attachment SQL has no matching Edge
+Function in the supplied archive and does not match the checked-in 300-second
+signer. A local B corrective migration and signer now use one-use, login-bound
+tickets: browser RPCs return no Storage path, a service-only routine exchanges
+the ticket, and the caller JWT rechecks authorization and audits after signing.
+The legacy patient path RPC is revoked. Patient and pending-inbox downloads
+remain in the same flow; doctor links cap at 60 seconds and the remaining
+appointment window. Several other JSON Edge handlers lack byte caps. Current Administration artifacts
+include Portal screen chunks not caught by the existing artifact assertions.
+The full npm check passed with 286 Vitest tests. Focused signer/adapter tests
+passed 27/27. SQL migrations/tests and Deno Edge runtime remain unverified
+because PostgreSQL, Deno, Docker and Supabase CLI are unavailable here. No
+hosted services or database were contacted. Keep doctor files disabled until
+the disposable SQL/Edge integration review passes.
+
+## Phase 3.4H handoff to Fatima · 21 December 2026
+
+[PR #4](https://github.com/zainabikram002/Carelink/pull/4) now contains the
+A/C chart privacy fix on `feature/doctor-appointments` at
+`39a44bc65de69519ec88f736136cfd9787862857`. The target is `integration/team`
+at `3e8fd01783c6d252fbf4fed06dcf09dc7ac07a65`. This Module A branch carries
+coordination notes. Review the code on the PR head.
+
+Zainab flagged stale previews on the five-second refresh. The Portal now
+conceals the chart on an authorized change signal or connection loss and
+checks an opaque revision while visible. A stalled check locks the view.
+The [test record at the review commit](https://github.com/zainabikram002/Carelink/blob/39a44bc65de69519ec88f736136cfd9787862857/docs/SECURITY_TESTS.md)
+includes 264 Vitest cases, 110 Node tests, 32 browser scenarios and 33
+standalone PostgreSQL groups. The Chrome timing test used simulated traffic.
+Hosted Realtime delivery and latency remain unverified.
+
+Fatima will collect reports from Ayesha, Zainab and Fatima on this revision.
+Check for outstanding findings and confirm the live PR head and base before
+recommending a human merge. Earlier approvals on `2fb102d` cover the scheduling
+fix only. After a human merge, record the actual integration commit and verify
+the combined tree before distributing Phase 3.6 prompts. No hosted rollout.
+
+## Earlier PR #4 verification at 2fb102d · 21 December 2026
+
+PRs #1–3 integrated A, D and B into `integration/team` at `3e8fd01`.
+[PR #4](https://github.com/zainabikram002/Carelink/pull/4) is open from
+`feature/doctor-appointments` at `2fb102d`. GitHub's preview `201adf3`
+has the same file tree as that head. Fatima and Ayesha approved it.
+The team handoff also calls for Zainab's review. No GitHub checks were
+reported on this head. The Cloudflare failure was on an earlier commit.
+
+Verified the preview in an isolated archive using Node 24.24.0, offline
+`npm ci` with scripts disabled and the two team integration fixtures.
+
+- Dependency tree, strict TypeScript, ESLint, 252 Vitest tests in 36 files
+  and 110 standalone Node tests passed. A direct Vitest rerun completed
+  after PowerShell treated React server-rendering warnings as an error.
+- Both production builds, two artifact checks, four offline release checks,
+  27 mock Chrome journeys and four intercepted account setup checks passed.
+- Disposable PostgreSQL 15.20 applied 23 migrations and four C drafts.
+  All 40 public tables had RLS enabled. Security, enrollment, seed and job
+  checks, 500 competing slot writes with matching audits, concurrent booking
+  and duplicate lab acceptance passed. Auth and Storage metadata were simulated.
+- The only changed SQL digest in the earlier rehearsal list was
+  `c_appointments.sql`. The new SHA-256 is
+  `f7c4e860e94dfcca747b7369e71be05e9a4c3097c29e6a417f5abe8640a3cc63`.
+  A separate local manifest is in `dist/pr4-201adf3-review/Order.csv`.
+
+Next, get B's review of patient booking and lab route isolation, then
+recheck the head and base before a manual merge into `integration/team`.
+The eight unpublished chart access files in the C worktree were excluded.
+Review those changes separately. No push, hosted migration or deployment.
+Keep C's four SQL drafts pending ledger verification and review.
+
+## A2 local build history
 
 On `feature/core-security` from `1e1314d0d537f126305fc4802bdd247843ae03fb`. Local commits `62a0e82` (B mock factory), `fcc5d75` (four-module runner) and `daf4f47` (trusted enrollment, provider and chart bridges) are ready for code review. Integration remains blocked. No push, shared merge or hosted changes. Both local sites remain in mock mode.
 
@@ -222,3 +371,221 @@ B should confirm revocation on an open record and retain the audit events when
 changing privacy writes. Future non-patient quarantine or new visibility write
 paths need an equivalent signal before activation. Review the migration order,
 real Realtime behavior and load with B, C and D before deployment.
+
+## Phase 3.6A | Security integration build | 2026-12-21
+
+Merged approved integration baseline `bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6`
+locally on `feature/core-security`; local merge commit
+`af3e1cf442d8c2729572a8bb9b97bccf2d4c0384`. Added a gated doctor evidence
+staging Edge path, private storage bucket and audited Main Admin evidence path.
+Added focused tests, typed portal data adapter wiring and a cross-module API
+handoff in `PHASE36A_SECURITY_HANDOFF.md`. This is local code; no hosted
+migration or Edge deployment occurred.
+
+TypeScript, ESLint, 273 Vitest tests, both builds, two build-isolation checks,
+27 Playwright tests, 33 groups in the separate PostgreSQL 19 disposable suite,
+and 4 release-guard tests passed. The team snapshot check timed out while
+installing dependencies in its isolated Windows worktree (the runner's
+five-minute limit); it did not produce a test result.
+`122600_a_evidence_access.sql` is local and not yet applied/tested in a
+Supabase-compatible database. Malware scanning, orphan cleanup, rate limits,
+patient enrollment transaction/guardian relation, full emergency expansion,
+and live Auth/Storage/Realtime verification remain outstanding. Keep the
+doctor enrollment feature gate off.
+
+## Phase 3.6R-A | Owner interface review | 2026-12-21
+
+Preserved local commit `e8ce846d3a00c9a711a4e39c0a717095a7a63fa3`. The fetched
+B branch has no `122600` attachment migration; its existing attachment lookup
+is patient-owned. Version `20261219122700` is free in the fetched candidate and
+is proposed for B after A `122600`, pending B's exact source and dependency
+review. Four C drafts remain drafts. See `PHASE36RA_OWNER_HANDOFFS.md` for
+typed doctor registration/evidence interfaces, Ayesha's 60-second Main Admin
+evidence viewer, B's proposed patient registration contract, C's attachment
+adapter requirements, touch-session limits, emergency recipients and the
+site-bundle ownership proposal.
+
+Applied the full ordered A/B/D migration set through A `122600` to an isolated
+PostgreSQL 19 cluster. `a_enrollment.sql`, `a_trusted_enrollment.sql` and
+`a_security.sql` all passed, including evidence-role denial and audit checks.
+This used synthetic Auth and Storage metadata, not hosted Supabase. `npm run
+check` passed: lint, typecheck, all 273 Vitest tests, both production builds
+and two build-isolation tests. The exact candidate runner at `691343d` passed
+install, strict types, C adapter types, C Node suites, Vitest and builds. The
+emitted Admin bundle still includes Portal and clinical modules; A/D must agree
+on the shared route and adapter split before changing shared composition files.
+
+## Phase 3.6R-A continuation | Site-specific A data composition | 2026-12-22
+
+Split production A composition into `portal-workspace.ts` and
+`admin-workspace.ts`. Vite's `portal`/`admin` mode loads only its workspace.
+Portal retains A's chart revision, Realtime invalidation and doctor enrollment
+adapter; Admin excludes chart, B/C clinical and evidence enrollment adapters.
+Separate site Auth storage keys and logout clearing remain. Ayesha's route and
+shell files were not changed. The original strict fixture/secret bundle checks
+remain, with additive checks for Portal-only clinical markers.
+
+Moved the A doctor enrollment transport into `a-enrollment.ts` so it is absent
+from the Admin production graph. The adapter is type-compatible with C's
+`EnrollmentService`, stages only professional fields and licence/degree/photo
+files, sends no email/password to PostgREST, and completes only the staged
+receipt. Added adapter tests and server-side filename/MIME/signature checks.
+Live enrollment remains feature-gated off.
+
+The fetched B branch has not supplied its claimed attachment migration or
+updated Edge Function. The existing patient download Edge/RPC remains patient
+scoped and passes the disposable B SQL test; the current authenticated RPC
+returns the owner's object path directly and neither it nor the Edge download
+writes an audit event. It cannot grant doctor access. `122700` remains a
+reserved, untested B slot pending source and Zainab's dependency confirmation.
+The adult-only patient enrollment contract is documented as an A/B proposal;
+Zainab's identity/consent approval is still outstanding. Minor registration
+stays unavailable.
+
+Emergency summary/expansion and existing patient/Main Admin in-app notices are
+unchanged. The shared schema has no emergency-contact user binding, and D's
+current Hospital Admin feed does not authorize emergency listing; adding those
+recipients needs B/D owner interfaces. No contact message delivery is claimed.
+
+`npm run check` passed (typecheck, ESLint, 39 Vitest files / 277 tests, both
+builds and 4 bundle assertions). Playwright passed 27/27 after the workspace
+split. Disposable PostgreSQL 19 applied the ordered A/B/D migrations through
+A `122600`; B's `20261219090500_b_patient_lab.sql`, A enrollment/trusted
+enrollment and A security suites passed. The suite simulated Auth and Storage
+metadata; it did not test hosted Supabase or missing B `122700`. The exact
+candidate runner remains to be rerun on the final continuation commit.
+
+## 2026-12-22 — Phase 3.8A first P0 service (local review only)
+
+Baseline `cf5c3f80766ebfcd2735238632df4009ba0bf8a0`, work on
+`feature/phase38-ac-services`. Implemented own-patient access history RPC
+`a_get_my_access_activity()` and Portal-only typed adapter. Counts distinct
+successful session-bound record-detail audit events, not chart polling or
+file URL issuance. No shared API signature or prior migration changed.
+See `docs/PHASE38A_ACTIVITY_HANDOFF.md` for count/end-time semantics and
+A/B/D ownership, provisional migration ranges, and remaining integration
+requirements.
+
+Actual local verification: strict TypeScript and ESLint passed; 325/325
+Vitest tests (46 files, including 12 new cases), 121/121 doctor/booking Node
+tests, both production builds, 4/4 artifact assertions and 2/2 strict
+site isolation passed. Disposable PostgreSQL applied 34 ordered SQL
+inputs, passed 12/12 test groups (including patient ownership/role checks,
+booking and report-ticket races), 41/41 public tables retained RLS, and
+the doctor file gate remained off after the temporary race fixture.
+No new browser or hosted Supabase verification was performed.
+Earlier 3.7 checks remain attributed to the original combined baseline.
+
+Enrollment, guardian identity, emergency expansion/delivery, evidence
+operations, organization/policy controls and persistent hospital notifications
+remain separate P0 tasks. No P1/P2/AI, hosted changes, deployment, or
+automatic merge. Keep all existing live-feature gates intact.
+
+# Phase 3.9A update (2026-12-22)
+
+## Current state
+
+- Branch: `feature/phase39-a`
+- Baseline: `97b2d9d2bf88e9336e9b96eff40178ea39fe604b`
+- Early shared interface checkpoint: `198623945d4b1366e7636f8eae26d32e0a632a32`
+- Phase 3.9 implementation is published for review. New migrations are not registered or hosted.
+
+## Implemented
+
+- Default-off Portal adult patient enrollment Edge boundary; confirmed Auth identity and phone, server-side CNIC/passport normalization and HMAC, exact consent versions, rate limiting and idempotency fingerprint passed to B transaction.
+- Authoritative enrollment policy/version guard and transactional consent validation helper.
+- Default-off doctor enrollment context endpoint for confirmed identity and approved hospital choices.
+- Main Admin action-bound fresh-password operation challenge and service-only confirmation for organization status, policy version, and investigation closure.
+- Exact emergency session/category helper and scoped durable notification fanout for matching hospital admins.
+- Phase 3.9 migration digest ledger and rehearsal runner ordering support.
+
+## Live gates and owner dependencies
+
+- Patient enrollment remains disabled until Zainab confirms and implements the B transaction signature, duplicate ownership behavior, schema fields, consent ledger behavior, and disposable DB integration tests.
+- Doctor enrollment remains disabled until Fatima integrates the context and confirms evidence path/receipt integration; evidence scan, quarantine, retention and cleanup remain required.
+- Main Admin UI integration requires Ayesha to consume the operation interface. D must confirm policy controls and investigation workflow.
+- B must call the emergency category helper using row-derived patient/category, and D must confirm emergency notification presentation and recipients.
+- C/D must verify hospital appointment notification coverage and reschedule semantics against the transactional booking bridge.
+- No live migration, production deployment, or live enrollment was run.
+
+## Verification
+
+- Vitest: 356/356 passed.
+- Focused enrollment/login guard: 19/19 passed.
+- ESLint: passed.
+- TypeScript: blocked by existing missing `pdfjs-dist` dependency in `src/areas/admin/evidencePdf.ts`.
+- Combined PostgreSQL rehearsal: blocked before migrations by stale Phase 37 digest for `supabase/migrations/20261219121700_a_enrollment_service.sql`; file left unchanged.
+- Production build: portal build completed; admin build blocked by missing `pdfjs-dist`.
+
+## Next
+
+1. Get B/C/D owner review of `PHASE39A_INTERFACE_DECISIONS.md` and confirm the exact handoffs.
+2. Resolve the existing baseline rehearsal digest discrepancy and run Phase 38 then Phase 39 in disposable PostgreSQL.
+3. Add B transaction and D/booking integration tests after owners confirm contracts.
+4. Keep all gates disabled until required live activation verification is complete.
+
+## Phase 3.9 A/B registration review, 2026-12-22
+
+Local feature/phase39-a-registration at 5b1b9e9 on combined 7b2541f.
+Added 155000, aligned the Edge payload and seven named arguments, and
+verified the version guard, active patient role, rollback, rate limiting,
+exact replay and conflicts. Updated B's SQL fixtures for appointment
+integrity and privileged audit assertions. No booking or emergency DTO
+changes. See PHASE39A_INTERFACE_DECISIONS.md section 1.
+
+Baseline reproduced 22P02 and 23514. Disposable PostgreSQL 15.20 on
+Windows using the local native launcher with the combined rehearsal
+body and all digest checks passed 20 groups across 44 inputs. This
+includes the real handler and argument serializer with synthetic Auth
+and direct named SQL under service_role. npm ci and npm run check passed
+with TypeScript, lint, 379 Vitest cases, both builds and 4 artifact tests.
+No Deno, browser, PostgREST or hosted run. No push or deployment.
+Keep enrollment disabled pending B and coordinator review, approved
+policy content and end-to-end hosted verification.
+
+## Phase 3.9R-A correction review, 2026-12-22
+
+Branch `feature/phase39r-a`, exact combined baseline 7b2541f. The final
+0195845 enrollment alignment supersedes the earlier standalone patch.
+Zainab's 95d690b transaction is authoritative for this review. Added
+rate and policy guards, admin fixes (50c093f), confirmed evidence intake
+and cleanup (4368b4f), emergency matching, recovery and login-bound
+category checks (84507f5). A approves 154000 on this baseline.
+
+49 inputs and 30 PostgreSQL groups passed. TypeScript, lint, 381 Vitest
+tests, both builds, four artifact tests, nine Deno checks and five Deno
+handler tests passed. See [handoff](PHASE39R_A_HANDOFF.md) for compatibility
+tests, test environment, exact review order, dependencies and limitations.
+No hosted migration, deployment or integration merge. Next review B's ID
+format, C's confirmation UI, D's settings enforcement, the trusted scanner
+and policy content before any activation.
+
+## Phase 3.9R-A final coordination, 2026-12-22
+
+Published implementation 5e6ab10 remains intact on feature/phase39r-a.
+Regression commit f7150de verifies the callable B signature, conflicting
+new key and atomic rollback through the final audit write. No migration
+changed. A accepts B 95d690b and approves the 154000 trigger removals.
+D's report supports the scoped booking strategy. Separate D signoff and
+hospital emergency delivery remain open.
+
+Final local checks passed with 49 SQL inputs, 35 groups including all five
+original D scenarios, 381 Vitest, 128 Node, 4 artifact, 4 browser release,
+5 Deno and 28 focused C/D compatibility tests. Both builds, TypeScript,
+lint and nine Deno entry points passed. See [final handoff](PHASE39R_A_HANDOFF.md)
+for reproduction, the corrected temporary copy, owner actions and live
+verification blockers. The coordinator should preserve A's expanded fixture
+and apply B 156000 once after A. No shared merge or hosted actions.
+
+## Phase 3.9R-A remaining P0 backend review
+
+Branch feature/phase39r-a from 9a1ccd6. See [P0 handoff](PHASE39R_A_P0.md)
+for the B, C and D contracts, scanner provisioning and activation blockers.
+Added 155600 private hospital emergency delivery and 155700 default-locked
+runtime policy. Connected confirmed Portal continuations, Admin scope checks
+and the service-only Edge gateway to a Windows AMSI worker. Code through
+52b341c passed 38 disposable PostgreSQL groups, 384 Vitest, 128 Node,
+4 artifact, 4 release and 8 Deno tests including a real local antivirus scan.
+TypeScript, lint, both builds and ten Edge entry checks passed.
+B still owns ID generation and retry minimization. C and D need UI wiring.
+No adjustable settings approved. No hosted changes or integration merge.

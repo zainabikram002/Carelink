@@ -1,4 +1,9 @@
 # CareLink | Fatima | Module C
+
+## Phase 3.7 combined review | 2026-12-22
+
+Fatima combined the exact aa5f9d7 C branch without losing appointment history, alerts, navigation or chart closure safeguards. Added the HTTP-only report service regression; the unit case passes and doctor downloads remain disabled. The combined standalone C SQL suite passed 33 groups, including 500 overlap races. Browser verification remains blocked by the local missing Chromium executable. See [combined report](PHASE37_COMBINED.md) for exact test results and limits.
+
 ## Day 1 — shared foundation pending
 Fatima created feature/doctor-appointments locally from 3051ad1. Last fetched origin/main showed README.md only. No shared foundation, push, commit or database change verified. This file is a local draft.
 
@@ -563,3 +568,330 @@ delays mean the local timing result cannot guarantee hosted performance.
 [Local verification](SECURITY_TESTS.md) passed, including the Chrome test
 for a delivered event and a missed event. Request fresh B, C and D review
 of the same head. Keep the SQL drafts, P1 and hosted deployment on hold.
+
+## Phase 3.6C | Independent Portal completion — batch 1 | 2026-12-21
+
+PR #4 was human-merged into integration/team at
+bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6. Fatima verified its tracked
+tree matches reviewed head 39a44bc65de69519ec88f736136cfd9787862857;
+the combined candidate runner passed install, types, adapter compatibility,
+C Node tests, unit tests and build.
+
+This batch was developed against that reviewed source archive in an isolated
+workspace. Mount appointment inbox and unread badge in the existing doctor
+Portal, reuse the shared C mock booking store, add scoped notification read
+state, and provide read-only terminal appointment history. Appointment
+references distinguish rows while verified patient labels are pending.
+Keep live inbox calls on the existing A service, with C presentation
+filtering by the authorized appointment list; server-side workplace-specific
+notification scope and event/recipient handling remain A's responsibility.
+Use no clinical text in C demo notifications. Patient cancellation, history,
+mark-read and a different workplace are exercised in the actual mock Portal.
+No chart authorization or SQL draft changes.
+
+Next handoffs:
+- A (Zayan): approved signup evidence staging and verification, live provider
+  directory/profile and roles, emergency identity and scoped read/expansion,
+  workplace-scoped notification reads/writes and hospital-recipient delivery.
+- B (Zainab): approved scoped record and attachment DTO/transport, emergency
+  category mapping, and tested fictional-only allergy fixture integration.
+- D (Ayesha): consume existing hospital scheduling adapter; notifications
+  need an A-authorized hospital inbox projection. No C slot RPC signature change.
+- C (Fatima): connect the remaining P0 interfaces when the reviewed handoffs
+  are available, verify appointment closure and clinical operations on an
+  approved disposable backend, and maintain the patient privacy regressions.
+
+No source migrations promoted, no P1/P2 or AI paths enabled, no hosted
+requests, deployment, merge or push by this batch. Live verification
+and full Module C completion remain outstanding.
+
+Verification of this batch in a clean-source Linux scratch workspace with
+Node 24.24.0 and the existing lockfile dependency snapshot:
+- Strict TypeScript and ESLint passed.
+- Vitest: 270/270 (37 files), including seven new scoped inbox regressions.
+- Standalone doctor/booking Node: 111/111.
+- Both production-mode builds with mock environment and both existing
+  build artifact assertions passed. Stricter cross-site bundle composition
+  remains D/A's separate release blocker.
+- Local Chromium: five Module C mock browser scenarios passed, including
+  the new booking/cancellation/inbox/history/workplace test. Its first
+  attempt found an ambiguous accessible label; the bell label was fixed.
+- Local Chromium intercepted chart privacy case: 1/1 passed (delivered and
+  missed signals). Not Google Chrome or hosted Realtime verification.
+- Database tests were not repeated in this batch; SQL and migration
+  digests are unchanged. Earlier database results belong to the reviewed
+  Phase 3.4H baseline, not a new database run.
+
+The Windows feature branch must still be synchronized to the approved
+baseline and the patch applied and verified there before local commit.
+
+## Phase 3.6C | Appointment navigation and safe closure — batch 2 | 2026-12-21
+
+Fatima verified batch 1 on Windows: 270 Vitest, 111 standalone C/booking
+Node tests, typecheck, ESLint and both builds/artifact checks passed.
+The local batch 1 commit is 6c811b2d5d82fc80953d6850e62888fd764d2f46.
+This patch is based on that exact content, not a new integration baseline.
+
+- Request chart access directly from a scoped appointment detail, or from
+  the clearer My patients list. The existing half-open appointment window
+  helper governs both routes; navigation itself never grants a chart.
+- Preserve unresolved bookings from earlier Karachi calendar days in a
+  Needs outcome tab. Finished/cancelled/no-show visits remain history.
+  Expired bookings do not reacquire clinical access when resolving outcomes.
+- After an unconfirmed outcome/cancellation, block further row actions
+  until the integrated schedule refresh succeeds.
+- Pin initial appointment grant requests to the expected doctor identity.
+  Explicit End access and Switch access conceal records and stop local
+  chart monitoring immediately. An unconfirmed closure shows a retry
+  screen; a late response after navigating away cannot reopen the chart or
+  navigate the new view. Unmount requests best-effort closure, without a
+  duplicate while a close is already pending.
+
+No grant, idle time, revision interval, RPC name, database draft or shared
+route map was changed. This batch does not add live authorization services.
+The current mock Portal still does not fabricate clinical records. A
+failure/timeout during a closure leaves its server status unconfirmed;
+client concealment is not a guarantee of database revocation. A remains
+responsible for enforcing grant expiry, closure and recovery. B/A report,
+emergency and prescription eligibility interfaces are still required.
+
+Local isolated verification (Linux, Node 24.24.0, unchanged lockfile):
+275/275 Vitest (38 files), 112/112 standalone C/booking Node tests, strict
+TypeScript, ESLint, both builds and 2/2 existing artifact checks passed.
+Six mock Portal Chromium scenarios and the intercepted chart-privacy
+scenario passed. The first new browser attempt hit the expected login
+inactivity boundary after a simulated day jump; the test was corrected to
+sign out and sign in at the new simulated time, without weakening guards.
+No hosted services were contacted. PostgreSQL was not rerun; all SQL
+drafts and scheduling serialization remain unchanged. Deployment,
+stronger site-bundle isolation and full live service checks remain gated.
+
+## Phase 3.6C — independent transport/enrollment preparation (2026-12-22)
+
+Based on the preserved source corresponding to pushed Module C `dac68be`
+(after `6c811b2`), not on the older ae4a58c security candidate. The original
+notification, history, navigation and confirmed closure implementation and
+regressions are retained. No shared contracts, data composition, SQL drafts,
+migrations, A/B/D source, or public routes were modified.
+
+- Prepare the scoped doctor attachment metadata and signed URL transport for
+  the injected authenticated Portal client. Reject malformed UUIDs, missing
+  scope and untrusted URLs; check identity/workplace and expiry before and after
+  transport calls. Separate ordinary appointment access from lookup/emergency.
+- Prepare optional `AppointmentChart.reportService` binding. The current Portal
+  does not inject it, so doctor file access remains disabled. Retain B/A server
+  gating, never fallback to patient access. Validate the reviewed conservative
+  signer expiry bound (65s including allowance) and limit local preview to 60s
+  from the request start or any earlier session/record deadline.
+- Construct a separate evidence-only staging DTO matching A's handoff. Email and
+  password never reach staging, and completion receives no files/credentials.
+  Confirmed Auth, approved directory, evidence scanning and server enrollment
+  remain prerequisite gates; live public registration remains unavailable.
+- Add regressions for invalid scope, aborted/expired and late signer responses,
+  default-disabled chart, chart invalidation during sign, and evidence payloads.
+  No inactivity renewal, emergency access expansion, live prescription safety
+  claim, P1/P2 or AI feature was introduced.
+
+Independent Linux/Node 24.24.0 verification on the local snapshot: 121/121 C and
+booking Node tests; 277/277 Vitest tests in 38 files; strict types, ESLint,
+Portal/Admin builds and 2/2 existing artifact checks passed. The original
+standard build isolation tests do not replace D's stricter bundle audit.
+Release guard command attempted 4 cases, all failed during browser startup
+(missing Playwright Chromium executable; no release assertions executed).
+No new browser or combined SQL/hosted results are claimed. No C SQL source was changed. The
+previous candidate's 33 disposable appointment checks and 500 concurrency
+races passed for that candidate; the attachment SQL defects remain open.
+
+Next gate: Zayan provides corrected combined candidate preserving both C
+commits, then A/B confirm exact-grant logic, default-off ticket issuance,
+expiry and eligible upload bucket mapping. Perform combined tests, Deno and
+approved disposable Supabase verification; only then consider enabling
+protected file access or enrollment. Hand the prepared C patch to Zayan for
+review, not direct integration or deployment.
+
+## Phase 3.8C — verified professional profile and workplace selection
+
+Based on our already-published Phase 3.8A commit
+`83eff0d866d5d4659016dbaaa3fb4ae71a29f2d2`; isolated on
+`feature/phase38-ac-services`, not a change to `review/phase37-combined`.
+
+- Added the minimal self-scoped doctor workspace RPC and proposed migration
+  `20261222144000_c_doctor_workspace.sql`. A's active-login/account/role and
+  professional/workplace privilege checks are authoritative.
+- Real doctor profile and workplace switcher use authenticated read data;
+  professional registration details are projected without evidence paths.
+  Missing details are shown as not recorded; locked applications are listed
+  without switching access. Pending clinic applicants can view their status,
+  and only the current approved active clinic gets appointment tools.
+- Reused D's existing affiliation, invitation and clinic request mutations.
+  Scoped read/action adapter verifies before and after asynchronous calls.
+  No new write grants, shared contract changes or clinical content exposure.
+- Preserved registration, emergency and report-download gates; four existing
+  C SQL drafts are unchanged. The live doctor workspace fails closed unless
+  the new read RPC is available. Coordinate provisional migration version and
+  pending A enrollment/emergency, B reports and D admin dependencies before
+  integration. See `src/areas/doctor/backend/PHASE38C_WORKSPACE_HANDOFF.md`.
+
+Actual checks: strict types and ESLint passed; 336/336 Vitest across 47 files;
+121/121 standalone C/booking Node tests; both production builds, 4/4 artifact
+assertions and 2/2 strict bundle isolation passed. Disposable rehearsal
+applied 35 SQL inputs and passed all 13 groups including new C/A regressions,
+booking and report-ticket races; 41/41 public tables retained RLS and the
+doctor download gate was off afterward. An initial SQL test fixture syntax
+error was corrected and the full rehearsal rerun. Six mock browser cases
+failed at launch because this Linux environment lacks the Chromium binary;
+no browser assertions executed. New intercepted profile and updated chart
+privacy cases not run here. Windows browser verification remains required.
+No hosted database changes, deployment, P1/P2/AI or automatic merging.
+
+## Phase 3.8R-C — exact appointment-bound clinical actions
+
+Based on the published A/C branch tip
+`3f53e5e2c12e9b77db9a62a6d2213f264e5f1089`, with no teammate-branch merge.
+
+- Proposed additive C migration `20261222144100_c_appointment_clinical_actions.sql`
+  uses A's authoritative appointment grant and B's canonical record writer,
+  preserving roles, workplace, patient identity, visibility and audit. The
+  chart uses the exact session for consultation, diagnosis, report review
+  and medication reads; an old chart cannot silently use another grant.
+  Existing shared RPC signatures and applied migration sources are unchanged.
+- Private and cross-patient review targets are denied; original source
+  payload/attachments remain unchanged. A confirmed review refreshes the
+  clinical view; requests do not renew inactivity. The Portal has no legacy
+  fallback if the proposed migration is missing.
+- The chart cannot extend its original grant deadline; original prescription
+  writes/demo safety eligibility, doctor downloads, live enrollment,
+  emergency read/identity and P1/P2/AI gates remain unchanged or disabled.
+  Unconfirmed allergies and the absent ICD catalogue are labelled accurately.
+- See `src/areas/doctor/backend/PHASE38RC_CLINICAL_HANDOFF.md` for proposed
+  version reservation, dependencies and limitations. Exact-grant guarantees
+  refer to the new chart path, not all legacy API consumers.
+
+Actual local verification (Linux / Node 24.24.0): strict TypeScript and
+ESLint passed; 339/339 Vitest (47 files), including 41/41 focused chart and
+adapter cases; 122/122 doctor/booking Node; both production builds,
+4/4 artifact assertions and 2/2 strict site isolation passed. The complete
+disposable integration rehearsal applied 36 inputs; 14/14 groups passed,
+including the new same-patient multiple-grant, wrong-patient/private
+report, expiry and role denial fixture, with RLS enabled on 41/41 public
+tables and doctor downloads disabled afterward. Standalone PostgreSQL
+33/33 groups, including all 500 scheduling races, passed. SQL tests used
+synthetic Auth/Storage fixtures, not a real hosted Supabase service.
+An initial test-only type narrowing issue and ambiguous status-selector
+failure were corrected and the checks rerun. Offline installation of the
+nested test dependencies was unavailable; reused the already installed
+dependencies from an earlier checkout with the byte-identical lockfile.
+Release checks failed 4/4 at Chromium startup (missing browser executable);
+no browser assertions ran. Windows browser verification remains required.
+Tailwind still reports the existing nested dependency warning.
+
+Review-ready for this C increment; full P0 release remains blocked by A/B
+enrollment and emergency services, canonical allergies, fictional prescription
+eligibility, file transport approval, ICD catalogue and combined branch review.
+No hosted migration, deploy, push, or shared integration merge here.
+
+## Phase 3.8RC — confirmed doctor enrollment continuation
+
+Based on `0661bde220f86b6ac599c45023503850de2bdfd8`.
+C has prepared the post-confirmation doctor enrollment form and adapter:
+the verified email and canonical phone are read-only, credentials never
+enter the evidence payload, and switching account, login or identity clears
+entered details and selected files. The C adapter rechecks confirmed context
+before staging, before grant consumption, and before exposing a pending
+receipt. It validates the approved hospital directory snapshot and all
+three evidence files without inventing a new authentication or approval
+system. This is a C-local proposed continuation, not an enabled live route.
+The old photo-only proposal in the onboarding handoff is superseded by
+the agreed professional number, licence, degree and photo requirements.
+
+Actual verification: strict TypeScript, ESLint, 342/342 Vitest (48 files),
+126/126 doctor/booking Node, both production builds, 4/4 artifact assertions
+and 2/2 strict site isolation passed. A test-only tuple typing error was
+corrected before the successful full rerun. The existing Tailwind warning
+remains. No SQL changed; SQL, browser and hosted verification were not rerun
+for this increment. All tests used fictional data and local simulations.
+See ONBOARDING_INTEGRATION.md for A's confirmed Auth/identity getter, safe
+directory and enrollment activation dependency. No public live enrollment
+or doctor download flag changed; no hosted operation, push or shared merge.
+
+## Phase 3.9C — hospital booking updates and emergency revalidation
+
+From the published combined baseline `97b2d9d2bf88e9336e9b96eff40178ea39fe604b`.
+Added proposed migration `20261222153000_c_hospital_booking_updates.sql`,
+a private transactional hospital-scoped event store and authenticated
+metadata-only feed/list acknowledgement adapter. No patient identity, booking
+identifier or clinical content is returned. D's UI integration and A's
+review remain pending; no user-wide notifications were broadened.
+Emergency record details are revalidated before and after loading, preserving
+the earlier grant expiry and failing closed on unconfirmed content; live A/B
+emergency interfaces remain required. See `docs/PHASE39C_HANDOFF.md`.
+
+Local results: 351/351 Vitest, 128/128 Node, ESLint passed; disposable SQL
+rehearsal 38 inputs and 16/16 groups, 41/41 public tables RLS enabled, booking
+and ticket contention passed, doctor download gate disabled. Typecheck could
+not complete because the existing D pdfjs-dist package is unavailable here
+(two diagnostics in evidencePdf.ts); full typecheck, production builds and
+strict bundle checks must be rerun in the dependency-complete Windows
+checkout. Browser, Deno and hosted checks not run. No prior migration edits,
+hosted changes, shared merge, push, deployment or new live gate activation.
+
+## Phase 3.9 combined review
+
+Preserved all four owner tips on a separate review candidate. Fixed the
+A/C emergency-open receipt to use the confirmed patient reference rather
+than the scan reference and restored the Admin-only C feed RPC transport.
+D feed is composed with C's scoped service. Proposed additive 154000
+suppresses duplicate/unscoped new A hospital fanout; A/D approval required.
+No prior migration changed and no live gate enabled. See
+`docs/PHASE39_COMBINED_REVIEW.md` for remaining owner blockers.
+Combined checks: 377/377 Vitest, 128/128 Node, lint and Portal build passed.
+43 local SQL inputs applied; 17 groups passed and 2 failed (B registration
+and separate B emergency fixture). Typecheck blocked by missing PDF
+dependency. Admin build/isolation, browser and Deno unverified. This
+candidate is blocked for release; no hosted changes.
+
+## Phase 3.9R-C — confirmed clinical continuations
+
+Created from `7b2541ffc65da888000c336877124480b22c89b8`.
+Composed A confirmed doctor enrollment context and staged evidence service
+with the C registration adapter, rechecking identity, policy version and
+approved directory. Added Portal-only B emergency reader composition with
+A session state/actions, exact grant/patient/workplace binding, before/after
+authorization and durable metadata-only closure/outcome handling. Existing
+emergency UI hides expired outcome submission. A/B live verification,
+identity/recovery and confirmed Auth continuation remain outstanding; no live
+route was activated. See `docs/PHASE39RC_HANDOFF.md`.
+
+Actual local checks: full Vitest 390/390 (60 files); new focused 13/13
+(included); doctor/booking Node 128/128; lint and Portal build passed.
+A test-only optional tuple access diagnostic was fixed and focused tests
+and typecheck rerun. Strict typecheck still reports only the two existing
+missing pdfjs-dist diagnostics in D's evidence renderer. Admin build,
+artifact checks, strict site isolation, browser and Deno checks not run
+here. Full Windows build verification required. No migration changes,
+so known combined B SQL failures still stand; SQL not rerun this increment.
+No hosted changes, push, deployment or shared merge.
+
+## Phase 3.9R-C emergency/enrollment Portal wiring
+
+Correction branch `feature/phase39r-c-emergency-enrollment`, based on
+`01e87bd7d041a29557c45784240ba4960770f2ef`; A contract ref
+`9a1ccd6f3a8bb5e952e1f6917a17999fb9275c65`.
+
+Portal emergency access now calls A's confirmed-phone identity matcher and
+clears the patient phone when matching settles. Recovery calls A's
+`a_recover_emergency`; active sessions bind the server-confirmed patient
+reference and original expiry before B reads. Closed recovery returns only
+outcome metadata, and closed sessions cannot load clinical details. The
+verified hospital doctor route now mounts the C emergency view with A/B
+services, and the private step uses A's password confirmation dialog.
+Doctor registration now obtains A's confirmed Auth identity and safe
+directory before rendering the password-free professional enrollment form.
+Routes remain gated if approved services or verified context are unavailable.
+
+Focused coverage includes successful match/recovery, expired recovery, wrong
+workplace, revoked doctor context, stale responses, closed-session record
+denial and confirmed doctor continuation. Full `npm run check` passed:
+TypeScript, ESLint, 394/394 Vitest, Portal and Admin builds, and 4/4 build
+isolation checks; final lint emitted no warnings. Live hosted Auth, PostgREST, Storage, scanner and
+scheduled cleanup remain unverified. No migration, shared merge or deployment.

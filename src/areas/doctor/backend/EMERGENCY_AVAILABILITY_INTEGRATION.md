@@ -8,14 +8,15 @@ No new access backend, tables or automatic privileges; no extra website.
 Mount EmergencyAccess under /app/doctor/emergency with a stable scoped
 EmergencyPort, approved doctor workplace and contextKey. ContextKey changes
 on role/identity/workplace/session switch; purge caches on sign-out and end.
-The page needs A's existing active/closed event reference for recovery and
-outcome notes. Keep closed-note route available under A's approved rules;
-this draft workspace requires an eligible doctor, so agree how to handle a
-required outcome note after privilege revocation. The navigation callback
-returns to current access state, not a new declaration.
+The Portal now recovers by session reference through A's `recover` operation.
+Active recovery binds A's returned patient reference before any B clinical
+read. Closed recovery is reduced to event ID, masked label, workplace, note
+status and deadline; no clinical fields reach the closed UI. The navigation
+callback returns to the current access state, not a new declaration.
 
-- A matches CareLink ID to an opaque patient reference and safe masked
-  confirmation. Enforce rate limits and no enumeration or patient records.
+- A matches CareLink ID and the patient's confirmed phone to an opaque patient
+  reference and safe masked confirmation. The Portal clears the phone as soon
+  as the match settles. Enforce rate limits and no enumeration or patient records.
   For QR use resolve_health_card_token(token); output only reference/masked
   reference. A-approved scanner passes token into the resolver; typed token
   fallback supported. Never log the full token or save it to browser storage.
@@ -26,6 +27,10 @@ returns to current access state, not a new declaration.
   create valid max-two-hour summary-only session, not return records on
   identity lookup. Resolve active/session state after uncertain opening;
   never blindly create a second emergency event.
+- Recovery calls A's `a_recover_emergency` before binding an active session.
+  The active patient reference and expiry must be returned by A and agree with
+  subsequent A/B reads. Reject expired, wrong-workplace, revoked and stale
+  responses. The Portal exposes manual session-reference recovery.
 - Reads load(sessionId) from A/B authorized session-scoped endpoint, not
   arbitrary patient ID. Active view includes authoritative status, masked
   ref, opaque ref, session/workplace, expiry, level, limited summary, and

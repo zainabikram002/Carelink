@@ -19,8 +19,13 @@ const workspace = import.meta.env.DEV && data.mode === 'mock'
   ? (await import('./mock')).createMockWorkspace(site, typeof window === 'undefined' ? undefined : window.sessionStorage)
   : null
 
-const live = workspace ? null : (await import('./supabase')).createSupabaseWorkspace(site, url, anonKey)
+// Vite builds each site with a distinct MODE. Keep Portal-only B/C/chart and
+// doctor evidence adapters out of the Administration production graph.
+const live = workspace ? null : import.meta.env.MODE === 'admin'
+  ? (await import('./supabase/admin-workspace')).createAdminWorkspace(url, anonKey)
+  : (await import('./supabase/portal-workspace')).createPortalWorkspace(url, anonKey)
 export const demo = workspace?.demo
+export const hospitalEmergencyUpdates = site === 'admin' ? live?.hospitalEmergencyUpdates : undefined
 export const localSetup = !!(import.meta.env.DEV && import.meta.env.VITE_LOCAL_MAILPIT === 'true' &&
   live && data.configured && url && ['localhost', '127.0.0.1'].includes(new URL(url).hostname))
 export async function inviteStaff(orgType: OrgType, orgId: string, email: string) {
@@ -37,11 +42,20 @@ export const mockBooking = workspace?.booking
 export const watchChartSignals = live?.watchChartSignals
 export const readChartRevision = live?.readChartRevision
 export const clinicalRpc = live?.clinicalRpc
+export const doctorReportTransport = site === 'portal' ? live?.doctorReportTransport : undefined
+export type { GetClient } from './supabase/client'
 export const bookingRpc = live?.bookingRpc
-export const completeDoctorEnrollment = site === 'portal' ? live?.completeEnrollment : undefined
+export const completeDoctorEnrollment = site === 'portal' ? live?.doctorEnrollment?.complete : undefined
+// A-owned trusted registration service is composed only in the Portal bundle.
+export const doctorEnrollment = site === 'portal' ? live?.doctorEnrollment : undefined
+export type { AdultPatientEnrollment } from './supabase/a-patient-continuation'
+export const continuePatientEnrollment = site === 'portal' ? live?.continuePatientEnrollment : undefined
+// Action-bound Main Admin operations remain Admin-site only; passwords flow through a-login-guard.
+export const adminOperations = site === 'admin' ? live?.adminOperations : undefined
 
 // Proposed A/C helpers. Mock and admin workspaces do not offer clinical access.
 export const emergencyAccess = site === 'portal' ? live?.emergency : undefined
+export const emergencyReads = site === 'portal' ? live?.emergencyReads : undefined
 export function createDoctorEmergencyActions(requestPassword: () => Promise<string | null>) {
   if (!emergencyAccess) throw new ApiError('FORBIDDEN')
   return doctorEmergencyActions(api, emergencyAccess, requestPassword)

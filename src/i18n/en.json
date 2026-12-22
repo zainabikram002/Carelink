@@ -65,10 +65,6 @@
     "timeline": "Health timeline",
     "consultation": "Consultation",
     "imaging": "Imaging report",
-    "privacy": "Patient controlled privacy",
-    "adminTitle": "Administration",
-    "hospitalAccess": "Hospital operations",
-    "platformAccess": "Platform oversight",
-    "metadataOnly": "Administrative access only"
+    "privacy": "Patient controlled privacy"
   }
 }

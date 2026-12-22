@@ -69,3 +69,21 @@ the A/B/D live adapters and exact contracts, migrations and route mounts
 with their owners. Run real Supabase staging negative authorization tests,
 cross-website notifications, reaper/heartbeat and concurrent one-use claim
 tests before claiming integrated readiness. No real patient data in demo.
+
+## Phase 3.6C — appointment navigation and closure
+
+The integrated schedule and My patients use the same appointmentAccessWindow
+helper. A direct chart request remains an explicit, audited A RPC; the
+route-local doctor ID is compared with the current authenticated identity
+before making the call. Past unresolved appointments remain available for
+outcome management after their clinical read window closes.
+
+Explicit chart closure first conceals all clinical content and cancels
+the revision/snapshot workflow. A rejection does not restore content.
+The retry screen distinguishes local concealment from confirmed server
+closure. A confirmed response may navigate back only while its original
+component is still mounted. Leaving the route triggers best-effort
+cleanup, not a promise that the server received the request. A still must
+verify expired/inactive sessions and recover ambiguous grants. No additional
+RPC or permission is introduced. Existing Realtime and revision privacy
+regressions are preserved.

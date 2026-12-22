@@ -11,6 +11,7 @@ export type RegistrationDocuments = { photo:File; licence:File; degree:File };
 export type DoctorRegistrationInput = RegistrationFields & {
   password:string; verificationConsent:true; documents:RegistrationDocuments;
 };
+export type DoctorProfessionalRegistrationInput = Omit<DoctorRegistrationInput,"email"|"phone"|"password">;
 export type RegistrationReceipt = {
   licenceStatus:"pending"; affiliationStatus:"pending"|"not_requested";
 };
@@ -22,9 +23,9 @@ export type WorkplaceRequest = {
   requestedBy?:"doctor"|"hospital"; inviteAccepted?:boolean; note?:string;
 };
 export type DoctorProfile = {
-  fullName:string; email:string; phone:string; qualification:string;
-  specialty:string; yearsExperience:number;
-  licenceStatus:LicenceStatus; accountActive:boolean; requests:WorkplaceRequest[];
+  fullName:string; email:string; phone:string|null; registrationNumber?:string; qualification:string|null;
+  specialty:string|null; yearsExperience:number|null;
+  licenceStatus:LicenceStatus|null; accountActive:boolean; requests:WorkplaceRequest[];
 };
 export type ClinicApplication = { name:string; address:string; phone:string };
 export const MAX_DOCUMENT_BYTES=10*1024*1024;
@@ -32,7 +33,7 @@ export function acceptablePhoto(file:DocumentMeta|null|undefined) {
   return !!file && file.size>0 && file.size<=MAX_DOCUMENT_BYTES &&
     ["image/jpeg","image/png"].includes(file.type);
 }
-export function registrationErrors(fields:RegistrationFields, documents:Partial<Record<keyof RegistrationDocuments,DocumentMeta>>, password:string, confirmation:string, consent:boolean, hospitals:HospitalChoice[]): string[] {
+export function professionalRegistrationErrors(fields:RegistrationFields, documents:Partial<Record<keyof RegistrationDocuments,DocumentMeta>>, consent:boolean, hospitals:HospitalChoice[]): string[] {
   const errors:string[]=[];
   for(const [value,label,max] of [[fields.fullName,"Full name",150],[fields.qualification,"Qualification",150],[fields.specialty,"Specialty",100]] as const){
     if(!value.trim()||value.trim().length>max)errors.push(label+" is required and must be within "+max+" characters.");
@@ -49,8 +50,12 @@ export function registrationErrors(fields:RegistrationFields, documents:Partial<
       errors.push("Upload "+key+" evidence (PDF, JPG or PNG up to 10 MB).");
   }
   if(!acceptablePhoto(documents.photo))errors.push("Upload a professional photo (JPG or PNG; up to 10 MB).");
-  if(password.length<8||password!==confirmation)errors.push("Use at least 8 characters and match the confirmation.");
   if(!consent)errors.push("Confirm the details are accurate and agree to verification.");
+  return errors;
+}
+export function registrationErrors(fields:RegistrationFields, documents:Partial<Record<keyof RegistrationDocuments,DocumentMeta>>, password:string, confirmation:string, consent:boolean, hospitals:HospitalChoice[]): string[] {
+  const errors=professionalRegistrationErrors(fields,documents,consent,hospitals);
+  if(password.length<8||password!==confirmation)errors.push("Use at least 8 characters and match the confirmation.");
   return errors;
 }
 export function receiptIsPending(receipt:RegistrationReceipt, workplace:RegistrationFields["workplace"]){

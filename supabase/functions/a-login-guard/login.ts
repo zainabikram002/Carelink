@@ -9,6 +9,31 @@ interface Settings {
 
 const roles = { portal: ['patient', 'doctor', 'lab_staff'], admin: ['hospital_admin', 'main_admin'] }
 const denied = { code: 'UNAUTHENTICATED' }
+const maxRequestBytes = 4096
+
+async function readBoundedText(request: Request): Promise<string | null> {
+  if (!request.body) return null
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxRequestBytes) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+}
 
 // Parse tokens only after the password endpoint or authenticated state RPC verifies them.
 function sessionId(token: string) {
@@ -51,8 +76,8 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
     if (request.method !== 'POST') return reply(denied, 405)
     let discard: string | undefined
     try {
-      const raw = await request.text()
-      if (raw.length > 4096) return reply(denied, 400)
+      const raw = await readBoundedText(request)
+      if (raw === null) return reply(denied, 413)
       const input = JSON.parse(raw)
       if (typeof input?.email !== 'string' || typeof input.password !== 'string' ||
           !roles[website].includes(input.role) || input.site !== website) return reply(denied)
@@ -60,14 +85,21 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) return reply(denied)
       let currentLogin: string | undefined
       const privateStep = input.confirmPrivate !== undefined
-      if (privateStep || input.confirmSuspension !== undefined) {
+      const suspensionStep = input.confirmSuspension !== undefined
+      const adminOperationStep = input.confirmAdminOperation !== undefined
+      const confirmationSteps = [privateStep, suspensionStep, adminOperationStep].filter(Boolean).length
+      if (confirmationSteps > 1) return reply(denied)
+      if (privateStep || suspensionStep || adminOperationStep) {
         const bearer = request.headers.get('authorization')
         if (!bearer?.startsWith('Bearer ')) return reply(denied)
         if (privateStep) {
-          if (website !== 'portal' || input.role !== 'doctor' || input.confirmSuspension !== undefined ||
+          if (website !== 'portal' || input.role !== 'doctor' || suspensionStep || adminOperationStep ||
               typeof input.confirmPrivate?.sessionId !== 'string' || !input.confirmPrivate.sessionId ||
               !['consultation', 'diagnosis', 'prescription', 'lab', 'imaging', 'review']
                 .includes(input.confirmPrivate.category)) return reply(denied)
+        } else if (adminOperationStep) {
+          if (website !== 'admin' || input.role !== 'main_admin' || typeof input.confirmAdminOperation !== 'string' ||
+              !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.confirmAdminOperation)) return reply(denied)
         } else if (website !== 'admin' || input.role !== 'main_admin' ||
           typeof input.confirmSuspension !== 'string' || !input.confirmSuspension) return reply(denied)
         const current = bearer.slice(7)
@@ -97,14 +129,20 @@ export function loginGuard(config: Settings, send: typeof fetch = fetch) {
         return reply(checked.code === 'ACCOUNT_SUSPENDED' ? { code: checked.code } : denied)
       }
       if (currentLogin) {
-        const endpoint = privateStep ? 'a_confirm_private' : 'a_confirm_suspension'
+        const endpoint = privateStep ? 'a_confirm_private' : adminOperationStep ? 'a_confirm_admin_operation' : 'a_confirm_suspension'
         const confirmed = await post('/rest/v1/rpc/' + endpoint, {
           current_login: currentLogin, fresh_login: sessionId(discard),
           target: privateStep ? input.confirmPrivate.sessionId : input.confirmSuspension,
           category: privateStep ? input.confirmPrivate.category : undefined,
+          operation_id: adminOperationStep ? input.confirmAdminOperation : undefined,
         }, config.serviceKey)
         // The temporary login is always discarded in finally, including on success.
-        return reply(confirmed.ok ? { confirmed: true } : { code: 'REAUTH_REQUIRED' })
+        if (!confirmed.ok) return reply({ code: 'REAUTH_REQUIRED' })
+        if (adminOperationStep) {
+          const result = await confirmed.json().catch(() => null)
+          return result?.ok === true && result.operationId === input.confirmAdminOperation && result.result ? reply({ confirmed: true, result }) : reply({ code: 'REAUTH_REQUIRED' })
+        }
+        return reply({ confirmed: true })
       }
       const approved = { access_token: discard, refresh_token: tokens.refresh_token }
       discard = undefined

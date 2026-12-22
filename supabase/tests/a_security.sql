@@ -8,6 +8,11 @@ create function pg_temp.claims(n int) returns void language sql as $$
   select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.uid(n),
     'session_id',pg_temp.uid(100+n),'role','authenticated')::text,true)::text
 $$;
+create function pg_temp.reject_file_url_audit() returns trigger language plpgsql as $$
+begin
+  if new.action='file.url_issued' then raise exception 'synthetic attachment audit failure'; end if;
+  return new;
+end $$;
 
 insert into auth.users (id) select pg_temp.uid(n) from generate_series(1,9) n;
 insert into auth.sessions (id,user_id) select pg_temp.uid(100+n),pg_temp.uid(n) from generate_series(1,9) n;
@@ -29,7 +34,9 @@ insert into public.role_assignments (user_id,role,status,context_type,context_id
 update profiles set account_status='suspended' where id=pg_temp.uid(7);
 insert into public.doctors(id,user_id,registration_number) values (pg_temp.uid(33),pg_temp.uid(3),'TEST');
 insert into public.doctor_verifications(doctor_id,status,licence_path,degree_path)
-  values(pg_temp.uid(33),'pending','demo','demo');
+  values(pg_temp.uid(33),'pending',pg_temp.uid(3)::text||'/licence.pdf',pg_temp.uid(3)::text||'/degree.pdf');
+insert into carelink_private.doctor_evidence(doctor_id,photo_path,specialty)
+  values(pg_temp.uid(33),pg_temp.uid(3)::text||'/photo.png','General');
 insert into public.doctor_hospital_affiliations(doctor_id,hospital_id,initiated_by,status)
   values(pg_temp.uid(33),pg_temp.uid(30),pg_temp.uid(3),'approved');
 insert into public.patients(id,user_id,carelink_id,identity_hash)
@@ -46,8 +53,8 @@ begin
             (pg_temp.uid(41),'imaging','lab_submitted',now(),'Private scan',pg_temp.uid(6),'private');
     insert into public.b_medical_records(id,patient_id,record_type,record_source,event_date,title,author_user_id,visibility,review_status)
       values(pg_temp.uid(690),pg_temp.uid(41),'lab','patient_uploaded',now(),'Test upload',pg_temp.uid(1),'shared','unreviewed');
-    insert into public.b_record_attachments(record_id,object_path,file_mime,file_bytes,file_sha256)
-      values(pg_temp.uid(690),pg_temp.uid(41)::text||'/example.pdf','application/pdf',5,repeat('8',64));
+    insert into public.b_record_attachments(storage_bucket,record_id,object_path,file_mime,file_bytes,file_sha256)
+      values('medical-files',pg_temp.uid(690),pg_temp.uid(41)::text||'/example.pdf','application/pdf',5,repeat('8',64));
   end if;
 end $fixture$;
 create function pg_temp.bind(n int, website text, wanted public.user_role) returns jsonb
@@ -145,6 +152,34 @@ begin
 end $$;
 reset role;
 update public.doctor_verifications set id=pg_temp.uid(70) where doctor_id=pg_temp.uid(33);
+set local role authenticated;
+do $$ begin
+  assert not has_function_privilege('anon','public.a_admin_doctor_evidence_path(uuid,text)','EXECUTE');
+  assert not has_function_privilege('service_role','public.a_admin_doctor_evidence_path(uuid,text)','EXECUTE');
+  perform pg_temp.claims(4);
+  begin
+    perform public.a_admin_doctor_evidence_path(pg_temp.uid(70),'licence');
+    raise exception 'Hospital admin read doctor evidence';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(3);
+  begin
+    perform public.a_admin_doctor_evidence_path(pg_temp.uid(70),'licence');
+    raise exception 'Doctor read evidence through admin endpoint';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+  perform pg_temp.claims(5);
+  assert public.a_admin_doctor_evidence_path(pg_temp.uid(70),'licence')=pg_temp.uid(3)::text||'/licence.pdf';
+  assert public.a_admin_doctor_evidence_path(pg_temp.uid(70),'degree')=pg_temp.uid(3)::text||'/degree.pdf';
+  assert public.a_admin_doctor_evidence_path(pg_temp.uid(70),'photo')=pg_temp.uid(3)::text||'/photo.png';
+  begin
+    perform public.a_admin_doctor_evidence_path(pg_temp.uid(70),'patient-record');
+    raise exception 'Unknown evidence kind accepted';
+  exception when raise_exception then assert sqlerrm='FORBIDDEN',sqlerrm; end;
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from public.audit_logs where action='verification.evidence_viewed'
+    and actor_user_id=pg_temp.uid(5) and entity_id=pg_temp.uid(70))=3;
+end $$;
 insert into public.hospitals(id,name) values(pg_temp.uid(71),'Pending hospital');
 insert into public.laboratories(id,name,account_status) values(pg_temp.uid(72),'Blocked lab','suspended');
 insert into public.org_verifications(id,hospital_id,laboratory_id,document_path) values
@@ -269,6 +304,139 @@ begin
     exception when raise_exception then assert sqlerrm='DUPLICATE_ACTIVE_REQUEST',sqlerrm; end;
     reset role;
     assert grant_data->>'patientId'=pg_temp.uid(41)::text and grant_data->>'scope'='shared';
+    if n=1 and to_regprocedure('public.b_get_my_attachment_location(uuid,uuid,uuid)') is not null
+       and exists(select from public.b_record_attachments where record_id=pg_temp.uid(690)) then
+      declare attachment_id uuid; prepared jsonb; metadata jsonb; consumed jsonb; ticket uuid; original_expiry timestamptz; original_start timestamptz; other_booking uuid; other_grant uuid;
+      begin
+        select id into strict attachment_id from public.b_record_attachments where record_id=pg_temp.uid(690);
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        begin
+          perform public.b_get_my_attachment_location(attachment_id,(grant_data->>'id')::uuid,pg_temp.uid(30));
+          raise exception 'Disabled doctor received a ticket';
+        exception when insufficient_privilege then assert sqlerrm='ATTACHMENT_UNAVAILABLE'; end;
+        reset role;
+        assert not exists(select from carelink_private.b_attachment_download_grants where user_id=pg_temp.uid(3));
+        assert not has_table_privilege('authenticated','carelink_private.a_doctor_report_gate','UPDATE');
+        -- Owner-only switch in this rollback-only test transaction.
+        update carelink_private.a_doctor_report_gate set enabled=true;
+        set local role authenticated;
+        metadata:=public.b_list_authorized_report_attachments(
+          pg_temp.uid(41),(grant_data->>'id')::uuid,pg_temp.uid(30),pg_temp.uid(690));
+        assert metadata->>'patientId'=pg_temp.uid(41)::text
+          and metadata->>'sessionId'=grant_data->>'id'
+          and metadata->>'workplaceId'=pg_temp.uid(30)::text
+          and jsonb_array_length(metadata->'files')=1;
+        assert not (metadata ? 'path') and not (metadata ? 'bucket')
+          and not exists(select from jsonb_array_elements(metadata->'files') as f(value)
+            where f.value ? 'path' or f.value ? 'bucket' or f.value ? 'object_path');
+        prepared:=public.b_get_my_attachment_location(attachment_id,(grant_data->>'id')::uuid,pg_temp.uid(30));
+        assert not (prepared ? 'path') and not (prepared ? 'bucket') and prepared->>'ticket' is not null;
+        ticket:=(prepared->>'ticket')::uuid;
+        begin
+          perform public.b_get_my_attachment_location(attachment_id,pg_temp.uid(99),pg_temp.uid(30));
+          raise exception 'Unselected chart grant was accepted';
+        exception when insufficient_privilege then null; end;
+        begin
+          perform public.b_get_my_attachment_location(attachment_id,(grant_data->>'id')::uuid,pg_temp.uid(31));
+          raise exception 'Changed workplace was accepted';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        -- Two appointments for one patient. The older live grant cannot
+        -- substitute for the selected grant, even in the same workplace.
+        begin
+          insert into public.appointment_slots(id,doctor_id,location_id,starts_at,ends_at)
+            values(pg_temp.uid(399),pg_temp.uid(33),pg_temp.uid(30),now()+interval '9 hours',now()+interval '9 hours 30 minutes');
+          perform pg_temp.claims(1);
+          other_booking:=(public.book_appointment(pg_temp.uid(399),pg_temp.uid(41),'Test','Second visit')->>'id')::uuid;
+          perform pg_temp.claims(3);
+          other_grant:=(public.request_access(other_booking::text,'appointment','Test',ctx)->>'id')::uuid;
+          update public.access_sessions set started_at=now()-interval '1 minute' where id=other_grant;
+          assert (select carelink_private.usable(x) from public.access_sessions x where id=other_grant);
+          set local role authenticated;
+          begin
+            perform public.b_get_my_attachment_location(attachment_id,other_grant,pg_temp.uid(30));
+            raise exception 'Different live appointment accepted';
+          exception when insufficient_privilege then null; end;
+          -- Roll back only the second appointment and its chart signal.
+          raise sqlstate 'Z3701';
+        exception when sqlstate 'Z3701' then null; end;
+        update carelink_private.logins set ended_at=statement_timestamp() where id=pg_temp.uid(103);
+        set local role service_role;
+        perform set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
+        begin
+          perform public.b_consume_attachment_download_ticket(ticket);
+          raise exception 'Ended login consumed a ticket';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        update carelink_private.logins set ended_at=null where id=pg_temp.uid(103);
+        select started_at,expires_at into strict original_start,original_expiry from public.access_sessions where id=(grant_data->>'id')::uuid;
+        update public.access_sessions set started_at=now()-interval '2 minutes',expires_at=now()-interval '1 minute'
+          where id=(grant_data->>'id')::uuid;
+        set local role service_role;
+        perform set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
+        begin
+          perform public.b_consume_attachment_download_ticket(ticket);
+          raise exception 'Expired appointment session consumed a ticket';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        update public.access_sessions set started_at=original_start,expires_at=original_expiry where id=(grant_data->>'id')::uuid;
+        update carelink_private.a_doctor_report_gate set enabled=false;
+        set local role service_role;
+        perform set_config('request.jwt.claims',jsonb_build_object('role','service_role')::text,true);
+        begin
+          perform public.b_consume_attachment_download_ticket(ticket);
+          raise exception 'Disabled doctor ticket was exchanged';
+        exception when insufficient_privilege then assert sqlerrm='ATTACHMENT_UNAVAILABLE'; end;
+        reset role;
+        update carelink_private.a_doctor_report_gate set enabled=true;
+        set local role service_role;
+        consumed:=public.b_consume_attachment_download_ticket(ticket);
+        assert consumed->>'sessionId'=grant_data->>'id' and consumed->>'workplaceId'=pg_temp.uid(30)::text;
+        reset role;
+        update carelink_private.a_doctor_report_gate set enabled=false;
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        begin
+          perform public.b_confirm_my_attachment_download(ticket);
+          raise exception 'Disabled doctor confirmed a ticket';
+        exception when insufficient_privilege then assert sqlerrm='ATTACHMENT_UNAVAILABLE'; end;
+        reset role;
+        update carelink_private.a_doctor_report_gate set enabled=true;
+        update public.b_medical_records set visibility='private' where id=pg_temp.uid(690);
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        begin
+          perform public.b_confirm_my_attachment_download(ticket);
+          raise exception 'Privacy-revoked record was confirmed';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        update public.b_medical_records set visibility='shared' where id=pg_temp.uid(690);
+        execute 'create trigger reject_file_url_audit before insert on public.audit_logs for each row execute function pg_temp.reject_file_url_audit()';
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        begin
+          perform public.b_confirm_my_attachment_download(ticket);
+          raise exception 'Audit failure was accepted';
+        exception when raise_exception then
+          if sqlerrm<>'synthetic attachment audit failure' then raise; end if;
+        end;
+        reset role;
+        execute 'drop trigger reject_file_url_audit on public.audit_logs';
+        perform pg_temp.claims(3);
+        set local role authenticated;
+        perform public.b_confirm_my_attachment_download(ticket);
+        begin
+          perform public.b_confirm_my_attachment_download(ticket);
+          raise exception 'Ticket confirmation replay was accepted';
+        exception when insufficient_privilege then null; end;
+        reset role;
+        assert (select count(*)=1 from public.audit_logs as audit
+          where entity_id=attachment_id and action='file.url_issued' and actor_user_id=pg_temp.uid(3)
+            and audit.metadata->>'sessionId'=grant_data->>'id');
+        update carelink_private.a_doctor_report_gate set enabled=false;
+      end;
+    end if;
     assert public.c_clinical_context(pg_temp.uid(41),'clinical_write')->>'sessionId'=grant_data->>'id';
     assert public.c_clinical_context(pg_temp.uid(41),'chart_read')->>'sessionId'=grant_data->>'id';
     perform pg_temp.no_clinical_access(pg_temp.uid(42),'report_read');

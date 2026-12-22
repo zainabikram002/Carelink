@@ -1,0 +1,39 @@
+import { patientContinuation } from './a-patient-continuation'
+import type { Api } from '../../contract/api'
+import { pendingD } from '../pending'
+import { supabaseA } from './a'
+import { readPatientAccessActivity } from './a-patient-activity'
+import { supabaseDoctorEnrollment } from './a-enrollment'
+import { readChartRevision, watchChartSignals } from './chart-signals'
+import { clientFor, watchLoginRemoval } from './client'
+import { supabaseB } from './b'
+import { createSupabaseBEmergencyReads } from './b-emergency'
+import { clinicalTransport, supabaseC } from './c'
+import { supabaseD } from './d'
+import { createDoctorReportAttachmentTransport } from '../../areas/doctor/backend/report-file-transport'
+
+export function createPortalWorkspace(url?: string, anonKey?: string) {
+  const site = 'portal' as const
+  const client = clientFor(site, url, anonKey)
+  const core = supabaseA(client, site)
+  const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
+  api.admin = { ...pendingD.admin }
+  api.patient.getAccessActivity = readPatientAccessActivity(client)
+  const enrollment = supabaseDoctorEnrollment(client, site)
+  return {
+    ...core,
+    api,
+    doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
+    continuePatientEnrollment: patientContinuation(client, site),
+    emergencyReads: createSupabaseBEmergencyReads(client),
+    watchChartSignals: watchChartSignals(client),
+    readChartRevision: readChartRevision(client),
+    clinicalRpc: clinicalTransport(client),
+    doctorReportTransport: createDoctorReportAttachmentTransport(client),
+    hospitalEmergencyUpdates: undefined,
+    watchEmergencies: undefined,
+    directory: undefined,
+    adminQueue: undefined,
+    watchLoginRemoval: (clear: () => void) => watchLoginRemoval(site, clear),
+  }
+}

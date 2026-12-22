@@ -92,7 +92,7 @@ function ActiveChart({actions,route,seconds,allergy,records}:{
   if(error) return <Feedback kind="error" base={actions}/>;
   return <section className="space-y-4 text-[#0F2744]">
     <h1 className="text-2xl font-bold">{actions.bodyMap?.active?"Patient body map":route.label+" · Clinical records"}</h1>
-    {allergy && <p role="alert" className="rounded-xl bg-red-50 p-3 font-bold text-red-800">Severe allergy · {allergy}</p>}
+    {allergy ? <p role="alert" className="rounded-xl bg-red-50 p-3 font-bold text-red-800">Severe allergy · {allergy}</p> : <p className="text-sm text-muted">Allergy information is not confirmed by this chart.</p>}
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#DBEAFE] p-4">
       <div>{route.label} · {route.maskedRef} · {actions.workplace}<br/>
         {route.accessType==="lookup"?"Approved lookup access":actions.accessLabel??"Appointment access"} · <span role="timer">{Math.floor(seconds/60)}m {seconds%60}s remaining</span></div>
@@ -148,13 +148,16 @@ function RecordViewer({record,route,workplaceId,load}:{record:SharedRecord;route
 function Review({recordId,save,refresh}:{recordId:string;save:ChartProps["review"];refresh:()=>void}) {
   const [text,setText]=React.useState("");
   const [state,setState]=React.useState<"idle"|"saving"|"saved"|"error">("idle");
+  const submitting=React.useRef(false), alive=React.useRef(true);
+  React.useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   return <details><summary className="cursor-pointer text-sm font-bold">Review report</summary>
     <form className="mt-2 space-y-2" onSubmit={async e=>{
       e.preventDefault();
-      if(!text.trim() || state!=="idle") return;
-      setState("saving");
-      try {const draft=reportReviewDraft(recordId,text);await save(draft.recordId,draft.remarks);setText("");setState("saved");}
-      catch {setState("error");}
+      if(!text.trim() || state!=="idle" || submitting.current) return;
+      submitting.current=true;setState("saving");
+      try {const draft=reportReviewDraft(recordId,text);await save(draft.recordId,draft.remarks);if(alive.current){setText("");setState("saved");refresh();}}
+      catch {if(alive.current)setState("error");}
+      finally {submitting.current=false;}
     }}>
       <label>Interpretation and remarks<textarea className={input} value={text} required maxLength={4000}
         disabled={state!=="idle"} onChange={e=>setText(e.target.value)}/></label>

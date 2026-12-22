@@ -53,19 +53,22 @@ test("closure projection strips medical data and malformed scope fails",()=>{
 test("emergency adapter calls A-only transport and delegates private reauthentication",async()=>{
   const calls:unknown[]=[];
   const candidate={maskedRef:"masked",patientRef:"reference"};
-  const api=createEmergencyPort(async(name,args)=>{calls.push([name,args]);return {data:candidate,error:null};},async(name,body)=>{calls.push([name,body]);return {data:{sessionId:"session"},error:null};},{
-    async matchCareLinkId(){return candidate;},
+  const api=createEmergencyPort(async(name,args)=>{calls.push([name,args]);return {data:candidate,error:null};},async(name,body)=>{calls.push([name,body]);return {data:{sessionId:"session",patientRef:"resolved-patient"},error:null};},{
+    async matchCareLinkId(_id,phone){calls.push(["identity",phone]);return candidate;},
     async load(){return view;},
+    async recover(){return view;},
     async expandPrivate(id,category,reason){calls.push(["reauth",id,category,reason]);},
     async outcome(id,note){calls.push(["outcome",id,note]);}
   });
+  assert.deepEqual(await api.matchCareLinkId(" CL-DEMO-0042 ","+923000000000"),candidate);
   assert.deepEqual(await api.resolveQr(" demo-token "),candidate);
-  assert.deepEqual(await api.open({patientRef:"reference",category:"other",reason:"Fictional demo reason",acknowledged:true}),{sessionId:"session"});
+  assert.deepEqual(await api.open({patientRef:"reference",category:"other",reason:"Fictional demo reason",acknowledged:true}),{sessionId:"session",patientRef:"resolved-patient"});
   await api.expandShared("session","Fictional shared justification");
   await api.expandPrivate("session","lab","Fictional private justification");
   await api.end("session");
   await api.outcome("event","Demo outcome");
   assert.deepEqual(calls,[
+    ["identity","+923000000000"],
     ["resolve_health_card_token",{token:"demo-token"}],
     ["a-emergency-open",{patient_ref:"reference",category:"other",reason:"Fictional demo reason",acknowledged:true}],
     ["expand_emergency_access",{session_id:"session",level:"shared",reason:"Fictional shared justification"}],
@@ -97,4 +100,30 @@ test("doctor clinic slot becomes bookable by patient and retains cancelled histo
   assert.equal(slotStatus(s.id,await doctor.listAppointments()),"booked");
   await patient.cancelAppointment(a.id,"Demo reason");
   assert.equal(slotStatus(s.id,await doctor.listAppointments()),"history");
+});
+
+import { confirmEmergencyView, loadAuthorizedEmergencyDetail } from "../emergency.ts";
+test("emergency view revalidation never lengthens its original expiry",()=>{
+  const scope={sessionId:view.sessionId,patientRef:view.patientRef,workplaceId:view.workplaceId};
+  const later={...view,expiresAt:new Date(now.getTime()+90*60000).toISOString()};
+  const original=Date.parse(view.expiresAt);
+  const result=confirmEmergencyView(later,scope,now.getTime(),original);
+  assert.equal(result.status==="active"&&Date.parse(result.expiresAt),Date.parse(view.expiresAt));
+  assert.throws(()=>confirmEmergencyView(later,scope,original,original),/Access unavailable/);
+  assert.throws(()=>confirmEmergencyView({...view,workplaceId:"other"},scope,now.getTime()),/Access unavailable/);
+});
+test("emergency detail rechecks the current authorized record after the read",async()=>{
+  const shared={...view,level:"shared" as const};
+  const r=permittedEmergencyRecords(shared)[0]!;
+  const raw={sessionId:shared.sessionId,patientRef:shared.patientRef,workplaceId:shared.workplaceId,record:r,facts:["Fictional fact"]};
+  let reads=0;
+  const result=await loadAuthorizedEmergencyDetail(shared,r.id,async()=>{reads++;return shared;},async()=>raw,()=>now.getTime());
+  assert.equal(reads,2);assert.deepEqual(result.detail.facts,["Fictional fact"]);
+  for(const revoked of [{...shared,records:[]},{...shared,level:"summary"},{...shared,patientRef:"other"}]){
+    reads=0;
+    await assert.rejects(loadAuthorizedEmergencyDetail(shared,r.id,async()=>++reads===1?shared:revoked,async()=>raw,()=>now.getTime()),/Access unavailable/);
+  }
+  let detailCalls=0;
+  await assert.rejects(loadAuthorizedEmergencyDetail(shared,"unrelated",async()=>shared,async()=>{detailCalls++;return raw;},()=>now.getTime()),/Access unavailable/);
+  assert.equal(detailCalls,0);
 });

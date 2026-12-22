@@ -5,7 +5,7 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { siteRoles, type Site } from '../contract/enums'
 import { roleHome } from '../contract/routes'
-import { site } from '../data'
+import { data, site } from '../data'
 import copy from '../i18n/en.json'
 import { SessionProvider, useSession } from './SessionProvider'
 import { SignIn, Unavailable } from './SignIn'
@@ -58,7 +58,7 @@ function AuthFrame({ children }: { children: ReactNode }) {
         <Plus aria-hidden className="size-[34px] rounded-[10px] bg-navy p-1.5 text-ice" strokeWidth={4} />
         {site === 'admin' ? copy.admin : 'CareLink'}
       </Link>
-      <span className="text-xs font-medium text-slate-600">{copy.demo}</span>
+      {import.meta.env.DEV && data.mode === 'mock' && <span className="text-xs font-medium text-slate-600">{copy.demo}</span>}
     </header>
     {children}
   </div>

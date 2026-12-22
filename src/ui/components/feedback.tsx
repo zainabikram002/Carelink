@@ -28,8 +28,8 @@ export function Modal({ open, title, onClose, children, footer, side }: { open: 
   if (!open) return null;
   return (
     <div className={cx('fixed inset-0 z-40 flex bg-navy/50 p-4', side ? 'justify-end p-0' : 'items-center justify-center')} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={cx('relative flex max-h-full w-full flex-col bg-white shadow-xl', side ? 'max-w-md' : 'max-w-lg rounded-card')}>
-        <div className="flex items-start justify-between gap-4 border-b border-line p-5"><h2 className="text-lg font-bold">{title}</h2><button aria-label="Close" onClick={onClose} className="rounded-control p-1 text-muted hover:bg-paper"><X size={18} /></button></div>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} className={cx('relative flex min-w-0 max-h-full w-full flex-col bg-white shadow-xl', side ? 'max-w-md' : 'max-w-lg rounded-card')}>
+        <div className="flex items-start justify-between gap-4 border-b border-line p-5"><h2 className="min-w-0 text-lg font-bold [overflow-wrap:anywhere]">{title}</h2><button aria-label="Close" onClick={onClose} className="shrink-0 rounded-control p-2 text-muted hover:bg-paper"><X size={18} /></button></div>
         <div className="overflow-y-auto p-5">{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line p-4">{footer}</div>}
       </div>

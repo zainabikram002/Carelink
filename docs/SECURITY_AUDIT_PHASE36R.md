@@ -1,0 +1,37 @@
+﻿# CareLink defensive security audit — Phase 3.6R
+
+**Scope:** local working tree plus the four supplied Phase 3.6 archives, the 8df9438 candidate, and Fatima's follow-up review. This correction pass is on `feature/core-security` at 8df9438; source changes are uncommitted while verification is in progress. No hosted service was contacted.
+
+## Findings
+
+| ID | Severity | Status | Finding and evidence | Secure resolution |
+| --- | --- | --- | --- | --- |
+| A-01 | High before release | Corrections implemented; SQL/runtime verification pending | The 8df9438 candidate had a Bearer parsing regression, no doctor-download gate, an expiry calculation that could exceed the actual signed URL deadline, and no exact doctor session/workplace request binding. The corrective migration retains path-free browser tickets, one-use service exchange, login binding, authorization recheck and audit. The Edge handler now has a default-off server-side doctor gate, separate patient/doctor RPC overloads, exact grant binding, and conservative expiration based on the instant Storage starts signing. SQL regression source covers wrong session/workplace, changed login, expired appointment session, privacy revocation, audit failure, ticket replay, pending-inbox expiry bound and changed attachment location. | Keep doctor access disabled until disposable SQL and Deno/runtime verification passes. |
+| A-02 | Medium | Fixed | The login guard previously called request.text() before checking the 4 KB limit (supabase/functions/a-login-guard/login.ts). That allocates the full body before the intended bound. | Fixed in this review by bounded streamed reads and a regression test. Apply the same pattern to remaining JSON endpoints below. |
+| A-03 | Medium | Open | a-emergency-open/open.ts:21, b-report-download/index.ts:27, and b-lab-decision/index.ts:30 call request.json() without a byte cap. The doctor evidence viewer checks Content-Length but does not count streamed bytes if the header is absent or false (a-doctor-evidence/viewer.ts:28-35). These endpoints authenticate, but oversized requests can still consume Edge memory and CPU. | Read and count a small bounded stream before JSON parsing; reject unsupported content types, malformed JSON, and excess bytes. Add absent/understated Content-Length tests. |
+| A-04 | Medium | Open | The current production Administration build contains Portal-only chunk files such as PatientWorkspace, DoctorPortal, LaboratoryPortal, and PatientRegistration (verified in dist/admin/assets). Existing tests/build.test.mjs only checks a short list of adapter strings, so it does not catch these modules. This is not by itself a server-side authorization bypass, but it violates the two-site isolation requirement and ships patient/clinical UI code to the admin origin. | Restore strict artifact assertions based on module/chunk markers or a Vite manifest. Ensure admin route composition does not import Portal screens or their data adapters. Keep the server-side route, RPC and RLS checks as the actual security boundary. |
+| A-05 | Medium | Open | Upload validation checks size, declared MIME, and a short magic-byte prefix (supabase/functions/b-external-upload/file-validation.ts). This rejects obvious mismatches but does not parse/decode files or scan for malware. Enrollment evidence is correctly gated by documentation until quarantine and scanning requirements are met; external patient uploads currently enter private storage and can later be signed for download. | Keep unscanned professional evidence quarantined and unavailable to reviewers. For patient/lab files, add an isolated scanning/normalization step before making content downloadable, or document a deliberate restricted demo policy. Serve risky formats as attachments and never trust original filenames or client MIME. |
+| A-06 | Low / accepted platform constraint | Open hardening item | Supabase browser sessions use browser storage (src/data/supabase/client.ts: clientFor). A script injection could steal a refresh token. The current CSP is useful (vite.config.ts) and no dangerouslySetInnerHTML use was found, but browser storage is not HttpOnly. | Keep CSP and dependency review; avoid rendering untrusted HTML, keep every API/RPC authorization server-side, and consider a same-origin BFF/HttpOnly cookie design if the deployment architecture later supports it. Do not treat route guards as protection against token theft. |
+
+## Controls reviewed
+
+- Separate Portal/Admin role allow-lists and origins are enforced in the login guard. Supabase JWT verification is disabled only for login and account setup, both of which perform their own token/identity checks where applicable.
+- SessionProvider clears query state on replacement, validates expiry and active role, and refreshes login state without renewing separate clinical access sessions. RequireRole is a UI guard only; server RPC checks remain necessary.
+- Core and module migrations enable RLS. Reviewed SECURITY DEFINER routines generally constrain search_path, revoke broad execution, and derive identity/context from the active login. Existing local test history reports role isolation and RLS checks, but no hosted configuration or database was inspected in this audit.
+- Doctor access has separate appointment-scoped context and chart invalidation. The chart revision signal is opaque and does not return clinical content. Administrative APIs expose metadata, not clinical record reads.
+- Private Storage buckets and signed URL flows are used. Uploads are size-bounded in B Edge handlers, MIME allow-listed, and checked against file signatures. The doctor-enrollment stage remains disabled by default pending trust gates.
+- Login lockout and emergency throttling are implemented in database routines. Lab identity lookup has explicit limits and lab submissions are capped in SQL. No comparable per-user quota was found on external patient uploads; consider a small rate/quota control to limit storage abuse.
+
+## Verification performed
+
+- The Fatima correction-pass focused attachment suite passed (10/10). TypeScript and ESLint passed. The full Vitest run had 287/288 pass; the admin UI test `src/test/ui.test.tsx` failed waiting for “Log Verified”. Both production builds and 4 build assertions passed separately.
+- Focused attachment signer and B adapter checks passed 27/27; login guard focused tests passed 11/11.
+- Both production builds were inspected. Current build assertions pass but do not test the Portal-only chunk leakage described in A-04.
+- No PostgreSQL, SQL, Deno/Edge runtime, Supabase deployment, RLS-on-hosted-project, Storage, scheduler, or real browser-session test was run in this audit. Historical results in docs/SECURITY_TESTS.md are recorded separately and are not new results from this run.
+
+## Required integration gates
+
+1. Keep all doctor report-file access disabled until the exact session/workplace DTO and 60-second signing + audit behavior pass disposable SQL and Edge tests.
+3. Fix body caps on A-03 and strict module isolation on A-04.
+4. Run the complete combined SQL/RLS/concurrency suite on a disposable Supabase-compatible database, then verify the same authorization behavior in an approved hosted test environment before release.
+5. Preserve the user's existing uncommitted AGENTS.md change and unrelated untracked files; this audit did not inspect local environment secret values or change Git history.

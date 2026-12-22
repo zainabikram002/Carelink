@@ -86,6 +86,9 @@ begin
 end $$;
 select pg_temp.bind(3,'portal','doctor'),pg_temp.bind(4,'admin','hospital_admin'),
  pg_temp.bind(5,'admin','main_admin'),pg_temp.bind(9,'admin','hospital_admin');
+insert into public.security_flags(id,kind,resolved_at) values
+ (pg_temp.uid(801),'emergency_review',null),
+ (pg_temp.uid(802),'emergency_review',now());
 set local role authenticated;
 do $$
 declare r uuid; c uuid;
@@ -102,6 +105,21 @@ begin
  if exists(select from jsonb_array_elements(d_dashboard('queue')) q where q ?| array['info','payload','licence_path','degree_path','patientId']) then raise exception 'private fields exposed'; end if;
  begin
   perform d_directory('people'); raise exception 'account directory leaked';
+ exception when others then if sqlerrm <> 'FORBIDDEN' then raise; end if; end;
+ -- A hospital queue is an affiliation summary, never a document transport.
+ if exists (
+   select from jsonb_array_elements(d_dashboard('queue')) q
+   where q->>'kind' is distinct from 'affiliation'
+      or q - array['id','name','kind','status','invitation','doctorId','department',
+                   'registration','licence','createdAt']::text[] <> '{}'::jsonb
+ ) then raise exception 'unexpected hospital verification fields'; end if;
+ begin
+   perform add_investigation_note('security_flag',pg_temp.uid(801),'Outside scope');
+   raise exception 'hospital wrote an investigation note';
+ exception when others then if sqlerrm <> 'FORBIDDEN' then raise; end if; end;
+ begin
+   perform d_dashboard('emergency');
+   raise exception 'hospital read platform emergency feed';
  exception when others then if sqlerrm <> 'FORBIDDEN' then raise; end if; end;
  if exists(select from d_feed_signal) then raise exception 'hospital sees signal'; end if;
  if d_dashboard('queue')::text like '%'||r||'%' then raise exception 'queue leaked'; end if;
@@ -123,6 +141,24 @@ begin
  if not exists(select from d_feed_signal) then raise exception 'main admin cannot monitor'; end if;
  perform d_directory('people'),d_directory('hospital'),d_directory('laboratory'),d_directory('flags');
  perform d_dashboard('platform'),d_dashboard('activity'),d_dashboard('emergency'),d_dashboard('queue');
+ -- A case listing must not distribute preview credentials or storage paths.
+ if exists (
+   select from jsonb_array_elements(d_dashboard('queue')) q
+   where q - array['id','kind','name','status','createdAt']::text[] <> '{}'::jsonb
+ ) then raise exception 'unexpected main admin verification fields'; end if;
+ if not exists(select from jsonb_array_elements(d_directory('flags')) f where
+   f->>'id'=pg_temp.uid(801)::text and f->>'status'='open') or
+   exists(select from jsonb_array_elements(d_directory('flags')) f where
+   f->>'id'=pg_temp.uid(802)::text or f - array['id','name','status']::text[] <> '{}'::jsonb)
+ then raise exception 'unsafe flag listing'; end if;
+ begin
+   perform add_investigation_note('security_flag',pg_temp.uid(802),'Closed case');
+   raise exception 'closed flag accepted a note';
+ exception when others then if sqlerrm <> 'VALIDATION_FAILED' then raise; end if; end;
+ perform add_investigation_note('security_flag',pg_temp.uid(801),'Reviewed notification timing');
+ if exists(select from jsonb_array_elements(d_dashboard('activity')) a where
+   a - array['id','actorUserId','action','createdAt']::text[] <> '{}'::jsonb)
+ then raise exception 'unexpected activity content'; end if;
  perform review_clinic_application(c,'approve','');
  perform review_clinic_application(c,'suspend','Review needed');
  perform review_clinic_application(c,'reinstate','Review completed');
@@ -130,6 +166,9 @@ begin
 end $$;
 reset role;
 do $$ begin
+ if not exists(select from investigation_notes where entity_id=pg_temp.uid(801)
+   and author_user_id=pg_temp.uid(5) and note='Reviewed notification timing')
+ then raise exception 'missing scoped investigation note'; end if;
  if not exists(select from clinic_locations where name='Demo clinic' and account_status='active') then
  raise exception 'clinic missing'; end if;
 end $$;

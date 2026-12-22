@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, test, vi } from 'vitest'
-import { AppointmentChart } from '../src/areas/doctor/AppointmentChart'
+import { AppointmentChart, type AppointmentReportService } from '../src/areas/doctor/AppointmentChart'
 import type { AppointmentWithTime } from '../src/areas/booking/backend/rpc'
 
 const mocks = vi.hoisted(() => ({
@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/data', () => ({
   api: { auth: { getSession: mocks.getSession }, access: mocks },
   clinicalRpc: mocks.rpc, watchChartSignals: mocks.watch, readChartRevision: mocks.revision,
+  doctorReportTransport: undefined,
 }))
 
 const ctx = { id: 'hospital', type: 'hospital' } as const
@@ -24,7 +25,7 @@ const detail = { data: { record, facts: [{ section: 'notes', text: 'Fictional fi
 const tick = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
 type Signal = 'ready' | 'changed' | 'disconnected'
-async function open(ttl = 60000, connected = true) {
+async function open(ttl = 60000, connected = true, options?: { lab: boolean; reportService?: AppointmentReportService }) {
   let send!: (signal: Signal) => void
   const stop = vi.fn()
   mocks.watch.mockImplementation((marker: string, listener: typeof send) => {
@@ -37,26 +38,28 @@ async function open(ttl = 60000, connected = true) {
   const expiresAt = new Date(Date.now() + ttl).toISOString()
   const route = { id: 'grant', patientId: visit.patientId, workplaceId: ctx.id, active: true,
     expiresAt, label: 'Fictional patient', maskedRef: 'CL-**', visit: 'Consultation' }
-  const snapshot = { data: { route, records: [record] } }
+  const snapshot = { data: { route, records: [options?.lab ? { ...record, kind: 'lab', source: 'lab_submitted' } : record] } }
   mocks.getSession.mockResolvedValue({ active: actor, expiresAt })
   mocks.revision.mockResolvedValue({ id: 'marker', revision: 'first' })
   mocks.requestAccess.mockResolvedValue({ ...route, ctx, type: 'appointment', scope: 'shared', doctorUserId: 'doctor' })
   mocks.endAccessSession.mockResolvedValue(undefined)
   mocks.rpc.mockImplementation(async name => name === 'c_get_record_detail' ? detail : snapshot)
   const client = new QueryClient()
+  const back = vi.fn()
   render(<QueryClientProvider client={client}>
-    <AppointmentChart visit={visit} userId="doctor" ctx={ctx} back={vi.fn()} />
+    <AppointmentChart visit={visit} userId="doctor" ctx={ctx} back={back} reportService={options?.reportService} />
   </QueryClientProvider>)
   fireEvent.click(screen.getByText('Request appointment access'))
   await tick(10)
   if (connected) expect(screen.getByText(record.title)).toBeTruthy()
-  return { snapshot, route, client, stop, signal: (event: Signal) => act(() => send(event)) }
+  return { snapshot, route, client, stop, back, signal: (event: Signal) => act(() => send(event)) }
 }
 
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.resetAllMocks()
+  vi.unstubAllGlobals()
 })
 
 test('newly private record disappears with its expanded preview and leaves no reusable chart entry', async () => {
@@ -253,4 +256,142 @@ test('page hide cancels the pending probe and stops background requests', async 
   await tick(2000)
   expect(mocks.revision).not.toHaveBeenCalled()
   expect(screen.queryByText(record.title)).toBeNull()
+})
+
+test('ending access conceals the expanded chart immediately and never restores it on a failed close', async () => {
+  const { signal, back } = await open()
+  fireEvent.click(screen.getByText('View record'))
+  await tick()
+  expect(screen.getByText('Fictional finding')).toBeTruthy()
+  let reject!: (error: Error) => void
+  mocks.endAccessSession.mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail }))
+  fireEvent.click(screen.getByRole('button', { name: 'End access' }))
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(screen.queryByText('Fictional finding')).toBeNull()
+  expect(screen.getByText('Confirming session closure…')).toBeTruthy()
+  signal('changed')
+  await tick(5000)
+  reject(new Error('Network unavailable'))
+  await tick()
+  expect(screen.getByText(/Session closure could not be confirmed/)).toBeTruthy()
+  expect(back).not.toHaveBeenCalled()
+  expect(screen.queryByText(record.title)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry ending access' }))
+  await tick()
+  expect(back).toHaveBeenCalledTimes(1)
+  expect(screen.getByText('Session ended.')).toBeTruthy()
+  expect(mocks.endAccessSession.mock.calls).toEqual([['grant'], ['grant']])
+})
+
+test('switch access from a denied chart shares the same closure confirmation flow', async () => {
+  const { back } = await open()
+  mocks.revision.mockRejectedValueOnce(new Error('Access denied'))
+  await tick(450)
+  mocks.endAccessSession.mockRejectedValueOnce(new Error('Cannot confirm closure'))
+  fireEvent.click(screen.getByRole('button', { name: 'Switch access' }))
+  await tick()
+  expect(screen.getByText(/Session closure could not be confirmed/)).toBeTruthy()
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(back).not.toHaveBeenCalled()
+  expect(mocks.endAccessSession).toHaveBeenCalledWith('grant')
+})
+
+test('a close response after leaving the chart never navigates the new workspace', async () => {
+  const { back } = await open()
+  let finish!: () => void
+  mocks.endAccessSession.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+  fireEvent.click(screen.getByRole('button', { name: 'End access' }))
+  cleanup()
+  finish()
+  await tick()
+  expect(back).not.toHaveBeenCalled()
+  expect(mocks.endAccessSession).toHaveBeenCalledTimes(1)
+})
+
+
+test('original report service is unavailable by default in the mounted appointment chart', async () => {
+  await open(60000, true, { lab: true })
+  expect(screen.getByText('Original file preview awaits the protected report service.')).toBeTruthy()
+  expect(screen.queryByText('Check available files')).toBeNull()
+})
+
+test('an HTTP-only report origin does not prevent the clinical chart or enable downloads', async () => {
+  const metadata = vi.fn()
+  const sign = vi.fn()
+  await open(60000, true, { lab: true, reportService: {
+    transport: { listAuthorizedAttachments: metadata, getSignedFileUrl: sign },
+    storageOrigin: 'http://127.0.0.1:54321',
+  } })
+  expect(screen.getByText(record.title)).toBeTruthy()
+  expect(screen.getByText('Original file preview awaits the protected report service.')).toBeTruthy()
+  expect(screen.queryByText('Check available files')).toBeNull()
+  expect(metadata).not.toHaveBeenCalled()
+  expect(sign).not.toHaveBeenCalled()
+})
+
+test('an invalidation discards a pending scoped report signer response before file fetch', async () => {
+  const fetchFile = vi.fn()
+  vi.stubGlobal('fetch', fetchFile)
+  const metadata = vi.fn(async () => ({ patientId: visit.patientId, sessionId: 'grant', workplaceId: ctx.id, recordId: record.id,
+    expiresAt: new Date(Date.now() + 30_000).toISOString(), files: [{ id: 'file', name: 'original.pdf', mime: 'application/pdf', size: 8 }] }))
+  let finish!: (value: { url: string; expiresAt: string }) => void
+  const sign = vi.fn(() => new Promise<{ url: string; expiresAt: string }>(resolve => { finish = resolve }))
+  const { signal, route } = await open(60000, true, { lab: true, reportService: {
+    transport: { listAuthorizedAttachments: metadata, getSignedFileUrl: sign }, storageOrigin: 'https://storage.example.test',
+  } })
+  fireEvent.click(screen.getByText('Check available files'))
+  await tick()
+  expect(metadata).toHaveBeenCalledWith({ patientId: visit.patientId, sessionId: 'grant', workplaceId: ctx.id, recordId: record.id })
+  fireEvent.click(screen.getByText('Preview file'))
+  await tick()
+  expect(sign).toHaveBeenCalledWith('file', { sessionId: 'grant', workplaceId: ctx.id })
+  mocks.rpc.mockResolvedValue({ data: { route, records: [] } })
+  signal('changed')
+  finish({ url: 'https://storage.example.test/storage/v1/object/sign/medical-files/local/file.pdf?token=fictional', expiresAt: new Date(Date.now() + 20_000).toISOString() })
+  await tick()
+  expect(fetchFile).not.toHaveBeenCalled()
+  expect(screen.queryByText('original.pdf')).toBeNull()
+})
+
+test('appointment consultation and report review use the current grant and refresh after a confirmed save', async () => {
+  const { snapshot, route } = await open(60000, true, { lab: true })
+  const calls: unknown[] = []
+  mocks.rpc.mockImplementation(async (name, args) => {
+    if (name === 'c_appointment_clinical_action') {
+      calls.push(args)
+      return { data: { id: 'saved', recordId: 'review' }, error: null }
+    }
+    return snapshot
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Clinical actions' }))
+  for (const label of ['Chief complaint', 'Findings', 'Examination', 'Assessment', 'Plan']) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'Fictional ' + label } })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Save consultation' }))
+  await tick()
+  expect(calls).toEqual([expect.objectContaining({ patient_id: route.patientId, session_id: route.id,
+    action: 'consultation', payload: expect.objectContaining({ chiefComplaint: 'Fictional Chief complaint' }) })])
+  expect(screen.getByText('Saved. Refreshing clinical records…')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Shared records and reports/ }))
+  fireEvent.click(screen.getByText('Review report'))
+  fireEvent.change(screen.getByLabelText('Interpretation and remarks'), { target: { value: 'Fictional review' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save separate review' }))
+  await tick()
+  expect(calls[1]).toEqual({ patient_id: route.patientId, session_id: route.id, action: 'report_review',
+    payload: { recordId: record.id, remarks: 'Fictional review' } })
+  expect(screen.getByText('Review saved.')).toBeTruthy()
+  expect(mocks.rpc.mock.calls.filter(([name]) => name === 'c_get_patient_chart').length).toBeGreaterThanOrEqual(3)
+})
+
+test('a stale clinical write denial conceals the chart and does not retry through another grant', async () => {
+  await open(60000, true, { lab: true })
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'NO_ACTIVE_SESSION' } })
+  fireEvent.click(screen.getByText('Review report'))
+  fireEvent.change(screen.getByLabelText('Interpretation and remarks'), { target: { value: 'Fictional remarks' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save separate review' }))
+  await tick()
+  expect(screen.getByText(/Access unavailable/)).toBeTruthy()
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(mocks.rpc.mock.calls.filter(([name]) => name === 'c_appointment_clinical_action')).toHaveLength(1)
+  expect(mocks.rpc.mock.calls.some(([name]) => name === 'create_report_review')).toBe(false)
 })

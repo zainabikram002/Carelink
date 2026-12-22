@@ -7,7 +7,7 @@ test('an open appointment drops its preview on a signal and on a missed signal',
   const marker = '00000000-0000-4000-8000-000000000011'
   const changed = '00000000-0000-4000-8000-000000000012'
   const expiresAt = new Date(Date.now() + 900_000).toISOString()
-  const ctx = { type: 'hospital', id: 'hospital' }
+  const ctx = { type: 'hospital', id: '00000000-0000-4000-8000-000000000020' }
   const route = { id: 'grant', patientId: 'patient', active: true, workplaceId: ctx.id,
     label: 'Fictional patient', maskedRef: 'CL-**', visit: 'Consultation', expiresAt }
   const record = { id: 'example', sessionId: route.id, patientId: route.patientId, title: 'Fictional consultation',
@@ -25,6 +25,12 @@ test('an open appointment drops its preview on a signal and on a missed signal',
     const responses: Record<string, unknown> = {
       a_session_state: { active: { userId: doctor, role: 'doctor', ctxId: ctx.id, ctxType: ctx.type,
         accountStatus: 'active' }, roles: ['doctor'], expiresAt },
+      c_get_my_doctor_workspace: { doctorId: doctor, userId: doctor,
+        profile: { fullName: 'Fictional doctor', email: 'doctor@carelink.invalid', registrationNumber: 'TEST-ONLY',
+          phone: null, qualification: null, specialty: null, yearsExperience: null, licenceStatus: 'approved',
+          accountActive: true, requests: [{ id: '00000000-0000-4000-8000-000000000021', kind: 'affiliation',
+            status: 'approved', locationName: 'Fictional hospital', workplaceId: ctx.id }] },
+        locations: [{ ...ctx, name: 'Fictional hospital' }], hospitals: [{ id: ctx.id, name: 'Fictional hospital' }] },
       list_appointments: [{ id: 'visit', patientId: route.patientId, doctorId: doctor, locationId: ctx.id,
         status: 'booked', slotId: 'slot', purpose: 'Test', visitType: route.visit,
         startsAt: new Date().toISOString(), endsAt: expiresAt }],
