@@ -2,14 +2,17 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 type Props = {
+  id?: string
   labelledBy: string
   describedBy: string
   onClose: () => void
   closeDisabled?: boolean
+  panelClassName?: string
+  lockBackgroundScroll?: boolean
   children: ReactNode
 }
 
-export function AccessibleActionDialog({ labelledBy, describedBy, onClose, closeDisabled = false, children }: Props) {
+export function AccessibleActionDialog({ id, labelledBy, describedBy, onClose, closeDisabled = false, panelClassName = 'max-w-lg', lockBackgroundScroll = false, children }: Props) {
   const dialogRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -17,14 +20,17 @@ export function AccessibleActionDialog({ labelledBy, describedBy, onClose, close
     const appRoot = document.getElementById('root')
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const wasInert = appRoot?.inert ?? false
+    const previousBodyOverflow = document.body.style.overflow
+    if (lockBackgroundScroll) document.body.style.overflow = 'hidden'
     if (appRoot) appRoot.inert = true
     const initial = dialog?.querySelector<HTMLElement>('[data-dialog-initial-focus]')
     ;(initial ?? dialog)?.focus()
     return () => {
       if (appRoot) appRoot.inert = wasInert
+      if (lockBackgroundScroll) document.body.style.overflow = previousBodyOverflow
       if (previouslyFocused?.isConnected) previouslyFocused.focus()
     }
-  }, [])
+  }, [lockBackgroundScroll])
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Escape') {
@@ -58,7 +64,8 @@ export function AccessibleActionDialog({ labelledBy, describedBy, onClose, close
     }}>
       <section
         ref={dialogRef}
-        className="b-card w-full max-w-lg"
+        id={id}
+        className={`b-card w-full ${panelClassName}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
