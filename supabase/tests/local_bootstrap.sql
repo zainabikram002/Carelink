@@ -1,6 +1,7 @@
 -- Local test database only. Never apply this file as a migration or on Supabase.
 create schema auth;
-create table auth.users(id uuid primary key, email text unique, email_confirmed_at timestamptz, deleted_at timestamptz);
+create table auth.users(id uuid primary key, email text unique, email_confirmed_at timestamptz,
+  phone text, phone_confirmed_at timestamptz, deleted_at timestamptz);
 create table auth.sessions(id uuid primary key, user_id uuid references auth.users(id), ip inet);
 -- Deliberately absent from production migrations. Local seed preparation cannot
 -- create an Auth identity unless this plain PostgreSQL test harness is present.

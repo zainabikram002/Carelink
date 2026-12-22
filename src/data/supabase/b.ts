@@ -7,6 +7,8 @@ import type { SupabaseAdapter } from './client'
 import { pendingB } from '../pending'
 import { assertSupportedLiveLabConfirmation } from '../b-lab-verification'
 
+export { createSupabaseBEmergencyReads } from './b-emergency'
+
 export type SupabaseBWithRecordAttachments = ModuleB & {
   records: ModuleB['records'] & {
     listAttachments: (recordId: UUID) => Promise<PatientRecordAttachment[]>

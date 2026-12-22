@@ -38,12 +38,18 @@ try {
  for(const f of ['a_enrollment.sql','a_trusted_enrollment.sql','a_security.sql','20261219090500_b_patient_lab.sql','d_admin.sql','a_jobs.sql','a_booking_fixture.sql']) await check('supabase/tests/'+f)
  // Phase 3.8 remains a separate reviewed, unapplied migration ledger.
  // Validate every source before executing any of the selected ordered inputs.
- const phase38=process.argv.includes('--phase38')
+ const phase39=process.argv.includes('--phase39-b')
+ const phase38=process.argv.includes('--phase38')||phase39
  const phase38Rows=(await readFile('docs/PHASE38_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
  const expected=['20261222141000','20261222141100','20261222144000','20261222144100']
  if(phase38Rows.length!==expected.length)throw Error('Unexpected phase38 migration sequence')
  for(const [i,row] of phase38Rows.entries()){
    if(!row[2].startsWith(expected[i]+'_')||createHash('sha256').update(await readFile(row[4])).digest('hex')!==row[5])throw Error('Review phase38 migration order and digest for '+row[4])
+ }
+ if(phase39){
+   await query('supabase/migrations/20261222151000_b_patient_enrollment_emergency_reads.sql');inputs++
+   console.log('APPLIED 20261222151000_b_patient_enrollment_emergency_reads.sql')
+   await check('supabase/tests/20261222151000_b_patient_enrollment_emergency_reads.sql')
  }
  const phase38Checks=[
    ['--phase38-activity','a_patient_access_activity.sql'],
