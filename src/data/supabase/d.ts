@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { emergencyReviews } from '../../contract/enums'
 import { adminOperations } from './d-operations'
 import { loadEvidence, type EvidenceKind } from './d-evidence'
 import type { ModuleD, ModuleA } from '../../contract/api'
@@ -33,6 +35,19 @@ export function adminQueue(client: GetClient) {
   })
 }
 
+// Keep arbitrary server fields out of dashboard cards, toasts and cached events.
+const count = z.number().int().safe().nonnegative()
+const hospitalStats = z.object({affiliated:count,pending:count,suspended:count}).partial()
+const platformStats = z.object({patients:count,doctors:count,hospitals:count,laboratories:count,
+  clinics:count,flags:count,emergencies:count}).partial()
+const emergencyFeed = z.array(z.object({
+  id:z.string().uuid(),doctorUserId:z.string().uuid(),patientMaskedId:z.string().regex(/^CL-••••-[a-z0-9]{4}$/i),
+  openedAt:z.string().datetime({offset:true}),status:z.enum(emergencyReviews),
+}))
+function counts(schema:typeof hospitalStats | typeof platformStats, data:unknown):Record<string,number> {
+  return Object.fromEntries(Object.entries(schema.parse(data)).filter((pair):pair is [string,number]=>typeof pair[1]==='number'))
+}
+
 export const supabaseD: SupabaseAdapter<ModuleD> = client => ({
   affiliations: {
     submitAffiliationRequest: (hospital_id,info) => rpc(client,'submit_affiliation_request',{hospital_id,info}),
@@ -47,10 +62,10 @@ export const supabaseD: SupabaseAdapter<ModuleD> = client => ({
   admin: {
     ...pendingD.admin,
     addInvestigationNote: (entity_type,entity_id,note) => rpc(client,"add_investigation_note",{entity_type,entity_id,note}),
-    getHospitalStats: () => rpc(client,'d_dashboard',{section:'hospital'}),
-    getPlatformStats: () => rpc(client,'d_dashboard',{section:'platform'}),
+    getHospitalStats: async () => counts(hospitalStats,await rpc(client,'d_dashboard',{section:'hospital'})),
+    getPlatformStats: async () => counts(platformStats,await rpc(client,'d_dashboard',{section:'platform'})),
     listActivity: () => rpc(client,'d_dashboard',{section:'activity'}),
-    getEmergencyFeed: () => rpc(client,'d_dashboard',{section:'emergency'}),
+    getEmergencyFeed: async () => emergencyFeed.parse(await rpc(client,'d_dashboard',{section:'emergency'})),
   },
 })
 

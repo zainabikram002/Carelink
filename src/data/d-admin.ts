@@ -1,17 +1,19 @@
-// D presentation types for A's Phase 3.9 proposal. The server owns authentication,
-// permission checks, challenge consumption, the settings allowlist and audit writes.
-export type Change =
-  | { kind:'organization_status'; organizationType:'hospital'|'laboratory'; organizationId:string;
-      expectedStatus:'active'|'suspended'; status:'active'|'suspended' }
-  | { kind:'platform_setting'; key:string; expectedValue:number; value:number }
-  | { kind:'investigation_close'; flagId:string; expectedResolvedAt:null }
+import type { AdminOperation as AOperation } from './supabase/a'
 
-export type AdminOperation = Readonly<Change & { reason:string }>
+// Only actions with verified inputs. Publication requires authoritative policy content.
+export type AdminOperation = Extract<AOperation,{kind:'organization_status'|'investigation_close'}>
+type WithoutReason<T> = T extends unknown ? Omit<T,'reason'> : never
+export type Change = WithoutReason<AdminOperation>
 export type Submit = (operation:AdminOperation, password:string)=>Promise<void>
-export type Rule = { key:string; label:string; unit:string; value:number; min:number; max:number }
-export type Note = { id:string; flagId:string; createdAt:string; note:string }
+type Policy = {policyType:'terms'|'privacy'|'emergency';version:string;contentSha256:string;createdAt:string}
+type History = {id:string;resolvedAt:string|null;notes:{id:string;createdAt:string;note:string}[]}
+export type StoredLimit = {
+  key:'access_idle_minutes'|'emergency_minutes'|'evidence_mib'|'login_attempts'
+  unit:'minutes'|'MiB'|'attempts'
+  value:number
+}
 export type AdminControls = {
   organization?: Submit
-  policy?: {read:()=>Promise<Rule[]>; submit:Submit}
-  investigation?: {history:(id:string)=>Promise<Note[]>; close:Submit}
+  policy?: {read:()=>Promise<Policy[]>; limits?:()=>Promise<StoredLimit[]>}
+  investigation?: {history:(id:string)=>Promise<History>; close:Submit}
 }

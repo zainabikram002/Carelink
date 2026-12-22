@@ -31,6 +31,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     readChartRevision: readChartRevision(client),
     clinicalRpc: clinicalTransport(client),
     doctorReportTransport: createDoctorReportAttachmentTransport(client),
+    hospitalEmergencyUpdates: undefined,
     watchEmergencies: undefined,
     directory: undefined,
     adminQueue: undefined,

@@ -1,5 +1,44 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.9R-D hospital emergency dashboard correction
+
+Isolated feature/phase39r-d-hospital-emergency from 14afe804255791cf4b310a8e3b43752a69c930c0.
+Commit a59b68d brings in the exact A adapter from e9488ba09e34359134623fd1aed6a2f64a74d99e
+and just its workspace wiring. When integrating with A, retain A's full
+workspace exports and take the dashboard and tests from baac413.
+
+Hospital Overview uses hospitalEmergencyUpdates.list and markRead for the
+active user and hospital. Pages show only event type, time and read status.
+A denial discards pages and stops polling. C booking and numeric controls
+are unchanged. No migration or hosted activation. Delivery depends on A's
+155600 migration and separate default-off database gate.
+
+Local Admin rehearsal requires VITE_D_LOCAL_EMERGENCY_UPDATES=true and
+the development Supabase URL http://127.0.0.1:54321. Run npm run test:setup
+with d-emergency-updates.spec.ts and d-schedule.spec.ts. Intercepted Chromium
+checks passed 2/2 with the flag on and the schedule check passed with it off.
+TypeScript, lint, 397 Vitest tests, both builds, 4 artifact tests and 4 release
+tests passed. Hosted authorization and delivery remain unverified.
+
+## Phase 3.9R-D · read-only policy and dashboard safeguards
+
+From 48f316b. Defaults stay unchanged. Added local A settings integration,
+masked emergency response validation and role-specific count filtering.
+Numeric edits and hospital emergency delivery remain disabled.
+See [A handoff and verification](PHASE39R_D.md).
+
+## Phase 3.9R-D follow-up · corrections verified on isolated A+D
+
+D approves 154000. Rechecked A 9a1ccd6 with B's pinned registration fix.
+36/36 disposable groups passed including reactivation and flag closure.
+The D action type now allows only reviewed operations. Numeric runtime
+enforcement and scoped emergency delivery remain pending. See the
+[updated handoff and test results](PHASE39R_D.md).
+
+## Phase 3.9R-D · published for review, release blocked
+
+Replaced provisional operations with A challenge confirmation and nested history. Kept unsupported policy changes disabled. See [verification and SQL blockers](PHASE39R_D.md) for results and next steps.
+
 ## Phase 3.9D · ready for code review, live actions blocked
 
 See [the A/C handoff](PHASE39_D.md). Evidence preview now supports keyboard
