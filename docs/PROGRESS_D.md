@@ -1,5 +1,26 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.9D · ready for code review, live actions blocked
+
+See [the A/C handoff](PHASE39_D.md). Evidence preview now supports keyboard
+scrolling and enlarged documents and clears stale pages during navigation.
+Rehearsal-only controls cover organization status, bounded numeric policies,
+investigation history and closure, and scoped hospital booking updates.
+Await A's services and C security review before activation.
+
+Local results on feature/phase39-d
+
+- TypeScript and ESLint passed. Vitest 362/362 including 83 focused src/test checks.
+- Both production builds passed, 4/4 artifact and 4/4 release checks.
+  Strict checker found zero foreign modules across 34 Portal and 7 Admin chunks.
+- Chromium passed 11/11 mock admin and 9/9 intercepted setup scenarios.
+  Separate fictional PDF checks at 320 and 1280 px covered zoom, paging and Escape.
+- Disposable PostgreSQL passed 15/15 Phase 3.8 groups. Separate C snapshot
+  passed 16/16 with Phase 3.9C enabled. C+D local tests passed 6/6 plus
+  one temporary transport-to-UI acknowledgement and logout rehearsal.
+  No hosted authentication, storage, notification delivery or privileged
+  writes verified. No migration applied outside disposable databases.
+
 ## Phase 3.8R-D · D review ready, shared operations pending
 
 Published reviewed 6a320e9 on feature/phase38-d. Added pending verification counts with direct queue links, a fresh case check before displaying transferred evidence, shorter-session expiry handling and denied-preview keyboard coverage. See PHASE38_D.md for the corrected migration range and outstanding A/C decisions.
