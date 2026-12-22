@@ -1,3 +1,5 @@
+import { readBoundedJson } from '../a-shared/bounded-json.ts'
+
 // All authorization, identity, declaration, scope and rate checks are transactional
 // inside a_open_emergency. Always forward the caller's JWT, never an elevated key.
 export function emergencyOpen(url: string, publicKey: string, portal: string, send: typeof fetch = fetch) {
@@ -14,11 +16,16 @@ export function emergencyOpen(url: string, publicKey: string, portal: string, se
     }
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     const auth = request.headers.get('authorization')
-    if (request.method !== 'POST' || !auth?.startsWith('Bearer ')) {
+    if (request.method !== 'POST' || !auth || !/^Bearer [^\s]+$/i.test(auth)) {
       return new Response(null, { status: 403, headers })
     }
     try {
-      const payload = await request.json()
+      const parsed = await readBoundedJson(request, 8192)
+      if (!parsed.ok) return Response.json({ code: 'VALIDATION_FAILED' }, { status: parsed.status, headers })
+      const payload = parsed.value
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        return Response.json({ code: 'VALIDATION_FAILED' }, { status: 400, headers })
+      }
       const response = await send(url + '/rest/v1/rpc/a_open_emergency', {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { apikey: publicKey, Authorization: auth, 'Content-Type': 'application/json' },

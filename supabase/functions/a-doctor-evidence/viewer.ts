@@ -1,3 +1,5 @@
+import { readBoundedJson } from '../a-shared/bounded-json.ts'
+
 const idPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const kinds = new Set(['licence', 'degree', 'photo'])
 
@@ -26,14 +28,14 @@ export function doctorEvidenceViewer(config: Config, deps: Dependencies) {
     if (request.method !== 'POST') return respond(origin, 405, { code: 'VALIDATION_FAILED' })
     const token = request.headers.get('authorization')?.match(/^Bearer\s+([^\s]+)$/i)?.[1]
     if (!token) return respond(origin, 401, { code: 'UNAUTHENTICATED' })
-    if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
-      return respond(origin, 415, { code: 'VALIDATION_FAILED' })
-    }
-    const length = Number(request.headers.get('content-length') ?? 0)
-    if (!Number.isFinite(length) || length > 2048) return respond(origin, 413, { code: 'VALIDATION_FAILED' })
     try {
-      const payload = await request.json()
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+      const parsed = await readBoundedJson(request, 2048)
+      if (!parsed.ok) return respond(origin, parsed.status, { code: 'VALIDATION_FAILED' })
+      if (!parsed.value || typeof parsed.value !== 'object' || Array.isArray(parsed.value)) {
+        return respond(origin, 400, { code: 'VALIDATION_FAILED' })
+      }
+      const payload = parsed.value as Record<string, unknown>
+      if (
           Object.keys(payload).some(key => !['verificationId', 'kind'].includes(key)) ||
           typeof payload.verificationId !== 'string' || !idPattern.test(payload.verificationId) ||
           typeof payload.kind !== 'string' || !kinds.has(payload.kind)) {

@@ -10,7 +10,7 @@ const payload = {
   reason: 'Synthetic emergency declaration', patientRef: 'synthetic-reference',
 }
 function request(origin: string, token?: string) {
-  const headers = new Headers({ origin })
+  const headers = new Headers({ origin, 'content-type': 'application/json' })
   if (token) headers.set('authorization', token)
   return new Request(url, { method: 'POST', headers, body: JSON.stringify(payload) })
 }
