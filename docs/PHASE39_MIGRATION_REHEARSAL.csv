@@ -10,3 +10,4 @@
 "97b2d9d2bf88e9336e9b96eff40178ea39fe604b","46","20261222155300_a_emergency_identity.sql","review-only","supabase/migrations/20261222155300_a_emergency_identity.sql","f9fbaf7461abe336f061e21a27b294ce3324a8344fe4a146719335b4a783f6c1"
 "97b2d9d2bf88e9336e9b96eff40178ea39fe604b","47","20261222155400_a_doctor_evidence.sql","review-only","supabase/migrations/20261222155400_a_doctor_evidence.sql","158e8bd98a9fdde28085375e14f837bda3320ed4d0f0afd68bd0fe1af3a42b6a"
 "97b2d9d2bf88e9336e9b96eff40178ea39fe604b","48","20261222155500_a_emergency_category_binding.sql","review-only","supabase/migrations/20261222155500_a_emergency_category_binding.sql","1b0aebc166609f5c901d1bd5b920f13bd3a0b5e92a9cda90ba3692e0c8c15fb3"
+"97b2d9d2bf88e9336e9b96eff40178ea39fe604b","49","20261222155600_a_hospital_emergency_updates.sql","review-only","supabase/migrations/20261222155600_a_hospital_emergency_updates.sql","96dd996f981f7a8977a958ac203885d9f6588f0f6eedf956ab18e922dab5c38f"
