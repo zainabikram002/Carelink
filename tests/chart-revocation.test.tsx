@@ -315,6 +315,20 @@ test('original report service is unavailable by default in the mounted appointme
   expect(screen.queryByText('Check available files')).toBeNull()
 })
 
+test('an HTTP-only report origin does not prevent the clinical chart or enable downloads', async () => {
+  const metadata = vi.fn()
+  const sign = vi.fn()
+  await open(60000, true, { lab: true, reportService: {
+    transport: { listAuthorizedAttachments: metadata, getSignedFileUrl: sign },
+    storageOrigin: 'http://127.0.0.1:54321',
+  } })
+  expect(screen.getByText(record.title)).toBeTruthy()
+  expect(screen.getByText('Original file preview awaits the protected report service.')).toBeTruthy()
+  expect(screen.queryByText('Check available files')).toBeNull()
+  expect(metadata).not.toHaveBeenCalled()
+  expect(sign).not.toHaveBeenCalled()
+})
+
 test('an invalidation discards a pending scoped report signer response before file fetch', async () => {
   const fetchFile = vi.fn()
   vi.stubGlobal('fetch', fetchFile)
