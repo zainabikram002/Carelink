@@ -4,8 +4,8 @@ import type { CareRoute, SharedRecord } from "../clinical.ts";
 export const MAX_REPORT_BYTES=10*1024*1024;
 const MAX_TTL=300_000; // shared legacy/mock/emergency port; not doctor signed previews
 const DOCTOR_PREVIEW_TTL=60_000;
-// The reviewed Edge returns a conservative latest-expiry bound (60 seconds plus
-// up to five seconds of clock allowance). Conceal the local preview sooner.
+// Tolerate older signer metadata within its five-second skew allowance, but
+// never display beyond 60 seconds. Current Edge reports an earlier usable expiry.
 const DOCTOR_SIGNER_BOUND=65_000;
 export type ReportMime="application/pdf"|"image/jpeg"|"image/png";
 export type ReportFile={id:string;name:string;mime:ReportMime;size:number};

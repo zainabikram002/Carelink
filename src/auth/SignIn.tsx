@@ -15,23 +15,23 @@ const t = copy.auth
 const roles = siteRoles[site]
 
 function Illustration() {
-  const portal = site === 'portal'
+  const portal = import.meta.env.MODE !== 'admin'
   const rows = portal
     ? [[t.consultation, 'City General Hospital'], [t.imaging, 'Northside Clinic']]
-    : [[copy.roles.hospital_admin, t.hospitalAccess], [copy.roles.main_admin, t.platformAccess]]
+    : [[copy.roles.hospital_admin, 'Hospital operations'], [copy.roles.main_admin, 'Platform oversight']]
   return <aside className="auth-art" aria-hidden>
     <Plus className="auth-mark" strokeWidth={4} />
     <div className="auth-art-card">
       <span className="text-[10px] font-bold tracking-[.15em] text-slate-600">CARELINK</span>
       <h2 className="mb-3 mt-1 font-display text-2xl font-extrabold tracking-tight">
-        {portal ? t.timeline : t.adminTitle}
+        {portal ? t.timeline : 'Administration'}
       </h2>
       {rows.map(([title, detail]) => <div key={title} className="flex items-center gap-3 border-t border-line py-3">
         <span className="size-2 rounded-full bg-[#537d9f]" />
         <div><strong className="block text-sm">{title}</strong><span className="block text-xs text-slate-600">{detail}</span></div>
       </div>)}
       <div className="flex items-center gap-2 border-t border-line pt-3 text-xs font-medium text-slate-600">
-        <LockKeyhole size={14} />{portal ? t.privacy : t.metadataOnly}
+        <LockKeyhole size={14} />{portal ? t.privacy : 'Administrative access only'}
       </div>
     </div>
   </aside>
