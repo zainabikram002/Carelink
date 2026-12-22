@@ -1,4 +1,9 @@
 # CareLink | Fatima | Module C
+
+## Phase 3.7 combined review | 2026-12-22
+
+Fatima combined the exact aa5f9d7 C branch without losing appointment history, alerts, navigation or chart closure safeguards. Added the HTTP-only report service regression; the unit case passes and doctor downloads remain disabled. The combined standalone C SQL suite passed 33 groups, including 500 overlap races. Browser verification remains blocked by the local missing Chromium executable. See [combined report](PHASE37_COMBINED.md) for exact test results and limits.
+
 ## Day 1 — shared foundation pending
 Fatima created feature/doctor-appointments locally from 3051ad1. Last fetched origin/main showed README.md only. No shared foundation, push, commit or database change verified. This file is a local draft.
 

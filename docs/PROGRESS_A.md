@@ -1,5 +1,10 @@
 # Zayan · Module A · Integration review
 
+## Phase 3.7 combined review | 2026-12-22
+
+Fatima acting as Module A owner combined the verified 244b4af security baseline with the published B/C/D branches and B correction patches. Added A bounded Edge JSON limits and signer audience/bucket/expiry checks. Both production site isolation checks and the disposable combined SQL rehearsal now pass. Full Deno/browser and live shared P0 dependencies remain outstanding. See [combined report](PHASE37_COMBINED.md) for exact test results and limits.
+
+
 ## Phase 3.7A | Local correction branch
 
 Based on ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc. The forward migration fixes
