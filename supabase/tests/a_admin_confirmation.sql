@@ -56,7 +56,10 @@ declare
   receipt jsonb;
   op jsonb;
 begin
-  if scenario='setting' then
+  if scenario='policy' then
+    op:=jsonb_build_object('kind','policy_version','policyType','terms','expectedVersion',null,
+      'version','fixture-v1','contentSha256',repeat('a',64),'reason','Fictional publication');
+  elsif scenario='setting' then
     insert into public.platform_settings(key,value) values('login_attempts','5');
     op:='{"kind":"platform_setting","key":"login_attempts","expectedValue":5,"value":4,"reason":"Tighten login limit"}';
   elsif scenario='flag' then
@@ -78,6 +81,12 @@ begin
   perform pg_temp.claims(5);
   perform public.a_admin_get_operation_policies();
   perform public.a_admin_get_investigation(pg_temp.uid(801));
+  if scenario='setting' then
+    begin
+      perform public.a_prepare_admin_operation(op||'{"value":6}');
+      raise exception 'out-of-bounds value accepted';
+    exception when raise_exception then assert sqlerrm='VALIDATION_FAILED',sqlerrm; end;
+  end if;
   challenge:=(public.a_prepare_admin_operation(op)->>'operationId')::uuid;
   reset role;
   -- Simulate a second verified Auth login in the disposable database only.
@@ -107,7 +116,11 @@ begin
   reset role;
   assert exists(select from carelink_private.a_admin_operation_challenges c
     where c.id=challenge and c.result=receipt->'result' and c.consumed_at is not null);
-  if scenario='setting' then
+  if scenario='policy' then
+    assert receipt->'result'->>'version'='fixture-v1';
+    assert exists(select from carelink_private.a_enrollment_policy_versions where policy_type='terms'
+      and version='fixture-v1' and is_current and content_sha256=decode(repeat('a',64),'hex'));
+  elsif scenario='setting' then
     assert (select value='4'::jsonb from public.platform_settings where key='login_attempts');
     assert exists(select from public.audit_logs where action='platform_setting.changed');
   elsif scenario='flag' then

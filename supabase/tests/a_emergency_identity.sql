@@ -71,6 +71,16 @@ begin
     perform public.a_open_emergency(args||r);
     raise exception 'replay';
   exception when raise_exception then assert sqlerrm='IDENTITY_MISMATCH'; end;
+  reset role;
+  update public.access_sessions set scope='private',private_category='lab' where id=sid;
+  assert not public.has_private_emergency_access(sid,pg_temp.uid(41),'lab');
+  update public.emergency_access_logs set private_reason='Fictional justification for private lab' where session_id=sid;
+  assert public.has_private_emergency_access(sid,pg_temp.uid(41),'lab');
+  assert not public.has_private_emergency_access(sid,pg_temp.uid(41),'imaging');
+  perform pg_temp.claims(1);
+  assert not carelink_private.a_emergency_category_allowed(sid,pg_temp.uid(41),pg_temp.uid(30),'lab');
+  perform pg_temp.claims(3);
+  set local role authenticated;
   perform public.end_access_session(sid);
   v:=public.a_recover_emergency(sid);
   assert v->>'status'='closed' and not (v ? 'patientRef') and v->>'noteStatus'='required';
