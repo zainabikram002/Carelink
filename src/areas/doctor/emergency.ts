@@ -75,3 +75,35 @@ export function checkedEmergencyDetail(raw:unknown,view:EmergencyOpenView,record
   if(!Array.isArray(d.facts)||d.facts.length>200||d.facts.some(x=>typeof x!=="string"||x.length>10000))throw Error("Invalid record detail.");
   return {...scope,record:expected,facts:d.facts as string[]};
 }
+
+// A/B remain responsible for authorization and category filtering on the server.
+// A fresh response must not renew a previously confirmed local grant deadline.
+export function confirmEmergencyView(raw:unknown, expected:{sessionId:string;patientRef:string;workplaceId:string},
+  now:number, deadline?:number):EmergencyView {
+  const v=normalizeEmergencyView(raw);
+  if(v.sessionId!==expected.sessionId||v.workplaceId!==expected.workplaceId)throw Error("Access unavailable.");
+  if(v.status==="closed")return v;
+  if(!emergencySeconds(v,expected,now))throw Error("Access unavailable.");
+  if(deadline!==undefined){
+    if(!Number.isFinite(deadline)||deadline<=now)throw Error("Access unavailable.");
+    v.expiresAt=new Date(Math.min(deadline,Date.parse(v.expiresAt))).toISOString();
+  }
+  return v;
+}
+
+// Reject a late detail even if the first authorization read was valid.
+// No ordinary appointment or fallback grant is accepted in this pathway.
+export async function loadAuthorizedEmergencyDetail(view:EmergencyOpenView,recordId:string,
+  getView:(id:string)=>Promise<unknown>, getDetail:(id:string,recordId:string)=>Promise<unknown>,
+  clock=Date.now):Promise<{view:EmergencyOpenView;detail:EmergencyRecordDetail}>{
+  const scope={sessionId:view.sessionId,patientRef:view.patientRef,workplaceId:view.workplaceId};
+  if(!emergencySeconds(view,scope,clock()))throw Error("Access unavailable.");
+  const first=confirmEmergencyView(await getView(scope.sessionId),scope,clock(),Date.parse(view.expiresAt));
+  if(first.status!=="active"||!permittedEmergencyRecords(first).some(r=>r.id===recordId))throw Error("Access unavailable.");
+  const raw=await getDetail(scope.sessionId,recordId);
+  // Validate against both views, then use the currently authorized metadata.
+  checkedEmergencyDetail(raw,first,recordId,clock());
+  const latest=confirmEmergencyView(await getView(scope.sessionId),scope,clock(),Date.parse(first.expiresAt));
+  if(latest.status!=="active")throw Error("Access unavailable.");
+  return {view:latest,detail:checkedEmergencyDetail(raw,latest,recordId,clock())};
+}

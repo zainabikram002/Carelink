@@ -1,6 +1,6 @@
 import * as React from "react";
 import type { Candidate, EmergencyCategory, EmergencyView, EmergencyOpenView, EmergencyRecordDetail, EmergencyRecord } from "../emergency";
-import { validDeclaration, validJustification, emergencySeconds, permittedEmergencyRecords, validPrivateStep, validOutcomeNote, normalizeEmergencyView, checkedEmergencyDetail } from "../emergency";
+import { validDeclaration, validJustification, emergencySeconds, permittedEmergencyRecords, validPrivateStep, validOutcomeNote, confirmEmergencyView, loadAuthorizedEmergencyDetail, checkedEmergencyDetail } from "../emergency";
 import type { EmergencyPort } from "../backend/emergency-port";
 import type { AttachmentPort } from "../backend/report-file-port";
 import { AttachmentViewer } from "./ReportFilePreview";
@@ -38,12 +38,15 @@ function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,reco
   const [note,setNote]=React.useState("");
   const [now,setNow]=React.useState(Date.now());
   const lock=React.useRef(false),live=React.useRef(true);
+  const deadline=React.useRef<{sessionId:string;expiresAt:number}>();
   React.useEffect(()=>{live.current=true;const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>{live.current=false;window.clearInterval(timer);};},[]);
   const validateView=React.useCallback((raw:EmergencyView,s:{sessionId:string;patientRef:string})=>{
-    const v=normalizeEmergencyView(raw);
-    if(v.sessionId!==s.sessionId||v.workplaceId!==workplaceId||v.status==="active"&&(v.patientRef!==s.patientRef||!emergencySeconds(v,{...s,workplaceId},Date.now())))throw new EmergencyRequestError("Session unavailable or expired. Check current access.");
-    if(v.status==="closed"&&(!v.eventId||!v.noteDueAt))throw new EmergencyRequestError("Closure status could not be confirmed.");
-    return v;
+    const original=deadline.current?.sessionId===s.sessionId?deadline.current.expiresAt:undefined;
+    try{
+      const v=confirmEmergencyView(raw,{...s,workplaceId},Date.now(),original);
+      if(v.status==="active")deadline.current={sessionId:s.sessionId,expiresAt:Date.parse(v.expiresAt)};
+      return v;
+    }catch{throw new EmergencyRequestError("Session unavailable or expired. Check current access.");}
   },[workplaceId]);
   async function load(s:{sessionId:string;patientRef:string}){
     setView(undefined);setDetail(undefined);
@@ -71,20 +74,29 @@ function Workspace({api,workplaceId,workplace,privateCategories,mode,scanQr,reco
       catch{if(current&&!lock.current){setView(undefined);setDetail(undefined);setError("Access could not be confirmed. Refresh the session.");setRecover(true);}}
       finally{pending=false;}
     };
-    const t=window.setInterval(()=>void check(),15000);
+    const t=window.setInterval(()=>void check(),5000);
     window.addEventListener("focus",check);
     return()=>{current=false;clearInterval(t);window.removeEventListener("focus",check);};
   },[api,session,view?.status,validateView]);
   async function viewRecord(v:EmergencyOpenView,id:string){
     setDetail(undefined);
-    if(!loadRecord){openRecord?.(v.sessionId,id);return;}
+    if(!loadRecord){
+      if(mode==="mock")openRecord?.(v.sessionId,id);
+      else setError("Authorized emergency record details are unavailable.");
+      return;
+    }
     await run(async()=>{
-      const actual=validateView(await api.load(v.sessionId),{sessionId:v.sessionId,patientRef:v.patientRef});
-      if(actual.status!=="active")throw Error("Access unavailable.");
-      const data=checkedEmergencyDetail(await loadRecord(v.sessionId,id),actual,id,Date.now());
-      if(live.current)setDetail(data);
-    });
+      const current=validateView(v,{sessionId:v.sessionId,patientRef:v.patientRef});
+      if(current.status!=="active")throw Error("Access unavailable.");
+      const result=await loadAuthorizedEmergencyDetail(current,id,s=>api.load(s),loadRecord);
+      if(live.current){
+        const fresh=validateView(result.view,{sessionId:v.sessionId,patientRef:v.patientRef});
+        if(fresh.status!=="active")throw Error("Access unavailable.");
+        setNow(Date.now());setView(fresh);setDetail(checkedEmergencyDetail(result.detail,fresh,id,Date.now()));
+      }
+    },true);
   }
+
   function resetIdentity(){setCandidate(undefined);setConfirmed(false);setEntry("");setCategory("");setReason("");setAck(false);}
   async function run(work:()=>Promise<void>,mutation=false){
     if(lock.current||busy)return;

@@ -98,3 +98,29 @@ test("doctor clinic slot becomes bookable by patient and retains cancelled histo
   await patient.cancelAppointment(a.id,"Demo reason");
   assert.equal(slotStatus(s.id,await doctor.listAppointments()),"history");
 });
+
+import { confirmEmergencyView, loadAuthorizedEmergencyDetail } from "../emergency.ts";
+test("emergency view revalidation never lengthens its original expiry",()=>{
+  const scope={sessionId:view.sessionId,patientRef:view.patientRef,workplaceId:view.workplaceId};
+  const later={...view,expiresAt:new Date(now.getTime()+90*60000).toISOString()};
+  const original=Date.parse(view.expiresAt);
+  const result=confirmEmergencyView(later,scope,now.getTime(),original);
+  assert.equal(result.status==="active"&&Date.parse(result.expiresAt),Date.parse(view.expiresAt));
+  assert.throws(()=>confirmEmergencyView(later,scope,original,original),/Access unavailable/);
+  assert.throws(()=>confirmEmergencyView({...view,workplaceId:"other"},scope,now.getTime()),/Access unavailable/);
+});
+test("emergency detail rechecks the current authorized record after the read",async()=>{
+  const shared={...view,level:"shared" as const};
+  const r=permittedEmergencyRecords(shared)[0]!;
+  const raw={sessionId:shared.sessionId,patientRef:shared.patientRef,workplaceId:shared.workplaceId,record:r,facts:["Fictional fact"]};
+  let reads=0;
+  const result=await loadAuthorizedEmergencyDetail(shared,r.id,async()=>{reads++;return shared;},async()=>raw,()=>now.getTime());
+  assert.equal(reads,2);assert.deepEqual(result.detail.facts,["Fictional fact"]);
+  for(const revoked of [{...shared,records:[]},{...shared,level:"summary"},{...shared,patientRef:"other"}]){
+    reads=0;
+    await assert.rejects(loadAuthorizedEmergencyDetail(shared,r.id,async()=>++reads===1?shared:revoked,async()=>raw,()=>now.getTime()),/Access unavailable/);
+  }
+  let detailCalls=0;
+  await assert.rejects(loadAuthorizedEmergencyDetail(shared,"unrelated",async()=>shared,async()=>{detailCalls++;return raw;},()=>now.getTime()),/Access unavailable/);
+  assert.equal(detailCalls,0);
+});
