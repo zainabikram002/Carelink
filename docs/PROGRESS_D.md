@@ -1,5 +1,13 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.8D · Local review ready, release pending A/C
+
+Branch feature/phase38-d from verified cf5c3f80766ebfcd2735238632df4009ba0bf8a0. Commits 596a3dd and 10a4bed implement doctor evidence viewing, audit and emergency filters, flag and organization directory improvements and mobile navigation. See PHASE38_D.md for the migration reservation, security assumptions and owner requests. No new migration. No hosted verification.
+
+- Node 24, local Chromium. Clean offline dependency install with scripts disabled, strict types, ESLint, 316 Vitest (70 D separately), 32 mock and 7 intercepted browser tests passed. An initial direct import lint failure and an exact-label timeout were corrected and rerun. Use the shared queue adapter and select Verification by accessible combobox role.
+- Both production builds, 4 artifact assertions, unchanged strict checks (34 Portal and 7 Admin chunks, zero foreign modules), 4 offline release checks passed. Tailwind warns about scanning nested booking test dependencies. Locally verified page 2 of a synthetic two-page PDF with the production worker and CSP. No live signed document retrieval.
+- Disposable PostgreSQL 19 combined rehearsal passed 11 checks with 33 inputs and RLS on 41/41 public tables. Included D investigation note authorization and metadata checks and A evidence restrictions. Standalone C passed 33 groups including 500 slot races. No persistent hospital delivery verified.
+
 ## Phase 3.7D · Feature review ready, combined release blocked
 
 Started from c0d8f79. Existing Escape and focus handling passed before changes. Added Main Admin keyboard coverage and Manrope assertions, applied shared heading typography, gated the D shell demo label and improved permission, audit and feed feedback. Reviewed loading, empty, error and denial states. No A auth, shared composition, C booking or checker changes.
