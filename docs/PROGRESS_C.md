@@ -660,3 +660,46 @@ sign out and sign in at the new simulated time, without weakening guards.
 No hosted services were contacted. PostgreSQL was not rerun; all SQL
 drafts and scheduling serialization remain unchanged. Deployment,
 stronger site-bundle isolation and full live service checks remain gated.
+
+## Phase 3.6C — independent transport/enrollment preparation (2026-12-22)
+
+Based on the preserved source corresponding to pushed Module C `dac68be`
+(after `6c811b2`), not on the older ae4a58c security candidate. The original
+notification, history, navigation and confirmed closure implementation and
+regressions are retained. No shared contracts, data composition, SQL drafts,
+migrations, A/B/D source, or public routes were modified.
+
+- Prepare the scoped doctor attachment metadata and signed URL transport for
+  the injected authenticated Portal client. Reject malformed UUIDs, missing
+  scope and untrusted URLs; check identity/workplace and expiry before and after
+  transport calls. Separate ordinary appointment access from lookup/emergency.
+- Prepare optional `AppointmentChart.reportService` binding. The current Portal
+  does not inject it, so doctor file access remains disabled. Retain B/A server
+  gating, never fallback to patient access. Validate the reviewed conservative
+  signer expiry bound (65s including allowance) and limit local preview to 60s
+  from the request start or any earlier session/record deadline.
+- Construct a separate evidence-only staging DTO matching A's handoff. Email and
+  password never reach staging, and completion receives no files/credentials.
+  Confirmed Auth, approved directory, evidence scanning and server enrollment
+  remain prerequisite gates; live public registration remains unavailable.
+- Add regressions for invalid scope, aborted/expired and late signer responses,
+  default-disabled chart, chart invalidation during sign, and evidence payloads.
+  No inactivity renewal, emergency access expansion, live prescription safety
+  claim, P1/P2 or AI feature was introduced.
+
+Independent Linux/Node 24.24.0 verification on the local snapshot: 121/121 C and
+booking Node tests; 277/277 Vitest tests in 38 files; strict types, ESLint,
+Portal/Admin builds and 2/2 existing artifact checks passed. The original
+standard build isolation tests do not replace D's stricter bundle audit.
+Release guard command attempted 4 cases, all failed during browser startup
+(missing Playwright Chromium executable; no release assertions executed).
+No new browser or combined SQL/hosted results are claimed. No C SQL source was changed. The
+previous candidate's 33 disposable appointment checks and 500 concurrency
+races passed for that candidate; the attachment SQL defects remain open.
+
+Next gate: Zayan provides corrected combined candidate preserving both C
+commits, then A/B confirm exact-grant logic, default-off ticket issuance,
+expiry and eligible upload bucket mapping. Perform combined tests, Deno and
+approved disposable Supabase verification; only then consider enabling
+protected file access or enrollment. Hand the prepared C patch to Zayan for
+review, not direct integration or deployment.

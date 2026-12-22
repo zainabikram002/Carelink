@@ -1,15 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { api, clinicalRpc } from '../../data'
 import type { Workplace } from '../../contract/types'
 import type { AppointmentWithTime } from '../booking/backend/rpc'
-import { createScopedClinicalPort, createScopedPatientReads, openBookedAppointment } from './backend/shared-workplace-port'
+import { createScopedClinicalPort, createScopedPatientReads, createScopedAppointmentReportFiles, openBookedAppointment } from './backend/shared-workplace-port'
 import { useVerifiedChart } from './useVerifiedChart'
 import { ClinicalRecords } from './pages/ClinicalPages'
 import type { CareRoute } from './clinical'
+import type { ReportAttachmentTransport } from './backend/report-file-port'
 
-export function AppointmentChart({ visit, ctx, userId, back }: {
-  visit: AppointmentWithTime; ctx: Workplace; userId: string; back: () => void
+// Only the Portal composition may supply this after A/B release approval.
+export type AppointmentReportService = { transport: ReportAttachmentTransport; storageOrigin: string }
+
+export function AppointmentChart({ visit, ctx, userId, back, reportService }: {
+  visit: AppointmentWithTime; ctx: Workplace; userId: string; back: () => void; reportService?: AppointmentReportService
 }) {
   const current = useRef(false)
   const activeGrant = useRef<string | null>(null)
@@ -64,10 +68,10 @@ export function AppointmentChart({ visit, ctx, userId, back }: {
       closeInFlight.current = false
     }
   }
-  return <Chart key={grant.id} route={route} ctx={ctx} userId={userId} closeGrant={closeGrant} back={back} />
+  return <Chart key={grant.id} route={route} ctx={ctx} userId={userId} closeGrant={closeGrant} back={back} reportService={reportService} />
 }
 
-function Chart({ route, ctx, userId, closeGrant, back }: { route: CareRoute; ctx: Workplace; userId: string; closeGrant: (id: string) => Promise<void>; back: () => void }) {
+function Chart({ route, ctx, userId, closeGrant, back, reportService }: { route: CareRoute; ctx: Workplace; userId: string; closeGrant: (id: string) => Promise<void>; back: () => void; reportService?: AppointmentReportService }) {
   const [closure, setClosure] = useState<'open' | 'closing' | 'failed' | 'closed'>('open')
   const closing = useRef(false)
   const mounted = useRef(false)
@@ -78,6 +82,12 @@ function Chart({ route, ctx, userId, closeGrant, back }: { route: CareRoute; ctx
   const reads = createScopedPatientReads(api, route, ctx, userId, clinicalRpc!)
   const { chart, revision, refresh, lock } = useVerifiedChart(reads.chart, route.id, route.expiresAt, closure !== 'open')
   const actions = createScopedClinicalPort(api, route, ctx, userId, clinicalRpc!, Date.now, lock)
+  const reportFiles = useMemo(() => {
+    if (!reportService) return undefined
+    try {
+      return createScopedAppointmentReportFiles(api, route, ctx, userId, reportService.transport, reportService.storageOrigin)
+    } catch { return undefined }
+  }, [route, ctx, userId, reportService])
   // Both explicit exit paths conceal records before sending the closure RPC.
   // A transport failure never restores a previous clinical snapshot.
   async function close(id: string) {
@@ -112,6 +122,6 @@ function Chart({ route, ctx, userId, closeGrant, back }: { route: CareRoute; ctx
       }
     }}
     endSession={close}
-    review={actions.review} mode="supabase"
+    review={actions.review} mode="supabase" reportFiles={reportFiles}
     clinicalActions={{ api: actions, icdCodes: [], formulary: [], fictionalDemo: false }} />
 }

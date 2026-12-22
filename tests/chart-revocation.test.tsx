@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, test, vi } from 'vitest'
-import { AppointmentChart } from '../src/areas/doctor/AppointmentChart'
+import { AppointmentChart, type AppointmentReportService } from '../src/areas/doctor/AppointmentChart'
 import type { AppointmentWithTime } from '../src/areas/booking/backend/rpc'
 
 const mocks = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ const detail = { data: { record, facts: [{ section: 'notes', text: 'Fictional fi
 const tick = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
 type Signal = 'ready' | 'changed' | 'disconnected'
-async function open(ttl = 60000, connected = true) {
+async function open(ttl = 60000, connected = true, options?: { lab: boolean; reportService?: AppointmentReportService }) {
   let send!: (signal: Signal) => void
   const stop = vi.fn()
   mocks.watch.mockImplementation((marker: string, listener: typeof send) => {
@@ -37,7 +37,7 @@ async function open(ttl = 60000, connected = true) {
   const expiresAt = new Date(Date.now() + ttl).toISOString()
   const route = { id: 'grant', patientId: visit.patientId, workplaceId: ctx.id, active: true,
     expiresAt, label: 'Fictional patient', maskedRef: 'CL-**', visit: 'Consultation' }
-  const snapshot = { data: { route, records: [record] } }
+  const snapshot = { data: { route, records: [options?.lab ? { ...record, kind: 'lab', source: 'lab_submitted' } : record] } }
   mocks.getSession.mockResolvedValue({ active: actor, expiresAt })
   mocks.revision.mockResolvedValue({ id: 'marker', revision: 'first' })
   mocks.requestAccess.mockResolvedValue({ ...route, ctx, type: 'appointment', scope: 'shared', doctorUserId: 'doctor' })
@@ -46,7 +46,7 @@ async function open(ttl = 60000, connected = true) {
   const client = new QueryClient()
   const back = vi.fn()
   render(<QueryClientProvider client={client}>
-    <AppointmentChart visit={visit} userId="doctor" ctx={ctx} back={back} />
+    <AppointmentChart visit={visit} userId="doctor" ctx={ctx} back={back} reportService={options?.reportService} />
   </QueryClientProvider>)
   fireEvent.click(screen.getByText('Request appointment access'))
   await tick(10)
@@ -58,6 +58,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.resetAllMocks()
+  vi.unstubAllGlobals()
 })
 
 test('newly private record disappears with its expanded preview and leaves no reusable chart entry', async () => {
@@ -304,4 +305,35 @@ test('a close response after leaving the chart never navigates the new workspace
   await tick()
   expect(back).not.toHaveBeenCalled()
   expect(mocks.endAccessSession).toHaveBeenCalledTimes(1)
+})
+
+
+test('original report service is unavailable by default in the mounted appointment chart', async () => {
+  await open(60000, true, { lab: true })
+  expect(screen.getByText('Original file preview awaits the protected report service.')).toBeTruthy()
+  expect(screen.queryByText('Check available files')).toBeNull()
+})
+
+test('an invalidation discards a pending scoped report signer response before file fetch', async () => {
+  const fetchFile = vi.fn()
+  vi.stubGlobal('fetch', fetchFile)
+  const metadata = vi.fn(async () => ({ patientId: visit.patientId, sessionId: 'grant', workplaceId: ctx.id, recordId: record.id,
+    expiresAt: new Date(Date.now() + 30_000).toISOString(), files: [{ id: 'file', name: 'original.pdf', mime: 'application/pdf', size: 8 }] }))
+  let finish!: (value: { url: string; expiresAt: string }) => void
+  const sign = vi.fn(() => new Promise<{ url: string; expiresAt: string }>(resolve => { finish = resolve }))
+  const { signal, route } = await open(60000, true, { lab: true, reportService: {
+    transport: { listAuthorizedAttachments: metadata, getSignedFileUrl: sign }, storageOrigin: 'https://storage.example.test',
+  } })
+  fireEvent.click(screen.getByText('Check available files'))
+  await tick()
+  expect(metadata).toHaveBeenCalledWith({ patientId: visit.patientId, sessionId: 'grant', workplaceId: ctx.id, recordId: record.id })
+  fireEvent.click(screen.getByText('Preview file'))
+  await tick()
+  expect(sign).toHaveBeenCalledWith('file', { sessionId: 'grant', workplaceId: ctx.id })
+  mocks.rpc.mockResolvedValue({ data: { route, records: [] } })
+  signal('changed')
+  finish({ url: 'https://storage.example.test/storage/v1/object/sign/medical-files/local/file.pdf?token=fictional', expiresAt: new Date(Date.now() + 20_000).toISOString() })
+  await tick()
+  expect(fetchFile).not.toHaveBeenCalled()
+  expect(screen.queryByText('original.pdf')).toBeNull()
 })

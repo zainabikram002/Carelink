@@ -7,6 +7,7 @@ import type { ClinicalPort } from './clinical-port'
 import { createClinicalPort } from './clinical-port'
 import type { RpcTransport } from '../../booking/backend/rpc'
 import type { ClinicalContext } from '../clinical-actions'
+import { createSignedReportFilePort, type ReportAttachmentTransport } from './report-file-port'
 
 type AuthAccess = Pick<Api, 'auth' | 'access'>
 async function doctorAt(api: Pick<Api, 'auth'>, ctx: Workplace, now: number) {
@@ -85,4 +86,24 @@ export function createScopedPatientReads(api: Pick<Api, 'auth'>, route: CareRout
     chart: () => checked(reads.chart),
     loadRecordDetail: (id: string) => checked(() => reads.loadRecordDetail(id)),
   }
+}
+
+/** Optional doctor report viewer. No patient/emergency transport fallback.
+ * A/B still authorize each metadata/signing request and must keep live downloads gated. */
+export function createScopedAppointmentReportFiles(api: Pick<Api, 'auth'>, route: CareRoute, ctx: Workplace, doctorUserId: string, transport: ReportAttachmentTransport, storageOrigin: string, clock = Date.now, request: typeof fetch = fetch) {
+  async function checkScope() {
+    if (route.accessType !== 'appointment' || !remainingSeconds(route, ctx.id, clock())) throw new ApiError('FORBIDDEN')
+    const actor = await doctorAt(api, ctx, clock())
+    if (actor.userId !== doctorUserId || !remainingSeconds(route, ctx.id, clock())) throw new ApiError('FORBIDDEN')
+  }
+  async function checked<T>(work: () => Promise<T>) {
+    await checkScope()
+    const result = await work()
+    await checkScope()
+    return result
+  }
+  return createSignedReportFilePort({
+    listAuthorizedAttachments: scope => checked(() => transport.listAuthorizedAttachments(scope)),
+    getSignedFileUrl: (id, scope) => checked(() => transport.getSignedFileUrl(id, scope)),
+  }, route, storageOrigin, clock, request)
 }

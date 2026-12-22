@@ -83,3 +83,20 @@ write doctor privileges.
   withdraw and clinic application; server owns all statuses.
 - Check profile display and signup on mobile, keyboard and browser. The Node
   tests validate pure form logic and adapter arguments only.
+
+## Phase 3.6C follow-up — evidence interface preparation (2026-12-22)
+
+`createDoctorRegistration` now supplies an explicit `DoctorEvidenceInput` to
+A's evidence staging port, matching the reviewed A adapter shape. The staging
+payload contains normalized registration number, professional name/phone,
+qualification, specialty, numeric experience, consent, workplace/department
+when applicable, and the three evidence files. It never includes email or
+password. Completion receives the opaque enrollment ID and the same bounded
+professional fields only; no files or credentials. An independent doctor does
+not send stale hospital/department fields. A verifies confirmed Auth ownership
+and phone and consumes the grant; C requires the correct pending receipt.
+
+Live registration is still disabled in `PortalEntry`. Do not mount this service
+as a public signup substitute. A must first finish the confirmed Auth flow,
+private evidence checks, rate limiting, scanning/quarantine and cleanup; D must
+confirm review and the approved provider directory. C's mock remains mock-only.

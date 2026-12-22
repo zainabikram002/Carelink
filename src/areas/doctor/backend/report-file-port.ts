@@ -2,7 +2,11 @@ import { remainingSeconds, visibleRecords } from "../clinical.ts";
 import type { CareRoute, SharedRecord } from "../clinical.ts";
 
 export const MAX_REPORT_BYTES=10*1024*1024;
-const MAX_TTL=300_000;
+const MAX_TTL=300_000; // shared legacy/mock/emergency port; not doctor signed previews
+const DOCTOR_PREVIEW_TTL=60_000;
+// The reviewed Edge returns a conservative latest-expiry bound (60 seconds plus
+// up to five seconds of clock allowance). Conceal the local preview sooner.
+const DOCTOR_SIGNER_BOUND=65_000;
 export type ReportMime="application/pdf"|"image/jpeg"|"image/png";
 export type ReportFile={id:string;name:string;mime:ReportMime;size:number};
 export type ReportFilePreview={file:ReportFile;blob:Blob;expiresAt:string};
@@ -66,6 +70,7 @@ export function createVerifiedAttachmentPort<R,S extends Record<string,string>>(
     async list(record){try{return (await snapshot(record)).files;}catch{return invalid();}},
     async open(record,id,signal){
       try{
+        if(signal?.aborted)return invalid();
         const selected=await snapshot(record),f=selected.files.find(f=>f.id===id);
         if(!f||signal?.aborted)return invalid();
         const limit=Math.min(selected.deadline,clock()+MAX_TTL);
@@ -85,19 +90,24 @@ export function createVerifiedAttachmentPort<R,S extends Record<string,string>>(
 export type ReportAttachmentTransport={
   // A/B-owned authorized attachment metadata projection, not getRecord.
   listAuthorizedAttachments(scope:Scope):Promise<unknown>;
-  // Existing shared B api.records.getSignedFileUrl(attachmentId), unchanged.
-  getSignedFileUrl(id:string):Promise<{url:string;expiresAt:string}>;
+  // Doctor-only scoped request. The patient-only B signature remains separate.
+  getSignedFileUrl(id:string,scope:Pick<Scope,"sessionId"|"workplaceId">):Promise<{url:string;expiresAt:string}>;
 };
 /** Expected origin is trusted deployment config, never an attachment response. */
 export function createSignedReportFilePort(transport:ReportAttachmentTransport,route:CareRoute,storageOrigin:string,
     clock=()=>Date.now(),request:typeof fetch=fetch):ReportFilePort{
+  if(route.accessType!=="appointment")return invalid();
   const configured=new URL(storageOrigin);
   if(configured.protocol!=="https:"||configured.username||configured.password||configured.href!==configured.origin+"/")return invalid();
   return createScopedReportFilePort({
     list:scope=>transport.listAuthorizedAttachments(scope),
-    async read(f,_scope,limit,signal){
-      const signed=await transport.getSignedFileUrl(f.id);
-      const end=expiry(signed.expiresAt,clock(),limit);
+    async read(f,scope,limit,signal){
+      if(signal?.aborted)return invalid();
+      const startedAt=clock();
+      const signed=await transport.getSignedFileUrl(f.id,{sessionId:scope.sessionId,workplaceId:scope.workplaceId});
+      const receivedAt=clock();
+      const end=Math.min(expiry(signed.expiresAt,receivedAt,Math.min(limit,receivedAt+DOCTOR_SIGNER_BOUND)),startedAt+DOCTOR_PREVIEW_TTL);
+      if(signal?.aborted||end<=receivedAt||!remainingSeconds(route,route.workplaceId,receivedAt))return invalid();
       const url=new URL(signed.url);
       if(url.origin!==configured.origin||url.username||url.password||url.hash||
         !url.pathname.startsWith("/storage/v1/object/sign/medical-files/")||!url.searchParams.get("token"))return invalid();
@@ -113,13 +123,14 @@ export function createSignedReportFilePort(transport:ReportAttachmentTransport,r
         while(true){
           if(signal?.aborted||clock()>=end)return invalid();
           const {done,value}=await reader.read();
+          if(signal?.aborted||clock()>=end)return invalid();
           if(done)break;
           if(offset+value.length>f.size)return invalid();
           buffer.set(value,offset);offset+=value.length;
         }
         if(offset!==f.size)return invalid();
       }finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
-      return {blob:new Blob([bytes],{type:f.mime}),expiresAt:signed.expiresAt};
+      return {blob:new Blob([bytes],{type:f.mime}),expiresAt:new Date(end).toISOString()};
     },
   },route,clock);
 }
