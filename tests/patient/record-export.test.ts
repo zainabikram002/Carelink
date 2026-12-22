@@ -47,7 +47,7 @@ describe('patient medical record export', () => {
   it('exports the patient access activity fields as CSV', () => {
     const csv = patientActivityCsv([activity])
 
-    expect(csv).toContain('"Activity ID","Doctor","Organization","Access type","Started at","Ended at","Records opened"')
+    expect(csv).toContain('"Activity ID","Doctor","Organization","Access type","Started at","Ended at","Audited record-detail reads"')
     expect(csv).toContain('"activity-1","Dr. Amina","City General","appointment"')
     expect(csv).toContain('"2"')
   })

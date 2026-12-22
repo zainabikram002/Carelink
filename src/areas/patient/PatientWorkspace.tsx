@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { QRCodeSVG } from 'qrcode.react'
 import { Activity, Bell, CalendarDays, Copy, FileText, HeartPulse, Home, LogOut, Shield, UserRound, WalletCards } from 'lucide-react'
 import { ApiError } from '../../contract/errors'
-import type { HealthProfile, MedicalRecord, PatientProfile, TimelineFilters, TimelineItem, UUID } from '../../contract/types'
+import type { AccessActivity, HealthProfile, MedicalRecord, PatientProfile, TimelineFilters, TimelineItem, UUID } from '../../contract/types'
 import { isPatientMockMode, labService, patientNotificationTarget, patientService } from './service'
 import { AccessibleActionDialog } from './AccessibleActionDialog'
 import { downloadPatientActivityCsv, downloadPatientRecordsCsv, downloadPatientRecordsJson, downloadPatientRecordsPdf } from './record-export'
@@ -30,6 +30,10 @@ function when(value: string) {
   return new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium', timeZone: 'Asia/Karachi' }).format(new Date(value))
 }
 
+function accessTypeLabel(type: AccessActivity['type']) {
+  return type === 'emergency' ? 'Emergency access' : type === 'lookup' ? 'Patient lookup' : 'Appointment access'
+}
+
 function PageTitle({ title, subtitle }: { title: string; subtitle: string }) {
   return <div className="mb-6"><h1 className="font-display text-2xl font-bold text-navy">{title}</h1><p className="mt-1 text-sm text-muted">{subtitle}</p></div>
 }
@@ -50,6 +54,7 @@ function Badge({ children, tone = 'blue' }: { children: ReactNode; tone?: 'blue'
 
 function Overview() {
   const query = useQuery({ queryKey: ['b', 'patient-overview'], queryFn: patientService.overview, retry: false })
+  const activity = useQuery({ queryKey: ['b','activity'], queryFn: patientService.activity, retry: false })
   const data = query.data
   if (!data) return <StateMessage loading={query.isLoading} error={query.error} retry={() => void query.refetch()} />
   return <>
@@ -61,7 +66,7 @@ function Overview() {
       </div></Card>
       <div className="space-y-5"><Card><h2 className="font-display font-bold text-navy">Next appointment</h2><p className="mt-2 text-sm text-muted">{data.nextAppointment ? 'Appointment details are available in the booking workspace.' : 'No upcoming appointment is available.'}</p><Link className="b-link mt-3 inline-block" to={`${root}/appointments`}>View appointments</Link></Card><Card><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-full bg-rose-50 text-rose-700"><HeartPulse size={19} /></span><div><h2 className="font-display font-bold text-navy">Emergency profile</h2><p className="text-sm text-muted">Keep important details up to date.</p></div></div>{isPatientMockMode() ? <p className="mt-4 text-sm"><strong>Demo severe allergy:</strong> Penicillin</p> : <p className="mt-4 text-sm text-muted">Review the current emergency profile for patient-provided allergy details.</p>}<Link className="b-link mt-3 inline-block" to={`${root}/health-profile`}>Review health profile</Link></Card><Card><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-full bg-ice text-navy"><Bell size={18} /></span><div><h2 className="font-display font-bold text-navy">Your inbox</h2><p className="text-sm text-muted">{data.unread} unread notifications</p></div></div><Link className="b-link mt-3 inline-block" to={`${root}/notifications`}>Open inbox</Link></Card></div>
     </div>
-    <Card className="mt-5"><div className="flex items-center justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-navy">Recent activity</h2><p className="text-sm text-muted">Recent access to your CareLink record.</p></div><Link className="b-link" to={`${root}/activity`}>View all activity</Link></div>{data.recentActivity.length === 0 ? <p className="mt-3 text-sm text-muted">No recent access activity.</p> : <div className="mt-3 grid gap-3 sm:grid-cols-2">{data.recentActivity.slice(0, 2).map(activity => <div key={activity.id} className={`rounded-control border border-line p-3 ${activity.type === 'emergency' ? 'border-l-4 border-l-rose-600' : ''}`}><p className="font-semibold text-navy">{activity.doctor} · {activity.organization}</p><p className="mt-1 text-sm text-muted">{activity.type === 'emergency' ? 'Emergency access' : 'Appointment access'} · {activity.openedCount} record(s)</p><p className="mt-1 text-xs text-muted">{when(activity.startedAt)}</p></div>)}</div>}</Card>
+    <Card className="mt-5"><div className="flex items-center justify-between gap-3"><div><h2 className="font-display text-lg font-bold text-navy">Recent activity</h2><p className="text-sm text-muted">Authorized access history for your CareLink record.</p></div><Link className="b-link" to={`${root}/activity`}>View all activity</Link></div>{!activity.data ? <div className="mt-3">{activity.isLoading ? <p role="status" className="text-sm text-muted">Loading access history…</p> : <div role="alert" className="text-sm text-danger">Access history is unavailable. <button className="b-link" onClick={() => void activity.refetch()}>Try again</button></div>}</div> : activity.data.length === 0 ? <p className="mt-3 text-sm text-muted">No recent access activity.</p> : <div className="mt-3 grid gap-3 sm:grid-cols-2">{activity.data.slice(0, 2).map(item => <div key={item.id} className={`rounded-control border border-line p-3 ${item.type === 'emergency' ? 'border-l-4 border-l-rose-600' : ''}`}><p className="font-semibold text-navy">{item.doctor} · {item.organization}</p><p className="mt-1 text-sm text-muted">{accessTypeLabel(item.type)} · {item.openedCount} audited record-detail read(s)</p><p className="mt-1 text-xs text-muted">{when(item.startedAt)}</p></div>)}</div>}</Card>
   </>
 }
 
@@ -317,7 +322,7 @@ function ActivityPage() {
     document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView({ block: 'center' })
   }, [query.data])
   if (!query.data) return <StateMessage loading={query.isLoading} error={query.error} retry={() => void query.refetch()} />
-  return <><PageTitle title="Who accessed my record" subtitle="Review access activity for your CareLink record." /><div className="mb-4 flex flex-wrap items-center gap-3"><button type="button" className="b-button b-button-secondary" disabled={!query.data.length} onClick={() => { downloadPatientActivityCsv(query.data ?? [], localDateInputValue()); setExportMessage('Your activity CSV was prepared from the data currently available to your patient account.') }}>Download my activity</button>{exportMessage && <p role="status" className="text-sm text-teal">{exportMessage}</p>}</div><Card><div className="divide-y divide-line">{query.data.length === 0 ? <p className="py-4 text-sm text-muted">No access activity yet.</p> : query.data.map(item => <div id={item.id} key={item.id} className={`flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between ${item.type === 'emergency' ? 'border-l-4 border-l-rose-600 pl-4' : ''}`}><div><p className="font-semibold text-navy">{item.doctor} · {item.organization}</p><p className="text-sm text-muted">{item.type === 'emergency' ? 'Emergency access' : 'Appointment access'} · {item.openedCount} record(s) opened</p></div><div className="text-sm text-muted">{when(item.startedAt)}{item.endedAt ? ` · ended ${new Intl.DateTimeFormat('en-PK',{timeStyle:'short',timeZone:'Asia/Karachi'}).format(new Date(item.endedAt))}` : ' · active'}</div></div>)}</div></Card></>
+  return <><PageTitle title="Who accessed my record" subtitle="Review access activity for your CareLink record." /><p className="mb-4 text-sm text-muted">The count shows audited record-detail reads during each access session. It does not measure time spent viewing or confirm that a person read every record.</p><div className="mb-4 flex flex-wrap items-center gap-3"><button type="button" className="b-button b-button-secondary" disabled={!query.data.length} onClick={() => { downloadPatientActivityCsv(query.data ?? [], localDateInputValue()); setExportMessage('Your activity CSV was prepared from the data currently available to your patient account.') }}>Download my activity</button>{exportMessage && <p role="status" className="text-sm text-teal">{exportMessage}</p>}</div><Card><div className="divide-y divide-line">{query.data.length === 0 ? <p className="py-4 text-sm text-muted">No access activity yet.</p> : query.data.map(item => <div id={item.id} key={item.id} className={`flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between ${item.type === 'emergency' ? 'border-l-4 border-l-rose-600 pl-4' : ''}`}><div><p className="font-semibold text-navy">{item.doctor} · {item.organization}</p><p className="text-sm text-muted">{accessTypeLabel(item.type)} · {item.openedCount} audited record-detail read(s)</p></div><div className="text-sm text-muted">{when(item.startedAt)}{item.endedAt ? ` · ended ${new Intl.DateTimeFormat('en-PK',{timeStyle:'short',timeZone:'Asia/Karachi'}).format(new Date(item.endedAt))}` : ' · active'}</div></div>)}</div></Card></>
 }
 
 function Inbox() {

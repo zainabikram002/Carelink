@@ -1,5 +1,50 @@
 # Module B progress
 
+## Phase 3.8R-B | Patient access history integration | 2026-12-22
+
+- Integrated A's focused Phase 3.8 activity service commit `83eff0d` as
+  local commit `2d1ea8e`. It adds the Portal-only `a_get_my_access_activity()`
+  adapter and proposed migration `20261222141000_a_patient_access_activity.sql`;
+  no client patient ID or direct audit-table read is used. Its handoff and SQL
+  test are included for A/Zayan's disposable verification.
+- The patient overview now reads through `api.patient.getAccessActivity()`
+  and displays the same server-authorized history as the activity page. Lookup,
+  appointment and emergency labels remain distinct. Both screens keep service
+  errors visible instead of treating failures as an empty history. Labels and
+  CSV explain that counts are audited record-detail reads, not proof of time
+  spent or bytes viewed. Existing session-replacement query clearing remains
+  in A's `SessionProvider`.
+- Lab report decisions still go through authenticated `b-lab-decision`; its
+  accept path retains storage orchestration. Lab and imaging are existing
+  `RecordType` values and the submission adapter/SQL accepts both. No clinical
+  DTO or report transport change was needed. Doctor attachment downloads remain
+  gated off.
+- Appointment navigation remains the existing C booking workspace. The
+  standalone booking suite passed 30/30. These are mock/service contract tests;
+  live notification delivery remains unverified.
+- Adult patient enrollment remains blocked pending A/Zayan confirmation of
+  adult age semantics, exact normalized identity and confirmed Auth boundary,
+  emergency-contact payload, authoritative consent-version names, and the
+  transaction/retry contract. The existing proposal names
+  `b_complete_patient_registration(uuid,bytea,jsonb,jsonb)` but is not approved
+  for an enabled live path. Minor/guardian registration remains disabled.
+  B's reserved migration range is `20261222142000`–`20261222142959`.
+- Verification after integration: typecheck passed; lint passed; Vitest passed
+  326/326 across 46 files; both Portal/Admin builds and 4/4 build-isolation
+  checks passed; booking Node tests passed 30/30. The browser test first hit
+  occupied 5173, then used isolated ports; Chrome completed the first case but
+  the second case stopped producing output and was interrupted. The default
+  Playwright Chromium executable is absent. Disposable PostgreSQL could not
+  initialize (`uv_os_get_passwd: ENOMEM`); SQL was not verified. Deno runtime
+  verification was not run. No hosted Supabase was contacted.
+- Runtime material for Zayan: A SQL migration/test are
+  `supabase/migrations/20261222141000_a_patient_access_activity.sql` and
+  `supabase/tests/a_patient_access_activity.sql`; B report decision transport
+  is `supabase/functions/b-lab-decision/index.ts` plus
+  `supabase/functions/b-lab-decision/storage-orchestration.ts`, reached from
+  `src/data/supabase/b.ts`. Verify both SQL and Edge behavior in disposable/local
+  tooling only.
+
 ## Phase 3.8B | Clean-baseline follow-up | 2026-12-22
 
 - Started `feature/phase38-b` from the verified combined baseline
