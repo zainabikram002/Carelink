@@ -1,0 +1,10 @@
+# Netlify package directory: apps/admin. Leave base at the repository root.
+[build]
+  command = "node scripts/netlify-env.mjs admin && npm run build:admin"
+  publish = "dist/admin"
+
+[build.environment]
+  NODE_VERSION = "24"
+  NPM_VERSION = "11"
+  VITE_DATA_MODE = "supabase"
+  VITE_LOCAL_MAILPIT = "false"
