@@ -1,7 +1,7 @@
 # Phase 3.7 | Combined A+B+C+D candidate
 
-**Coordinator:** Fatima (Module C and acting Module A).  
-**Disposition:** Ready for independent source review; HOLD for merge and release until missing checks and P0 services are resolved.  
+**Coordinator:** Fatima (Module C and acting Module A).
+**Disposition:** Ready for independent source review; HOLD for merge and release until missing checks and P0 services are resolved.
 **Environment:** isolated Linux Git checkout imported from Fatima's verified six-ref bundle, Node 24.24.0, npm 11.21.3, disposable embedded PostgreSQL 19. No hosted Supabase, deployment, push or merge into integration/team.
 
 ## Sources and reconciliation
