@@ -1,0 +1,71 @@
+// Combined local PostgreSQL rehearsal; no hosted configuration or credentials.
+// Run from the repository root after npm ci and npm ci in the booking test folder.
+import console from 'node:console'
+import process from 'node:process'
+import EmbeddedPostgres from '../src/areas/booking/backend/tests/node_modules/embedded-postgres/dist/index.js'
+import { readFile, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createServer } from 'node:net'
+import { randomUUID, createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { checkBookingRace } from '../supabase/tests/a_booking_race.mjs'
+import { checkDoctorReportRace } from '../supabase/tests/a_report_race.mjs'
+const port=await new Promise((resolve,reject)=>{const s=createServer();s.on('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});})
+const dir=await mkdtemp(join(tmpdir(),'carelink-phase37-combined-'))
+const pg=new EmbeddedPostgres({databaseDir:join(dir,'cluster'),port,user:'postgres',password:randomUUID(),persistent:false,autoRehydrateSymlinks:true,postgresFlags:['-h','127.0.0.1','-k',''],onLog:()=>{},onError:console.error})
+let client,started=false,inputs=0,passed=0,failed=0
+const extras=[]
+try {
+ await pg.initialise();await pg.start();started=true;client=pg.getPgClient('postgres','127.0.0.1');await client.connect()
+ console.log((await client.query('select version()')).rows[0].version)
+ const query=async path=>client.query((await readFile(path,'utf8')).replace(/^\uFEFF/,''))
+ const check=async path=>{try {await query(path);console.log('PASS',path);passed++}catch(e){console.error('FAIL',path,e.code,e.message,e.where??'');await client.query('rollback');failed++}}
+ await query('supabase/tests/local_bootstrap.sql')
+ await query('supabase/tests/local_job_stubs.sql')
+ const manifest=(await readFile('docs/PHASE37A_MIGRATION_REHEARSAL.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('","'))
+ for(const row of manifest){
+  const bytes=await readFile(row[4])
+  if(createHash('sha256').update(bytes).digest('hex')!==row[5]) throw Error('digest mismatch '+row[4])
+ }
+ for(const row of manifest.slice(0,25)){
+  await query(row[4]);inputs++;console.log('APPLIED',row[2])
+  if(inputs===1) await check('supabase/tests/000_core.sql')
+ }
+ await client.query(execFileSync(process.execPath,['scripts/stage-report-migrations.mjs'],{encoding:'utf8'}))
+ inputs+=8; console.log('APPLIED final eight inputs atomically; total',inputs)
+ await query('supabase/jobs/a_session_reaper.sql'); await query('supabase/jobs/a_session_reaper.sql')
+ for(const f of ['a_enrollment.sql','a_trusted_enrollment.sql','a_security.sql','20261219090500_b_patient_lab.sql','d_admin.sql','a_jobs.sql','a_booking_fixture.sql']) await check('supabase/tests/'+f)
+ console.log('RLS',(await client.query("select count(*)::int total,count(*) filter(where relrowsecurity)::int rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'")).rows[0])
+ const seed=execFileSync(process.execPath,['--experimental-strip-types','supabase/seed/prepare-a.mts','--local-sql'],{encoding:'utf8'})
+ // Only execute if emitted SQL is explicitly local and synthetic.
+ if (seed.includes('carelink_test.add_fictional_user')) {
+   await client.query(seed);await client.query(seed);await check('supabase/tests/a_seed.sql')
+   for(let i=0;i<2;i++){const c=pg.getPgClient('postgres','127.0.0.1');await c.connect();extras.push(c)}
+   await checkBookingRace(client,...extras);console.log('PASS combined booking contention');passed++
+   const {rows:[f]}=await client.query(`select a.id booking,a.patient_id, a.location_id,d.user_id doctor,p.user_id patient,u.email
+      from public.appointments a join public.doctors d on d.id=a.doctor_id
+      join public.patients p on p.id=a.patient_id join public.profiles u on u.id=d.user_id
+      where a.status='booked' and u.email='samira@carelink.invalid' order by a.created_at desc limit 1`)
+   if (!f) throw Error('No synthetic booking for attachment race')
+   const sid=randomUUID(), record=randomUUID(), attachment=randomUUID()
+   await client.query('insert into auth.sessions(id,user_id) values($1,$2)',[sid,f.doctor])
+   const {rows:[login]}=await client.query("select public.a_finish_login((public.a_begin_login($1,'portal','doctor')->>'attempt')::uuid,$2,$3) as result",[f.email,f.doctor,sid])
+   if(!login.result.ok) throw Error('Synthetic clinician login failed')
+   await client.query("insert into public.b_medical_records(id,patient_id,record_type,record_source,event_date,title,author_user_id,visibility,review_status) values($1,$2,'lab','patient_uploaded',now(),'Synthetic race report',$3,'shared','unreviewed')",[record,f.patient_id,f.patient])
+   await client.query("insert into public.b_record_attachments(id,storage_bucket,record_id,object_path,file_mime,file_bytes,file_sha256) values($1,'medical-files',$2,$3,'application/pdf',5,repeat('8',64))",[attachment,record,f.patient_id+'/fixture.pdf'])
+   await client.query("update carelink_private.a_doctor_report_gate set enabled=true")
+   try {
+     await client.query("begin;set local role authenticated")
+     await client.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:f.doctor,session_id:sid,role:'authenticated'})])
+     await client.query("select public.switch_role_context('doctor','hospital',$1)",[f.location_id])
+     const {rows:[grant]}=await client.query("select public.request_access($1,'appointment','Synthetic race',jsonb_build_object('type','hospital','id',$2::uuid)) as result",[f.booking,f.location_id])
+     const {rows:[prepared]}=await client.query("select public.b_get_my_attachment_location($1,$2,$3) as result",[attachment,grant.result.id,f.location_id])
+     await client.query('commit')
+     await checkDoctorReportRace(client,...extras,prepared.result.ticket)
+     console.log('PASS doctor ticket consumption and confirmation contention');passed++
+   } finally {await client.query('rollback');await client.query('update carelink_private.a_doctor_report_gate set enabled=false')}
+   console.log('Default-off gate preserved',(await client.query('select enabled from carelink_private.a_doctor_report_gate')).rows[0])
+ } else { throw Error('Expected local synthetic seed SQL; no race tests executed') }
+} catch(e){console.error('REHEARSAL STOPPED',e.code??'',e.message);failed++}
+finally {console.log('COUNTS',JSON.stringify({inputs,passed,failed}));for(const c of extras)await c.end().catch(()=>{});if(client)await client.end().catch(()=>{});if(started)await pg.stop().catch(()=>{});await rm(dir,{recursive:true,force:true}); if(failed)process.exitCode=1}
