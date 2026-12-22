@@ -789,3 +789,27 @@ Review-ready for this C increment; full P0 release remains blocked by A/B
 enrollment and emergency services, canonical allergies, fictional prescription
 eligibility, file transport approval, ICD catalogue and combined branch review.
 No hosted migration, deploy, push, or shared integration merge here.
+
+## Phase 3.8RC — confirmed doctor enrollment continuation
+
+Based on `0661bde220f86b6ac599c45023503850de2bdfd8`.
+C has prepared the post-confirmation doctor enrollment form and adapter:
+the verified email and canonical phone are read-only, credentials never
+enter the evidence payload, and switching account, login or identity clears
+entered details and selected files. The C adapter rechecks confirmed context
+before staging, before grant consumption, and before exposing a pending
+receipt. It validates the approved hospital directory snapshot and all
+three evidence files without inventing a new authentication or approval
+system. This is a C-local proposed continuation, not an enabled live route.
+The old photo-only proposal in the onboarding handoff is superseded by
+the agreed professional number, licence, degree and photo requirements.
+
+Actual verification: strict TypeScript, ESLint, 342/342 Vitest (48 files),
+126/126 doctor/booking Node, both production builds, 4/4 artifact assertions
+and 2/2 strict site isolation passed. A test-only tuple typing error was
+corrected before the successful full rerun. The existing Tailwind warning
+remains. No SQL changed; SQL, browser and hosted verification were not rerun
+for this increment. All tests used fictional data and local simulations.
+See ONBOARDING_INTEGRATION.md for A's confirmed Auth/identity getter, safe
+directory and enrollment activation dependency. No public live enrollment
+or doctor download flag changed; no hosted operation, push or shared merge.

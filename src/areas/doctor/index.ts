@@ -17,7 +17,7 @@ export { openBookedAppointment, createScopedClinicalPort } from './backend/share
 export { useDoctorNotifications, DoctorNotificationBell, DoctorNotifications } from './pages/Notifications'
 export { createSharedDoctorProfilePort } from './backend/shared-profile-port'
 export { createSharedEmergencyPort } from './backend/shared-emergency-port'
-export { createDoctorRegistration, type EnrollmentService, type DoctorEvidenceInput } from './backend/onboarding-port'
+export { createDoctorRegistration, createConfirmedDoctorRegistration, type ConfirmedDoctorIdentity, type RegisterConfirmedDoctor, type EnrollmentService, type DoctorEvidenceInput } from './backend/onboarding-port'
 export { createScopedPatientReads } from './backend/shared-workplace-port'
 
 export { createScopedAppointmentReportFiles } from './backend/shared-workplace-port'

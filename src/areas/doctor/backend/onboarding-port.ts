@@ -1,5 +1,5 @@
-import { receiptIsPending } from "../onboarding.ts";
-import type { ClinicApplication, DoctorProfile, DoctorRegistrationInput, HospitalChoice, RegistrationReceipt } from "../onboarding.ts";
+import { professionalRegistrationErrors, receiptIsPending } from "../onboarding.ts";
+import type { ClinicApplication, DoctorProfile, DoctorProfessionalRegistrationInput, DoctorRegistrationInput, HospitalChoice, RegistrationReceipt } from "../onboarding.ts";
 import type { RpcTransport } from "../../booking/backend/rpc.ts";
 
 // A's public registration workflow supplies this function. It handles Auth,
@@ -59,7 +59,7 @@ export interface EnrollmentService {
   complete(payload:EnrollmentPayload):Promise<RegistrationReceipt>;
 }
 
-export function createDoctorRegistration(service:EnrollmentService):RegisterDoctor {
+function enrollmentRegistration(service:EnrollmentService, checkIdentity?:()=>Promise<void>):(input:DoctorProfessionalRegistrationInput & {phone:string})=>Promise<RegistrationReceipt> {
   return async input=>{
     const {workplace,qualification,specialty,yearsExperience,verificationConsent}=input;
     if(verificationConsent!==true || !input.registrationNumber.trim() || !input.fullName.trim() ||
@@ -75,6 +75,7 @@ export function createDoctorRegistration(service:EnrollmentService):RegisterDoct
       yearsExperience:Number(yearsExperience), verificationConsent, workplace,
       ...(workplace==="hospital"?{hospitalId:input.hospitalId,department:input.department.trim()}:{})
     };
+    if(checkIdentity)await checkIdentity();
     const {enrollmentId}=await service.stage({
       ...professional, registrationNumber:input.registrationNumber.trim().toUpperCase(),
       fullName:input.fullName.trim(), phone:input.phone.trim(),
@@ -82,10 +83,49 @@ export function createDoctorRegistration(service:EnrollmentService):RegisterDoct
     });
     if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(enrollmentId))
       throw new Error("REGISTRATION_NOT_CONFIRMED");
+    if(checkIdentity)await checkIdentity();
     const result=await service.complete({
       enrollmentId, ...professional
     });
+    if(checkIdentity)await checkIdentity();
     if(!receiptIsPending(result,workplace)) throw new Error("REGISTRATION_NOT_CONFIRMED");
     return {licenceStatus:result.licenceStatus,affiliationStatus:result.affiliationStatus};
+  };
+}
+
+// Legacy mock form adapter. Live enrollment uses the confirmed-identity continuation.
+export function createDoctorRegistration(service:EnrollmentService):RegisterDoctor {
+  return enrollmentRegistration(service);
+}
+
+// A must derive these values from a freshly confirmed Auth identity and its
+// login context. No token, password or client-supplied identity proof is accepted.
+// This is a frontend stale-context guard, not a replacement for server authorization.
+export type ConfirmedDoctorIdentity = Readonly<{ userId:string; loginId:string; email:string; phone:string }>;
+export type RegisterConfirmedDoctor = (input:DoctorProfessionalRegistrationInput)=>Promise<RegistrationReceipt>;
+export function validConfirmedDoctorIdentity(identity:ConfirmedDoctorIdentity){
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(identity.userId) &&
+    typeof identity.loginId==="string" && !!identity.loginId.trim() &&
+    typeof identity.email==="string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.email) && identity.email.length<=254 &&
+    /^\+[1-9]\d{7,14}$/.test(identity.phone);
+}
+export function createConfirmedDoctorRegistration(service:EnrollmentService,
+  expected:ConfirmedDoctorIdentity, getConfirmedIdentity:()=>Promise<ConfirmedDoctorIdentity|null>, hospitals:HospitalChoice[]):RegisterConfirmedDoctor {
+  const identity={...expected};
+  const directory=hospitals.map(h=>({...h}));
+  async function checkIdentity(){
+    const current=await getConfirmedIdentity();
+    if(!validConfirmedDoctorIdentity(identity)||!current||!validConfirmedDoctorIdentity(current)||
+      current.userId!==identity.userId||current.loginId!==identity.loginId||
+      current.email!==identity.email||current.phone!==identity.phone)throw new Error("REGISTRATION_CONTEXT_CHANGED");
+  }
+  const register=enrollmentRegistration(service,checkIdentity);
+  return async input=>{
+    // The read-only verified phone is injected, not taken from form data.
+    const full={...input,email:identity.email,phone:identity.phone};
+    // This verified directory snapshot is for input validation only; A rechecks eligibility server-side.
+    if(professionalRegistrationErrors(full,input.documents,input.verificationConsent,directory).length)
+      throw new Error("VALIDATION_FAILED");
+    return register(full);
   };
 }

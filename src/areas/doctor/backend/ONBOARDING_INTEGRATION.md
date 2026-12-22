@@ -1,9 +1,9 @@
 # Doctor onboarding integration — C draft
 F5, F6: UI and C-owned profile, using A's account/verification flow and D's
-affiliation/clinic engine. Fatima requested the revised signup: no PMDC field
-and no licence/degree document uploads. Only a profile photo is required;
-private clinic registration is optional. This is a change from PRD v6 F5 and
-must be reconciled with the team's shared contract before integration.
+affiliation/clinic engine. The approved registration contract requires PMDC/
+professional registration number, licence evidence, degree evidence and profile
+photo. Private clinic registration is optional. Earlier photo-only proposals
+are superseded by the agreed F5 evidence contract.
 Do not create a new Auth system or approval engine.
 
 ## Frontend
@@ -11,8 +11,7 @@ Do not create a new Auth system or approval engine.
   hospital directory (active participating hospital UUIDs and names), not
   arbitrary user-entered organization IDs; register callback from A's trusted
   signup workflow; route back to sign-in after successful registration.
-- Local screen validation is convenience only. Uses a 10 MB upload cap for the
-  only file, a JPG/PNG profile photo. Server must inspect magic bytes,
+- Local screen validation is convenience only. Uses a 10 MB cap per file: JPG/PNG profile photo and PDF/JPG/PNG licence and degree evidence. Server must inspect magic bytes,
   verify file size, scan/quarantine, enforce ownership and avoid public storage. Use fictional samples only during mock testing.
 - DoctorProfessionalProfile at /app/doctor/profile, with view="clinic" at
   /app/doctor/clinic, in the existing doctor shell, including pending doctors
@@ -38,22 +37,22 @@ write doctor privileges.
 1. A validates public signup, handles email/account verification, rate limits,
    abuse controls, and secure Auth creation using the approved shared service.
    Password goes to Auth, never into a profile/RPC/database payload or logs.
-2. A handles the private profile-photo upload and validation: size/magic bytes,
+2. A handles all three private evidence uploads and validation: size/magic bytes,
    upload ownership, file IDs, approved file path rules, quarantine checks,
    signed URL access only. Do not accept client storage paths or public URLs.
 3. Trusted service builds allowlisted payload (professional fields, selected
    hospital/department or independent, verificationConsent=true, server-issued
-   enrollment reference and validated profile-photo reference) and calls
+   enrollment reference and validated evidence references) and calls
    register_doctor(payload). No raw File objects, arbitrary approval/status
    fields, or plaintext passwords. Reconcile payload with A.
 4. Required internal bridge public.c_prepare_doctor_registration(jsonb) must
    use and consume the one-time validated enrollment grant, verify identity
-   and the photo reference, validate professional fields and canonical
+   and all evidence references, validate professional fields and canonical
    duplicate email/identity rules, check hospital status, create A's core doctor
    and role/profile with clinical privileges OFF and create a pending manual
    professional-verification item (existing licenceStatus contract name).
-   Do not require PMDC numbers or licence/degree files in this revised flow.
-   Manual professional verification must still use the team-approved evidence
+   Require the professional registration number and licence/degree/photo evidence.
+   Manual professional verification must use the team-approved evidence
    and review policy; a photo or self-declared qualification alone does not
    establish professional entitlement.
    For hospital signup, invoke the approved D workflow to create one pending
@@ -100,3 +99,32 @@ Live registration is still disabled in `PortalEntry`. Do not mount this service
 as a public signup substitute. A must first finish the confirmed Auth flow,
 private evidence checks, rate limiting, scanning/quarantine and cleanup; D must
 confirm review and the approved provider directory. C's mock remains mock-only.
+
+## Phase 3.8RC — confirmed identity continuation
+
+The exported `DoctorOnboarding` component now supports a separate confirmed
+identity mode instead of asking a confirmed Auth user to enter credentials
+again. The caller must supply A's verified identity (user ID, stable opaque
+login ID, confirmed email and canonical E.164 phone), the approved hospital
+directory, and `createConfirmedDoctorRegistration(service, identity,
+getConfirmedIdentity, hospitals)`. Do not supply a token as the login ID.
+The getter must freshly establish the same confirmed Auth/login context;
+return null on sign-out, unconfirmed identity or denial. A owns this source
+and its authorization. The new C-local type is proposed for owner review,
+not a frozen shared contract.
+
+The confirmed form renders email/phone read-only, does not render password
+fields, clears form and selected files on identity or login replacement, and
+sends only professional data and evidence. The adapter derives the phone
+from confirmed identity, validates the directory selection, and checks the
+identity before staging, before completion and before publishing the pending
+receipt. No user ID, login ID, email, password or raw token is forwarded in
+the staging/completion payloads. A's authenticated server-side authorization
+and one-use enrollment grant remain authoritative; a client recheck cannot
+undo a completion that already committed.
+
+Public live registration remains gated in PortalEntry; no route or server
+flag changed. A still needs to supply confirmed identity, a safe directory
+and enabled enrollment service only after its security checks (including
+rate limits, scanning and orphan cleanup); D owns approval. Do not activate
+live registration just because the component is available.
