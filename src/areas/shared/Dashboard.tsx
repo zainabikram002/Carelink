@@ -9,7 +9,9 @@ import { ToastProvider } from '../../ui/components'
 import { AdminApp } from '../admin/AdminApp'
 import { HospitalApp } from '../hospital/HospitalApp'
 import { DProvider } from './dContext'
-import { LiveAdmin } from './LiveAdmin'
+// A runtime role check alone still leaves Admin chunks in the Portal build.
+const LiveAdmin = import.meta.env.MODE === 'portal' ? null :
+  lazy(() => import('./LiveAdmin').then(module => ({default:module.LiveAdmin})))
 
 const Demo = import.meta.env.DEV ? lazy(async () => {
   const { dMock } = await import('../../data/mock/dashboards')
@@ -55,6 +57,6 @@ export function Dashboard() {
 function ScopedDashboard() {
   const [client] = useState(()=>new QueryClient({defaultOptions:{queries:{retry:false}}}))
   return <QueryClientProvider client={client}><ToastProvider><Suspense fallback={<p role="status">Loading workspace…</p>}>
-    {Demo && data.mode === 'mock' ? <Demo /> : <LiveAdmin />}
+    {Demo && data.mode === 'mock' ? <Demo /> : LiveAdmin ? <LiveAdmin /> : <p role="alert">Administration access unavailable.</p>}
   </Suspense></ToastProvider></QueryClientProvider>
 }

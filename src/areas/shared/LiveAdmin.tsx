@@ -1,8 +1,8 @@
-import { SlotCreator } from '../hospital/SlotCreator'
+import { Schedule } from '../hospital/Schedule'
 import { Directory } from '../admin/Directory'
 import { useState, useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useSession } from '../../auth/SessionProvider'
 import { api, listAdminQueue, watchEmergencies } from '../../data'
 import type { QueueRow } from '../../data'
@@ -11,23 +11,32 @@ import { Button, Input, SidebarLayout, StatCard, useToast } from '../../ui/compo
 import { fmtDateTime } from '../../ui/format'
 import { allowedDecisions, NOTE_REQUIRED } from './affiliationMachine'
 
-function useAction() {
+function useAction(onSaved?:()=>void) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
-    onSuccess: () => client.invalidateQueries({queryKey:['admin']}),
+    onSuccess: async () => {
+      // A successful refetch may remove this row and its mutation observer.
+      onSaved?.()
+      await client.invalidateQueries({queryKey:['admin']})
+    },
   })
 }
 
 function Review({row}: {row: QueueRow}) {
   const [note,setNote] = useState('')
-  const change = useAction()
+  const toast = useToast()
+  const change = useAction(()=>{
+    setNote('')
+    toast.show('Review saved.')
+  })
   function decide(decision: AffiliationDecision) {
     const {kind,id} = row
-    if (kind === 'affiliation') return api.affiliations.reviewAffiliation(id,decision,note)
-    if (kind === 'clinic') return api.affiliations.reviewClinicApplication(id,decision,note)
+    const reason = note.trim()
+    if (kind === 'affiliation') return api.affiliations.reviewAffiliation(id,decision,reason)
+    if (kind === 'clinic') return api.affiliations.reviewClinicApplication(id,decision,reason)
     if (decision === 'approve' || decision === 'reject' || decision === 'request_info')
-      return api.verification.reviewVerification(kind,id,decision,note)
+      return api.verification.reviewVerification(kind,id,decision,reason)
     throw new Error('Invalid decision')
   }
   const waiting = row.invitation && row.status === 'pending'
@@ -37,13 +46,13 @@ function Review({row}: {row: QueueRow}) {
     <p>{row.registration} {fmtDateTime(row.createdAt)} · {row.status.replace('_',' ')}</p>
     {row.registration && row.licence !== 'approved' && <p className="text-warn-ink">Licence unverified. Approval alone does not grant access.</p>}
     {waiting ? <p>Waiting for the doctor to accept.</p> : row.status !== 'info_requested' && <>
-      <Input aria-label={'Review note for '+row.name} placeholder="Reason for decision" value={note} onChange={e=>setNote(e.target.value)} />
+      <Input maxLength={1000} aria-label={'Review note for '+row.name} placeholder="Reason for decision" value={note} onChange={e=>setNote(e.target.value)} />
       <div className="flex gap-2 flex-wrap">{allowedDecisions(row.status).map(d =>
         <Button key={d} disabled={change.isPending || (NOTE_REQUIRED.includes(d) && !note.trim())}
           onClick={()=>change.mutate(()=>decide(d))}>{d.replace('_',' ')}</Button>)}</div>
     </>}
     {row.status==='info_requested' && <p>Waiting for more information.</p>}
-    {change.error && <p role="alert">{change.error.message}</p>}
+    {change.error && <p role="alert">Review could not be saved. Check the decision and try again.</p>}
   </article>
 }
 
@@ -67,8 +76,8 @@ function Audit({scope}:{scope:string}) {
   const log = useQuery({queryKey:['admin',scope,'log'],queryFn:()=>api.audit.verifyAuditChain(null,null)})
   return <div className="space-y-4 min-w-0 [overflow-wrap:anywhere]">
     <h2 className="font-bold">Emergency monitoring · refreshes every five seconds</h2>
-    {events.isLoading && <p>Loading events…</p>}
-    {events.data?.length===0 && <p>No emergency events.</p>}
+    {events.isLoading && <p role="status">Loading events…</p>}
+    {!events.error && events.data?.length===0 && <p>No emergency events.</p>}
     {change.isSuccess && <p role="status">Review saved.</p>}
     {!events.error && events.data?.map(e=><article className={'border rounded-card p-4 space-y-2 '+(e.status==='awaiting_review'?'border-danger bg-danger-soft':'border-line bg-white')} key={e.id}>
       <p>{e.patientMaskedId} · {fmtDateTime(e.openedAt)} · {e.status}</p>
@@ -83,9 +92,14 @@ function Audit({scope}:{scope:string}) {
     <h2 className="font-bold">Audit log</h2>
     <Button loading={log.isFetching} onClick={()=>void log.refetch()}>Verify now</Button>
     {log.data && !log.isError && <p role="status">{log.data.intact?'Log Verified':'Log Integrity Failed · '+log.data.firstBrokenId}</p>}
-    {[events,activity,log,change].map((q,i)=>q.error && <p role="alert" key={i}>{q.error.message}</p>)}
+    {events.error && <div role="alert">Emergency feed unavailable. <Button onClick={()=>void events.refetch()}>Retry feed</Button></div>}
+    {activity.error && <div role="alert">Audit activity unavailable. <Button onClick={()=>void activity.refetch()}>Retry activity</Button></div>}
+    {log.error && <p role="alert">Verification unavailable. Select Verify now to retry.</p>}
+    {change.error && <p role="alert">Review could not be saved. Check your access and try again.</p>}
     <Input type="search" aria-label="Search actions" placeholder="Search audit actions" value={filter} onChange={e=>setFilter(e.target.value)}/>
-    {activity.data?.length===0 && <p>No activity.</p>}
+    {activity.isLoading && <p role="status">Loading audit activity…</p>}
+    {!activity.error && !!activity.data?.length && !activity.data.some(a=>a.action.toLowerCase().includes(filter.toLowerCase())) && <p>No matching actions.</p>}
+    {!activity.error && activity.data?.length===0 && <p>No activity.</p>}
     {!activity.error && activity.data?.filter(a=>a.action.toLowerCase().includes(filter.toLowerCase())).map(a=><p key={a.id}>{fmtDateTime(a.createdAt)} · {a.action}</p>)}
   </div>
 }
@@ -105,22 +119,33 @@ export function LiveAdmin() {
     {to:root+(hospital?'/affiliations':'/verification'),label:hospital?'Doctor affiliations':'Verification queue'},
     ...(hospital?[{to:'/hospital/schedules',label:'Schedules and bookings'}]:[{to:'/admin/hospital',label:'Hospitals'},{to:'/admin/laboratory',label:'Laboratories'},
       {to:'/admin/people',label:'People and access'},{to:'/admin/audit',label:'Audit and emergency review'},
-      {to:'/admin/flags',label:'Security flags'}]),
+      {to:'/admin/flags',label:'Security flags'},{to:'/admin/policies',label:'Policies'}]),
   ]
-  const path = useLocation().pathname
+  const path = useLocation().pathname.replace(/\/+$/, '') || '/'
   const [email,setEmail] = useState('')
   const invite = useAction()
-  const stats = useQuery({queryKey:['admin',scope,'stats'],queryFn:hospital?api.admin.getHospitalStats:api.admin.getPlatformStats})
-  const queue = useQuery({queryKey:['admin',scope,'queue'],queryFn:listAdminQueue,enabled:path===nav[1]?.to || (hospital && path==='/hospital/schedules')})
+  const stats = useQuery({queryKey:['admin',scope,'stats'],enabled:path===root,queryFn:hospital?api.admin.getHospitalStats:api.admin.getPlatformStats})
+  const queue = useQuery({queryKey:['admin',scope,'queue'],queryFn:listAdminQueue,refetchInterval:30000,enabled:path===nav[1]?.to || (hospital && (path==='/hospital/schedules'||path===root))})
+  const [params,setParams] = useSearchParams()
+  const requested = params.get('kind')
+  const kind = requested==='hospital'||requested==='clinic'||requested==='laboratory'?requested:'doctor'
+  const rows = queue.data?.filter(row=>row.kind===(hospital?'affiliation':kind))
+  if(!hospital && path==='/admin/hospitals') return <Navigate replace to="/admin/hospital"/>
   const title = hospital?'Hospital Admin':'CareLink Admin'
   return <SidebarLayout nav={nav} title={title} user={title} roleLabel={title}
     switchItems={[{label:title,current:true,authorised:true,href:root}]} onSignOut={()=>void signOut()}>
     <div className="space-y-4 min-w-0 [overflow-wrap:anywhere]">
       <h1 className="font-display text-2xl font-bold">{nav.find(n=>n.to===path)?.label??'Page unavailable'}</h1>
+      {!nav.some(n=>n.to===path) && <p role="alert">This page is unavailable. <Link className="underline" to={root}>Return to overview</Link></p>}
+      {!hospital && path==='/admin/policies' && <section className="space-y-2 rounded-card border border-line bg-white p-5">
+        <h2 className="font-bold">Policy editing unavailable</h2>
+        <p>Session duration, emergency limits, upload limits and sign-in lockouts require verified settings and password confirmation. No changes can be made here.</p>
+      </section>}
       {path===root && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {stats.isLoading && <p>Loading…</p>}
-        {stats.error && <p role="alert">{stats.error.message}</p>}
-        {Object.entries(stats.data??{}).map(([k,v])=><StatCard key={k} label={k} value={v}/>)}
+        {stats.isLoading && <p role="status">Loading…</p>}
+        {stats.error && <div role="alert">Overview unavailable. <Button onClick={()=>void stats.refetch()}>Retry</Button></div>}
+        {stats.data && !stats.error && !Object.keys(stats.data).length && <p>No statistics available.</p>}
+        {!stats.error && Object.entries(stats.data??{}).map(([k,v])=><StatCard key={k} label={k.replaceAll('_',' ')} value={v}/>)}
       </div>}
       {path===nav[1]?.to && <>
         {hospital && <form className="flex flex-wrap gap-2" onSubmit={e=>{
@@ -130,23 +155,23 @@ export function LiveAdmin() {
           <Input type="email" required aria-label="Doctor email" placeholder="Doctor email" value={email} onChange={e=>setEmail(e.target.value)}/>
           <Button loading={invite.isPending} type="submit">Invite</Button>
         </form>}
-        {invite.error && <p role="alert">{invite.error.message}</p>}
+        {invite.error && <p role="alert">Invitation could not be sent. Check the email and your access.</p>}
         {invite.isSuccess && <p role="status">Invitation sent.</p>}
-        {queue.isLoading && <p>Loading queue…</p>}
-        {queue.error && <p role="alert">{queue.error.message}</p>}
-        {queue.data?.length===0 && <p>Queue is empty.</p>}
-        {!queue.error && queue.data?.map(row=><Review row={row} key={row.id+row.status}/>)}
+        {!hospital && <div role="group" aria-label="Verification type" className="flex flex-wrap gap-2">
+          {([['doctor','Doctors'],['hospital','Hospitals'],['laboratory','Laboratories'],['clinic','Private clinics']] as const).map(([key,label])=>
+            <Button key={key} aria-pressed={kind===key} variant={kind===key?'primary':'secondary'} onClick={()=>setParams({kind:key})}>{label}</Button>)}
+        </div>}
+        {!hospital && (kind==='doctor'||kind==='clinic') && <p className="text-sm text-muted">
+          Professional evidence preview is unavailable. Defer decisions that require document checks.</p>}
+        {queue.isLoading && <p role="status">Loading queue…</p>}
+        {queue.error && <div role="alert">Queue unavailable. <Button onClick={()=>void queue.refetch()}>Retry</Button></div>}
+        {!queue.error && rows?.length===0 && <p>Queue is empty.</p>}
+        {!queue.error && rows?.map(row=><Review row={row} key={row.id+row.status}/>)}
       </>}
-      {hospital && path==='/hospital/schedules' && a.ctxId && <>
-        <p>Existing bookings and slot changes require the hospital schedule service.</p>
+      {hospital && (path==='/hospital/schedules'||path===root) && <>
         {queue.isLoading && <p role="status">Loading doctors…</p>}
-        {queue.error && <p role="alert">{queue.error.message}</p>}
-        {queue.data && !queue.data.some(eligible) && <p>No verified affiliated doctors.</p>}
-        {!queue.error && queue.data?.filter(eligible).map(row=>
-          <article key={row.id} className="rounded-card border border-line bg-white p-4 space-y-3">
-            <h2 className="font-bold">{row.name} · {row.registration}</h2>
-            <SlotCreator doctorId={row.doctorId} hospitalId={a.ctxId!} manage={api.booking.manageHospitalSlots}/>
-          </article>)}
+        {queue.isError ? <div role="alert">Doctor list unavailable. <Button onClick={()=>void queue.refetch()}>Retry</Button></div> :
+          queue.data && <Schedule summary={path===root} doctors={queue.data.filter(eligible).map(row=>({id:row.doctorId,name:row.name}))}/>}
       </>}
       {!hospital && path==='/admin/audit' && <Audit scope={scope}/>}
       {!hospital && (["hospital","laboratory","people","flags"] as const).map(section=>path==="/admin/"+section && <Directory section={section} key={section} scope={scope}/>)}

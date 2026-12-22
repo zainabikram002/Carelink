@@ -1,5 +1,50 @@
 # Ayesha · Module D · integration review
 
+## Phase 3.7D · Feature review ready, combined release blocked
+
+Started from c0d8f79. Existing Escape and focus handling passed before changes. Added Main Admin keyboard coverage and Manrope assertions, applied shared heading typography, gated the D shell demo label and improved permission, audit and feed feedback. Reviewed loading, empty, error and denial states. No A auth, shared composition, C booking or checker changes.
+
+Local checks passed strict TypeScript, lint, 264 Vitest (67 D also run separately), 11 mock D browser cases, 2 intercepted D browser cases, both builds, 2 stock artifact checks and 4 offline release checks. Both local production sign-ins showed no demo label or demo credentials. No hosted testing. Both strict gates failed. Portal contains Platform oversight via src/auth/SignIn.tsx and src/i18n/en.json. Admin includes data/supabase/chart-signals.ts via src/data/supabase/index.ts. No flagged D screen modules remain. Zayan to integrate site-specific resources and factories while preserving Portal chart protection.
+
+P0 scheduling is locally verified with mock and intercepted traffic (see ROUTES_D.md). Security flags and investigation notes are wired but require live permission testing. Organization status, case-bound evidence and reauthenticated policy writes need A's approved interfaces. A/C own persistent hospital notifications. Repeat strict checks and browser tests on Zayan's combined candidate.
+
+## Phase 3.6R-D continuation · Local review handoff · BLOCKED
+
+Tested candidate 124eeddd84b99b3a0b8cc03b2dc4daf27818e011 includes the combined bb0cf4f baseline and D's local commits. No newer combined candidate or published A handoff was available. Published A still ends at 95cb1a5. See ROUTES_D.md for the questions to resolve before enabling evidence, policy writes, organization status or durable hospital notifications. The new SQL tests enforce a metadata allow-list in both verification queues. These checks cannot prove authorization for an unavailable file service. No evidence endpoint was assumed or called.
+
+The intercepted scheduling case waited for the automatic refresh without a click, confirmed a doctor outcome removed the cancellation action, verified masking and cancellation, then checked that Hospital Admin cannot enter Main Admin verification. This is a foreground update, not background delivery.
+
+Local Node 24 and Chromium results: strict types, lint, Vitest 264, both builds and 2 existing artifact checks passed. npm run test:team -- --candidate passed 265 Vitest including the extra fixture, 110 Node tests, strict types, A/C port and builds. Mock browser 29, intercepted setup 7 and release 4 passed. Disposable PostgreSQL passed D and A tests, 41/41 RLS and booking contention. No hosted verification.
+
+The original strict checker is byte-identical to 295c2d7. Both gates still fail. The Portal contains Platform oversight. Administration contains data/supabase/chart-signals.ts and both revision and signal markers. Portal retains the complete chart signal implementation. A owns both remaining fixes. Re-run the checks on A's combined candidate before release.
+
+## Phase 3.6R-D · Local only · BLOCKED
+
+Baseline bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6 and previous local commit 295c2d7394fc2bc65b26c198d06b1060f6e9e266 preserved. Published A 95cb1a5 and C 39a44bc did not contain new interface or ownership approvals. Integration questions are in ROUTES_D.md. No shared authentication or data composition edits.
+
+D separated route imports at each app entry (f270dc5), retained existing guards, fixed disappearing review confirmations, added queue retries, directory filtering and a non-editable policy status page (d3389d1). No evidence, policy or organization status mutations were invented. The new remote-outcome test simulates C metadata and verifies refresh feedback, masking and cancellation. A second intercepted case checks verification, failed and successful suspension confirmation, reactivation and laboratory assignment. No persistent delivery or hosted verification claimed.
+
+Local npm run check passed types, ESLint, 264 Vitest tests, independent builds and two existing artifact tests. Chromium mock e2e passed 29 including 10 D cases and the 320px keyboard scenario. Intercepted setup passed 7. Release checks passed 4. No SQL changes or new database run.
+
+Unchanged node scripts/check-carelink-sites.mjs failed both site assertions. Portal has zero flagged modules but shared SignIn still includes Platform oversight. Admin dropped from 41 flagged modules to one, data/supabase/chart-signals.ts. A must separate the shared sign-in resources and chart adapter factory or authorize the scoped edits. Repeat both gates and browser tests after coordination. No merge, push or deployment.
+
+## Phase 3.6D · Local build · BLOCKED
+
+Fast-forwarded clean feature/admin-portals from 2031947 to verified integration/team bb0cf4f0f88474a4ff35a02f4e9d197f769c5ac6. No conflicts. Local commits 2c2ec14 and b078af3. No push, deployment, hosted data change, shared auth edit, contract edit or migration change.
+
+- The live and mock hospital routes now use C's hospitalSchedule for verified doctor slots, masked bookings, edits, deletion, cancellation with a required reason, counts and a scoped on-screen refresh notice. See ROUTES_D.md for timing and tenancy. Demo sign-ins do not synchronize between websites.
+- Added verification category filtering, organization links, action feedback, directory retry and denial handling. Existing A APIs handle personal suspension with password confirmation, reactivation and staff assignment. Emergency activity remains masked. Improved mobile navigation focus, Escape and table scrolling.
+- Strict isolation remains blocked. D's live dashboard and emergency subscription are gated out of Portal. node scripts/check-carelink-sites.mjs failed both builds under the stricter criteria. Portal has zero flagged modules but still includes shared sign-in text “Platform oversight”. Admin has 41 flagged modules plus chart markers and patient UI text. These are compiled code findings. Guard tests and local RLS checks passed. Agree ownership with Zayan before changing mountAccess, auth translations or Supabase composition. Split by build site, retain A's guards and C's hospital adapter. Do not weaken the regression check.
+- A/C need an authorized hospital event for background notification and agreement on refresh costs. A needs to provide scoped professional evidence preview with C, organization status operations, settings read and action-bound password reauthentication. The Module D updatePlatformSetting contract is pending. No matching deployed implementation was tested. Do not reuse suspension proof or invent policy keys. Confirm policy enforcement with A and upload limits with B. B should verify patient appointment and lab handoffs. Keep P1/P2 and AI gated.
+
+### Evidence on local code b078af3
+
+Node 24, Linux, Chromium, fictional data. npm ci --offline and npm ls passed. npm run check passed strict TypeScript, ESLint, 264 Vitest tests, both builds and 2 existing artifact tests. Focused src/test plus hospital-schedule and module-c-adapter passed 81 tests, a subset. npm run test:team -- --candidate passed 265 Vitest including the extra patient fixture, 110 Node, A/C port and builds. npm run test:release passed 4 offline cases.
+
+Playwright with local mock Vite servers passed 28 cases including 9 D journeys. npm run test:setup -- --workers=1 passed 6 intercepted cases including schedule cancellation, masking and refreshed counts. Initial development runs found an unused import, lint globals and an ambiguous test time locator. Fixed and reran. Only the two stricter site gates remain red.
+
+Disposable PostgreSQL 16.16 passed 33 C groups including 500 competing schedule pairs. Combined local rehearsal applied 24 ordered migrations and the four C drafts in place. A/D assertions, 41/41 public tables with RLS and booking contention passed. Auth, storage metadata and scheduler were simulated. No hosted Supabase, Realtime latency, Netlify or cross-device delivery sign-off.
+
 ## Phase 3.2 — A+D ready for review
 
 Started at d3e06a7c7491812362791f96f975a6eb9d16a81f. Merge a867f74 brought approved integration/team 4a858620ea3cb716d5fff9fad1a8208b044dc6bc into feature/admin-portals. The only conflict was src/data/mock/index.ts. A's composer already passes both D arguments and owns session-bound B and the single C store. Kept it intact. src/data/index.ts combined both export sets automatically. Preserved D's admin-only Supabase adapter, frozen contracts and migration versions.

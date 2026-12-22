@@ -1,11 +1,14 @@
+import { ApiError } from '../../contract/errors'
 import { useSession } from '../../auth/SessionProvider'
+import { Link } from 'react-router-dom'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, listDirectory, suspendAccount, type Section, type DirectoryEntry } from '../../data'
-import { Button, Input } from '../../ui/components'
+import { Button, Input, useToast } from '../../ui/components'
 
 function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
   const client = useQueryClient()
+  const toast = useToast()
   const people = section==='people'
   const self = useSession().session?.active.userId === row.id
   const suspend = people && row.status==='active'
@@ -23,6 +26,7 @@ function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
     },
     onSuccess: async () => {
       setValue('')
+      toast.show(organization?'Staff assignment saved.':people?'Account status updated.':'Investigation note saved.')
       await client.invalidateQueries({queryKey:['admin']})
     },
   })
@@ -30,7 +34,10 @@ function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
   const enabled = organization ? row.verification==='approved' && row.status==='active' : people ? !self && ['active','suspended'].includes(row.status) : row.status!=='closed'
   return <article className="space-y-3 rounded-card border border-line bg-white p-4">
     <h2 className="font-bold">{row.name} · {row.status} {row.verification}</h2>
-    {enabled && <form className="flex flex-wrap items-end gap-3" onSubmit={e=>{
+    {organization && !enabled && <p>Staff assignment requires active, approved status.</p>}
+    {organization && <Link className="text-navy underline" to={'/admin/verification?kind='+section}>Open verification queue</Link>}
+    {people && self && <p>You cannot change your own account status.</p>}
+    {enabled && <form className="flex flex-wrap items-end gap-3 [&>label]:min-w-0 [&>label]:max-w-full" onSubmit={e=>{
       e.preventDefault()
       const form = new FormData(e.currentTarget)
       e.currentTarget.reset()
@@ -42,20 +49,30 @@ function Entry({row,section}:{row:DirectoryEntry;section:Section}) {
         {organization?'Assign staff':people?suspend?'Suspend':'Reactivate':'Save note'}
       </Button>
     </form>}
-    {save.error && <p role="alert">{save.error.message}</p>}
+    {save.error && <p role="alert">Changes could not be saved. Check your access and try again.</p>}
     {save.isSuccess && <p role="status">Saved.</p>}
   </article>
 }
 
 export function Directory({section,scope}:{section:Section;scope:string}) {
   const [search,setSearch] = useState('')
+  const [status,setStatus] = useState('')
   const list = useQuery({queryKey:['admin',scope,section],queryFn:()=>listDirectory!(section)})
-  const rows = list.data?.filter(r=>r.name.toLowerCase().includes(search.toLowerCase()))
+  const statuses = [...new Set(list.data?.map(row=>row.status))].sort()
+  const rows = list.data?.filter(r=>(!status || r.status===status) && r.name.toLowerCase().includes(search.trim().toLowerCase()))
   return <>
     <Input type="search" aria-label="Search directory" placeholder="Search" value={search} onChange={e=>setSearch(e.target.value)}/>
-    {list.isLoading && <p>Loading…</p>}
-    {list.error && <p role="alert">{list.error.message}</p>}
-    {rows?.length===0 && <p>No matches.</p>}
+    {!list.error && list.data && <label className="flex flex-wrap items-center gap-2">Status
+      <select className="rounded-control border border-line bg-white p-2" value={status} onChange={e=>setStatus(e.target.value)}>
+        <option value="">All statuses</option>
+        {[...new Set([...statuses,...(status?[status]:[])])].map(item=><option key={item}>{item}</option>)}
+      </select>
+    </label>}
+    {list.isLoading && <p role="status">Loading…</p>}
+    {list.error && <div role="alert"> {list.error instanceof ApiError && list.error.code === 'FORBIDDEN'
+      ? 'Directory access denied. Check your account permissions.'
+      : 'Directory unavailable.'} <Button onClick={()=>void list.refetch()}>Retry</Button></div>}
+    {!list.error && rows?.length===0 && <div role="status">{list.data?.length ? <>No matches. <Button onClick={()=>{setSearch('');setStatus('')}}>Clear filters</Button></> : 'No entries yet.'}</div>}
     {!list.error && rows?.map(row=><Entry key={row.id+row.status} row={row} section={section}/>)}
   </>
 }

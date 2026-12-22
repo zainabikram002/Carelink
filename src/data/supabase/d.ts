@@ -53,6 +53,8 @@ export const directory = (client:GetClient) => (section:Section) =>
   rpc<DirectoryEntry[]>(client,'d_directory',{section})
 
 export const watchEmergencies = (client:GetClient) => (refresh:()=>void) => {
+  // Never register a platform feed on the public website.
+  if (import.meta.env.MODE === 'portal') throw new ApiError('FORBIDDEN')
   const db=client()
   const channel=db.channel('admin-emergency-refresh')
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'d_feed_signal'},refresh)
