@@ -32,10 +32,11 @@ test('refreshes schedule and stats, pages by event and requires explicit acknowl
 test('switching workplaces drops the previous events and rejects mismatched results',async()=>{
   const {view,rerender,client}=setup()
   await screen.findByText('Mark read')
+  expect(client.getQueryData(['booking-updates','staff','first','first'])).toBeDefined()
   rerender(view('second'))
   expect(screen.queryByText(/Appointment booked/)).toBeNull()
   await screen.findByRole('alert')
-  await waitFor(()=>expect(client.getQueryData(['booking-updates','staff','first'])).toBeUndefined())
+  await waitFor(()=>expect(client.getQueryData(['booking-updates','staff','first','first'])).toBeUndefined())
 })
 test('denied acknowledgement conceals the list',async()=>{
   const {markRead,client}=setup()
@@ -43,5 +44,5 @@ test('denied acknowledgement conceals the list',async()=>{
   fireEvent.click(await screen.findByText('Mark read'))
   await screen.findByRole('alert')
   expect(screen.queryByText(/Appointment booked/)).toBeNull()
-  await waitFor(()=>expect(client.getQueryData(['booking-updates','staff','first'])).toBeUndefined())
+  await waitFor(()=>expect(client.getQueryData(['booking-updates','staff','first','first'])).toBeUndefined())
 })
