@@ -216,7 +216,7 @@ export function PatientExplainer({ record, onViewOriginalRecord }: { record: Pic
         <p className="ai-limitation"><Info size={19} aria-hidden="true"/>{limitation}</p>
       </div>
       <div className="ai-dialog-footer">
-        <p>Fictional demo · No medical records sent to the provider.</p>
+        <p>No medical records sent to the provider.</p>
         <button type="button" className="b-button b-button-secondary" onClick={() => { close(); onViewOriginalRecord() }}>View original record &amp; attachments</button>
       </div>
     </AccessibleActionDialog>}

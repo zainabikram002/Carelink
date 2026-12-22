@@ -19,7 +19,7 @@ export function assertAiScope(route:CareRoute,workplaceId:string,records:readonl
     visibleRecords(records,route,workplaceId,now).length!==records.length||
     new Set(records.map(r=>r.id)).size!==records.length||
     records.some(r=>!r.id||!r.title||!Number.isFinite(Date.parse(r.date))||!Object.hasOwn(sourceLabels,r.source)||
-      !["consultation","diagnosis","prescription","lab","upload"].includes(r.kind)))throw Error(aiUnavailable);
+      !["consultation","diagnosis","prescription","lab","imaging","upload"].includes(r.kind)))throw Error(aiUnavailable);
 }
 export function checkAiDetails(records:readonly SharedRecord[],details:readonly RecordDetail[],route:CareRoute,workplaceId:string,now:number){
   assertAiScope(route,workplaceId,records,now);

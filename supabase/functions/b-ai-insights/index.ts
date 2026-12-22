@@ -1,6 +1,9 @@
 import { createHandler, isLocalSupabase, readConfig } from './core.ts'
+import { createHostedHandler, hostedDependencies, readHostedConfig } from './hosted.ts'
 
-// Hosted instances remain disabled, even if a demo flag is accidentally set.
 const env = Deno.env.toObject()
-const config = isLocalSupabase(env) ? readConfig(env) : { enabled: false, provider: 'mock' as const }
-Deno.serve(createHandler(config))
+if (isLocalSupabase(env)) Deno.serve(createHandler(readConfig(env)))
+else {
+  const config=readHostedConfig(env)
+  Deno.serve(createHostedHandler(config,hostedDependencies(config,env.SUPABASE_URL??'',env.SUPABASE_ANON_KEY??'')))
+}

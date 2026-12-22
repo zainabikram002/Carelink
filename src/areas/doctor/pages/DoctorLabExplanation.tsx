@@ -5,6 +5,7 @@ import type { AuthorizedDetailLoader } from "../ai-scope.ts";
 import { appointmentAiAllowed, doctorAiScopeKey } from "../ai-scope.ts";
 import { readCheckedLabExplanation } from "../lab-explanation.ts";
 import type { LabExplanation } from "../lab-explanation.ts";
+import { hostedAiAvailable, organizeHostedReferences } from "../../ai-insights/hosted-client";
 import { labSection, ordered, organizeReferences, organizationLabel, type OrganizationSource } from "../../ai-insights/client";
 
 const styles={
@@ -24,14 +25,15 @@ function Explanation({record,route,workplaceId,load,mode="supabase"}:Props){
   const [failed,setFailed]=React.useState(false);
   const active=React.useRef(false),lock=React.useRef(false);
   React.useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
-  const allowed=mode==="mock"&&record.kind==="lab"&&appointmentAiAllowed(route,workplaceId);
+  const hosted=mode==="supabase"&&hostedAiAvailable();
+  const allowed=((import.meta.env.DEV&&mode==="mock")||hosted)&&record.kind==="lab"&&appointmentAiAllowed(route,workplaceId);
   async function explain(){
     if(!allowed||lock.current)return;
     lock.current=true;setBusy(true);setFailed(false);setRows(undefined);
     try{
       let source:OrganizationSource="mock";
       const result=await readCheckedLabExplanation(record,route,workplaceId,load,()=>active.current,Date.now,async rows=>{
-        const plan=await organizeReferences("doctor_lab_explanation",rows.map(row=>labSection(row.testName)));
+        const plan=await (hosted?organizeHostedReferences:organizeReferences)("doctor_lab_explanation",rows.map(row=>labSection(row.testName)));
         source=plan.generatedBy;
         return ordered(rows,plan);
       });

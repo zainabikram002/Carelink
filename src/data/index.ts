@@ -42,6 +42,7 @@ export const mockBooking = workspace?.booking
 export const watchChartSignals = live?.watchChartSignals
 export const readChartRevision = live?.readChartRevision
 export const clinicalRpc = live?.clinicalRpc
+export const aiPresentationOrder = site === 'portal' && import.meta.env.VITE_CARELINK_AI_HOSTED_ENABLED === 'true' && data.configured ? live?.aiPresentationOrder : undefined
 export const doctorReportTransport = site === 'portal' ? live?.doctorReportTransport : undefined
 export type { GetClient } from './supabase/client'
 export const bookingRpc = live?.bookingRpc

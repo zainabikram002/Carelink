@@ -66,12 +66,13 @@ export function validateDoctorSummary(value:unknown,request:DoctorSummaryRequest
 export async function createDoctorSummary(request:DoctorSummaryRequest,transport:DoctorSummaryTransport){
   return validateDoctorSummary(await transport.generate(request),request);
 }
-export async function generateCheckedDoctorOverview(route:CareRoute,workplaceId:string,records:readonly SharedRecord[],load:AuthorizedDetailLoader,transport:DoctorSummaryTransport,current:CurrentScope,clock=Date.now){
+export async function generateCheckedDoctorOverview(route:CareRoute,workplaceId:string,records:readonly SharedRecord[],load:AuthorizedDetailLoader,transport:DoctorSummaryTransport,current:CurrentScope,clock=Date.now,requireTransport=false){
   const first=await readAiDetails(route,workplaceId,records,load,current,clock);
   const request=prepareDoctorSummary({route,records,details:first},route,workplaceId,new Date(clock()));
   let fallback=false;
   let sections:ReturnType<typeof validateDoctorSummary>;
-  try{sections=await createDoctorSummary(request,transport);}catch{
+  try{sections=await createDoctorSummary(request,transport);}catch(error){
+    if(requireTransport)throw error;
     fallback=true;sections=validateDoctorSummary(deterministicDoctorSummary(request),request);
   }
   const second=await readAiDetails(route,workplaceId,records,load,current,clock);

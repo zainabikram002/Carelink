@@ -3,7 +3,7 @@
 export type AiTask = 'patient_lab_explanation'|'doctor_lab_explanation'|'patient_consultation_explanation'|'patient_medication_instructions'|'doctor_record_summary'
 export type OrganizationSource = 'mock'|'gemini'|'fallback'
 export type Plan = { order:number[]; generatedBy:OrganizationSource }
-const allowedSections = {
+export const allowedSections = {
   patient_lab_explanation: ['hemoglobin','white_blood_cells','platelets','other_test'],
   doctor_lab_explanation: ['hemoglobin','white_blood_cells','platelets','other_test'],
   patient_consultation_explanation: ['reason','findings','assessment','plan','medication','tests','follow_up'],

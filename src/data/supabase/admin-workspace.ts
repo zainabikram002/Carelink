@@ -20,6 +20,7 @@ export function createAdminWorkspace(url?: string, anonKey?: string) {
     watchChartSignals: undefined,
     readChartRevision: undefined,
     clinicalRpc: undefined,
+    aiPresentationOrder: undefined,
     doctorReportTransport: undefined,
     watchEmergencies: watchEmergencies(client),
     directory: directory(client),
