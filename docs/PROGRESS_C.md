@@ -743,3 +743,49 @@ failed at launch because this Linux environment lacks the Chromium binary;
 no browser assertions executed. New intercepted profile and updated chart
 privacy cases not run here. Windows browser verification remains required.
 No hosted database changes, deployment, P1/P2/AI or automatic merging.
+
+## Phase 3.8R-C — exact appointment-bound clinical actions
+
+Based on the published A/C branch tip
+`3f53e5e2c12e9b77db9a62a6d2213f264e5f1089`, with no teammate-branch merge.
+
+- Proposed additive C migration `20261222144100_c_appointment_clinical_actions.sql`
+  uses A's authoritative appointment grant and B's canonical record writer,
+  preserving roles, workplace, patient identity, visibility and audit. The
+  chart uses the exact session for consultation, diagnosis, report review
+  and medication reads; an old chart cannot silently use another grant.
+  Existing shared RPC signatures and applied migration sources are unchanged.
+- Private and cross-patient review targets are denied; original source
+  payload/attachments remain unchanged. A confirmed review refreshes the
+  clinical view; requests do not renew inactivity. The Portal has no legacy
+  fallback if the proposed migration is missing.
+- The chart cannot extend its original grant deadline; original prescription
+  writes/demo safety eligibility, doctor downloads, live enrollment,
+  emergency read/identity and P1/P2/AI gates remain unchanged or disabled.
+  Unconfirmed allergies and the absent ICD catalogue are labelled accurately.
+- See `src/areas/doctor/backend/PHASE38RC_CLINICAL_HANDOFF.md` for proposed
+  version reservation, dependencies and limitations. Exact-grant guarantees
+  refer to the new chart path, not all legacy API consumers.
+
+Actual local verification (Linux / Node 24.24.0): strict TypeScript and
+ESLint passed; 339/339 Vitest (47 files), including 41/41 focused chart and
+adapter cases; 122/122 doctor/booking Node; both production builds,
+4/4 artifact assertions and 2/2 strict site isolation passed. The complete
+disposable integration rehearsal applied 36 inputs; 14/14 groups passed,
+including the new same-patient multiple-grant, wrong-patient/private
+report, expiry and role denial fixture, with RLS enabled on 41/41 public
+tables and doctor downloads disabled afterward. Standalone PostgreSQL
+33/33 groups, including all 500 scheduling races, passed. SQL tests used
+synthetic Auth/Storage fixtures, not a real hosted Supabase service.
+An initial test-only type narrowing issue and ambiguous status-selector
+failure were corrected and the checks rerun. Offline installation of the
+nested test dependencies was unavailable; reused the already installed
+dependencies from an earlier checkout with the byte-identical lockfile.
+Release checks failed 4/4 at Chromium startup (missing browser executable);
+no browser assertions ran. Windows browser verification remains required.
+Tailwind still reports the existing nested dependency warning.
+
+Review-ready for this C increment; full P0 release remains blocked by A/B
+enrollment and emergency services, canonical allergies, fictional prescription
+eligibility, file transport approval, ICD catalogue and combined branch review.
+No hosted migration, deploy, push, or shared integration merge here.

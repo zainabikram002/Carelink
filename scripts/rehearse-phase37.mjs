@@ -44,6 +44,10 @@ try {
    await query('supabase/migrations/20261222144000_c_doctor_workspace.sql');inputs++
    await check('supabase/tests/c_doctor_workspace.sql')
  }
+ if(process.argv.includes('--phase38-clinical')){
+   await query('supabase/migrations/20261222144100_c_appointment_clinical_actions.sql');inputs++
+   await check('supabase/tests/c_appointment_clinical_actions.sql')
+ }
  console.log('RLS',(await client.query("select count(*)::int total,count(*) filter(where relrowsecurity)::int rls from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r'")).rows[0])
  const seed=execFileSync(process.execPath,['--experimental-strip-types','supabase/seed/prepare-a.mts','--local-sql'],{encoding:'utf8'})
  // Only execute if emitted SQL is explicitly local and synthetic.

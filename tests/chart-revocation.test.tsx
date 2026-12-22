@@ -352,3 +352,46 @@ test('an invalidation discards a pending scoped report signer response before fi
   expect(fetchFile).not.toHaveBeenCalled()
   expect(screen.queryByText('original.pdf')).toBeNull()
 })
+
+test('appointment consultation and report review use the current grant and refresh after a confirmed save', async () => {
+  const { snapshot, route } = await open(60000, true, { lab: true })
+  const calls: unknown[] = []
+  mocks.rpc.mockImplementation(async (name, args) => {
+    if (name === 'c_appointment_clinical_action') {
+      calls.push(args)
+      return { data: { id: 'saved', recordId: 'review' }, error: null }
+    }
+    return snapshot
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Clinical actions' }))
+  for (const label of ['Chief complaint', 'Findings', 'Examination', 'Assessment', 'Plan']) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: 'Fictional ' + label } })
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Save consultation' }))
+  await tick()
+  expect(calls).toEqual([expect.objectContaining({ patient_id: route.patientId, session_id: route.id,
+    action: 'consultation', payload: expect.objectContaining({ chiefComplaint: 'Fictional Chief complaint' }) })])
+  expect(screen.getByText('Saved. Refreshing clinical records…')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /Shared records and reports/ }))
+  fireEvent.click(screen.getByText('Review report'))
+  fireEvent.change(screen.getByLabelText('Interpretation and remarks'), { target: { value: 'Fictional review' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save separate review' }))
+  await tick()
+  expect(calls[1]).toEqual({ patient_id: route.patientId, session_id: route.id, action: 'report_review',
+    payload: { recordId: record.id, remarks: 'Fictional review' } })
+  expect(screen.getByText('Review saved.')).toBeTruthy()
+  expect(mocks.rpc.mock.calls.filter(([name]) => name === 'c_get_patient_chart').length).toBeGreaterThanOrEqual(3)
+})
+
+test('a stale clinical write denial conceals the chart and does not retry through another grant', async () => {
+  await open(60000, true, { lab: true })
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'NO_ACTIVE_SESSION' } })
+  fireEvent.click(screen.getByText('Review report'))
+  fireEvent.change(screen.getByLabelText('Interpretation and remarks'), { target: { value: 'Fictional remarks' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save separate review' }))
+  await tick()
+  expect(screen.getByText(/Access unavailable/)).toBeTruthy()
+  expect(screen.queryByText(record.title)).toBeNull()
+  expect(mocks.rpc.mock.calls.filter(([name]) => name === 'c_appointment_clinical_action')).toHaveLength(1)
+  expect(mocks.rpc.mock.calls.some(([name]) => name === 'create_report_review')).toBe(false)
+})

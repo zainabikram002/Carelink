@@ -4,7 +4,7 @@ import { createMockCWorkspace } from '../src/data/mock/c'
 import { createMockAuth } from '../src/data/mock/auth'
 import { createFixtures } from '../src/data/mock/fixtures'
 import { createScopedPatientReads, createScopedClinicalPort, openBookedAppointment } from '../src/areas/doctor/backend/shared-workplace-port'
-import { pendingA, pendingB, pendingD } from '../src/data/pending'
+import { pendingA, pendingD } from '../src/data/pending'
 import type { AccessSession, Session } from '../src/contract/types'
 import type { CareRoute } from '../src/areas/doctor/clinical'
 import { createSharedDoctorProfilePort } from '../src/areas/doctor/backend/shared-profile-port'
@@ -114,23 +114,55 @@ test('a replaced doctor cannot request an appointment grant from the old chart r
     .rejects.toMatchObject({ code: 'FORBIDDEN' })
   expect(requestAccess).not.toHaveBeenCalled()
 })
-test('clinical writes use B context and cannot reuse a stale or different doctor route', async () => {
+test('clinical chart actions send the exact appointment grant and never use a workplace-only fallback', async () => {
   let clock = now
   let signedIn: Session = session
-  const createMedicalRecord = vi.fn(async () => ({ id: 'record' }))
-  const rpc = vi.fn(async () => reply([]))
-  const api = { auth: { ...pendingA.auth, getSession: async () => signedIn }, records: { ...pendingB.records, createMedicalRecord } }
+  const rpc = vi.fn(async (_name: string, args?: Record<string, unknown>) =>
+    reply(args?.action === 'active_medications' ? [] : { id: 'record' }))
+  const api = { auth: { ...pendingA.auth, getSession: async () => signedIn } }
   const port = createScopedClinicalPort(api, route, ctx, session.active.userId, rpc, () => clock)
   const draft: ConsultationDraft = { date: '2026-12-20', chiefComplaint: 'demo', findings: 'demo', examination: 'demo', assessment: 'demo', plan: 'demo' }
-  await port.consultation(route.patientId, draft, { sessionId: route.id, workplaceId: ctx.id })
-  expect(createMedicalRecord).toHaveBeenCalledWith(route.patientId, 'consultation', draft, ctx)
-  await expect(port.checkPrescription('wrong', 'sample', 'demo')).rejects.toMatchObject({ code: 'FORBIDDEN' })
-  signedIn = { ...session, active: { ...session.active, userId: 'different' } }
+  const context = { sessionId: route.id, workplaceId: ctx.id }
+  await port.consultation(route.patientId, draft, context)
+  expect(rpc).toHaveBeenLastCalledWith('c_appointment_clinical_action',
+    { patient_id: route.patientId, session_id: route.id, action: 'consultation', payload: draft })
+  const diagnosis = { date: draft.date, name: 'Fictional', description: 'demo', icd10: '', consultationId: 'record', bodyRegion: '', remarks: '' }
+  await port.diagnosis(route.patientId, diagnosis, context)
+  expect(rpc).toHaveBeenLastCalledWith('c_appointment_clinical_action',
+    { patient_id: route.patientId, session_id: route.id, action: 'diagnosis', payload: diagnosis })
+  await port.review('report', '  fictional remarks  ')
+  expect(rpc).toHaveBeenLastCalledWith('c_appointment_clinical_action',
+    { patient_id: route.patientId, session_id: route.id, action: 'report_review', payload: { recordId: 'report', remarks: 'fictional remarks' } })
+  expect(await port.listActive(route.patientId)).toEqual([])
+  expect(rpc).toHaveBeenLastCalledWith('c_appointment_clinical_action',
+    { patient_id: route.patientId, session_id: route.id, action: 'active_medications', payload: {} })
+  await expect(port.consultation(route.patientId, draft, {...context, sessionId: 'old'})).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  await expect(port.listActive('wrong')).rejects.toMatchObject({ code: 'FORBIDDEN' })
   await expect(port.checkPrescription(route.patientId, 'sample', 'demo')).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  await expect(port.prescribe(route.patientId, prescription, '')).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  await expect(port.stop('rx', 'demo')).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  signedIn = { ...session, active: { ...session.active, userId: 'different' } }
+  await expect(port.review('report', 'demo')).rejects.toMatchObject({ code: 'FORBIDDEN' })
   signedIn = session
   clock = Date.parse(until)
-  await expect(port.checkPrescription(route.patientId, 'sample', 'demo')).rejects.toMatchObject({ code: 'FORBIDDEN' })
-  expect(rpc).not.toHaveBeenCalled()
+  await expect(port.listActive(route.patientId)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  expect(rpc).toHaveBeenCalledTimes(4)
+})
+
+test('clinical actions fail closed on server denial and a late account replacement', async () => {
+  let signedIn = session
+  const lock = vi.fn()
+  const api = { auth: { ...pendingA.auth, getSession: async () => signedIn } }
+  const rpc = vi.fn().mockResolvedValueOnce({data:null,error:{message:'NO_ACTIVE_SESSION'}})
+    .mockImplementationOnce(async () => {
+      signedIn = {...session,active:{...session.active,role:'doctor',ctxType:'hospital',ctxId:'different'}}
+      return reply([])
+    })
+  const port = createScopedClinicalPort(api, route, ctx, session.active.userId, rpc, () => now, lock)
+  await expect(port.review('report','demo')).rejects.toThrow()
+  await expect(port.listActive(route.patientId)).rejects.toMatchObject({code:'FORBIDDEN'})
+  expect(lock).toHaveBeenCalledTimes(2)
+  expect(rpc).toHaveBeenCalledTimes(2)
 })
 
 test('slot adapter strips caller actor fields, and rejects a conflicting workplace', async () => {

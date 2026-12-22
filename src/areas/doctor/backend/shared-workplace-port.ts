@@ -31,41 +31,61 @@ export async function openBookedAppointment(api: AuthAccess, appointmentId: stri
   return result
 }
 
-/** C rich clinical UI + shared B record mutation; no new table or client actor.
- * The route is a display guard, NOT authorization. All calls require A/B server guards. */
-export function createScopedClinicalPort(api: Pick<Api, 'auth' | 'records'>, route: CareRoute, ctx: Workplace, doctorUserId: string, rpc: RpcTransport, clock = Date.now, onFailure?: () => void): ClinicalPort {
+/** Appointment chart actions use an exact-grant RPC. No fallback to the
+ * older workplace-only write calls when the C migration is absent.
+ * All patient/record authorization is still enforced by A/B and C on the server. */
+export function createScopedClinicalPort(api: Pick<Api, 'auth'>, route: CareRoute, ctx: Workplace, doctorUserId: string, rpc: RpcTransport, clock = Date.now, onFailure?: () => void): ClinicalPort {
   async function assertScope(patientId = route.patientId, context?: ClinicalContext) {
     if (route.accessType !== 'appointment' || patientId !== route.patientId ||
       !remainingSeconds(route, ctx.id, clock()) ||
       (context && (context.sessionId !== route.id || context.workplaceId !== ctx.id))) throw new ApiError('FORBIDDEN')
     const actor = await doctorAt(api, ctx, clock())
-    if (actor.userId !== doctorUserId) throw new ApiError('FORBIDDEN')
-    return actor
+    if (actor.userId !== doctorUserId || !remainingSeconds(route, ctx.id, clock())) throw new ApiError('FORBIDDEN')
   }
-  const clinical = createClinicalPort(rpc)
+  // Reuse C's existing response parsing, but only allow P0 operations on this
+  // route. The existing fictional prescription eligibility gate stays closed.
+  const clinical = createClinicalPort(async (name, args = {}) => {
+    let action: string
+    let payload: unknown
+    switch (name) {
+      case 'create_medical_record':
+        action = String(args.type)
+        if (action !== 'consultation' && action !== 'diagnosis') throw new ApiError('FORBIDDEN')
+        payload = args.payload
+        break
+      case 'create_report_review':
+        action = 'report_review'
+        payload = { recordId: args.record_id, remarks: args.remarks }
+        break
+      case 'get_active_medications':
+        action = 'active_medications'
+        payload = {}
+        break
+      default: throw new ApiError('FORBIDDEN')
+    }
+    return rpc('c_appointment_clinical_action', {
+      patient_id: route.patientId, session_id: route.id, action, payload,
+    })
+  })
   async function checked<T>(work: () => Promise<T>, patientId?: string, context?: ClinicalContext) {
     try {
-      const before = await assertScope(patientId, context)
+      await assertScope(patientId, context)
       const result = await work()
-      const after = await assertScope(patientId, context)
-      if (before.userId !== after.userId) throw new ApiError('FORBIDDEN')
+      await assertScope(patientId, context)
       return result
     } catch (error) {
       onFailure?.()
       throw error
     }
   }
+  async function disabled(): Promise<never> { throw new ApiError('FORBIDDEN') }
   return {
-    async consultation(patientId, draft, context) {
-      await checked(async () => { const result = await api.records.createMedicalRecord(patientId, 'consultation', draft, ctx); if (!result?.id) throw new Error('Save could not be confirmed.') }, patientId, context)
-    },
-    async diagnosis(patientId, draft, context) {
-      await checked(async () => { const result = await api.records.createMedicalRecord(patientId, 'diagnosis', draft, ctx); if (!result?.id) throw new Error('Save could not be confirmed.') }, patientId, context)
-    },
-    checkPrescription: (patientId, drug, dose) => checked(() => clinical.checkPrescription(patientId, drug, dose), patientId),
-    prescribe: (patientId, draft, reason) => checked(() => clinical.prescribe(patientId, draft, reason), patientId),
+    consultation: (patientId, draft, context) => checked(() => clinical.consultation(patientId, draft, context), patientId, context),
+    diagnosis: (patientId, draft, context) => checked(() => clinical.diagnosis(patientId, draft, context), patientId, context),
+    checkPrescription: (patientId) => checked(disabled, patientId),
+    prescribe: (patientId) => checked(disabled, patientId),
     listActive: patientId => checked(() => clinical.listActive(patientId), patientId),
-    stop: (id, reason) => checked(() => clinical.stop(id, reason)),
+    stop: () => checked(disabled),
     review: (id, remarks) => checked(() => clinical.review(id, remarks)),
   }
 }
