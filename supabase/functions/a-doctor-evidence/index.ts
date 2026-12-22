@@ -32,4 +32,15 @@ Deno.serve(doctorEvidenceViewer({ admin, enabled }, {
       .createSignedUrl(path, 60, { download: true })
     return error ? null : data.signedUrl
   },
+  async confirmPath(token, verificationId, kind, expectedPath) {
+    if (!url || !publicKey) return false
+    const client = createClient(url, publicKey, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const { data, error } = await client.rpc('a_admin_confirm_doctor_evidence_path', {
+      p_verification_id: verificationId, p_kind: kind, p_expected_path: expectedPath,
+    })
+    return !error && data === true
+  },
 }))

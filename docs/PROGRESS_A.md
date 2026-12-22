@@ -1,5 +1,37 @@
 # Zayan · Module A · Integration review
 
+## Phase 3.8R-A | P0 security continuation | 2026-12-22
+
+Started isolated `feature/phase38r-a-services` from
+`origin/feature/phase38-ac-services` at `a6c3652`, which includes the approved
+`cf5c3f8` baseline and Fatima's `3f53e5e` doctor workspace. Preserved the
+worktree's existing AGENTS.md edit, untracked archives and unrelated installer.
+Added A migration `20261222141100_a_admin_evidence_confirmation.sql` and a
+post-signing exact-object confirmation to the default-off Main Admin evidence
+viewer. The new SQL test is rollback-only and is available through the
+`--phase38-admin-evidence` disposable rehearsal flag. No existing migration
+source changed.
+
+Reviewed current B and C handoffs: patient enrollment is still blocked on
+Zainab's A/B trust-boundary, receipt, consent-version and retry approval; adult
+only, minors gated. C's verified workspace and exact-grant clinical action
+integration are present in the branch; doctor enrollment remains gated on
+scanner/quarantine, rate limits, orphan cleanup and isolated Auth/Storage/SQL
+verification. Existing A account suspension changes user accounts, not
+organizations. D has not supplied approved organization/policy mutation and
+action-bound reauthentication contracts. Durable hospital notifications and
+expanded emergency recipients remain dependent on C/D/B contracts. See
+[Phase 3.8R-A review](PHASE38R_A_REVIEW.md).
+
+Verification: focused evidence Edge tests 8/8; full Vitest 343/343; strict
+TypeScript and ESLint passed; Portal/Admin builds and 4/4 build checks passed;
+both strict site-isolation checks passed. Disposable PG 19 started, but the
+existing combined runner stopped before SQL application because its older
+manifest hash for unchanged A `20261219121700_a_enrollment_service.sql` does
+not match this approved baseline. No hash was bypassed; the new SQL test is
+unverified. Deno is absent, so B lab decision Edge runtime verification is
+also outstanding. No hosted operation, merge, deployment or push.
+
 ## Phase 3.7 combined review | 2026-12-22
 
 Fatima acting as Module A owner combined the verified 244b4af security baseline with the published B/C/D branches and B correction patches. Added A bounded Edge JSON limits and signer audience/bucket/expiry checks. Both production site isolation checks and the disposable combined SQL rehearsal now pass. Full Deno/browser and live shared P0 dependencies remain outstanding. See [combined report](PHASE37_COMBINED.md) for exact test results and limits.

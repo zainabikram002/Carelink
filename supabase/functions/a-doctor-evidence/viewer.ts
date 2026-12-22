@@ -8,6 +8,7 @@ type Dependencies = {
   authenticate(token: string): Promise<boolean>
   resolvePath(token: string, verificationId: string, kind: string): Promise<string | null>
   sign(path: string): Promise<string | null>
+  confirmPath(token: string, verificationId: string, kind: string, expectedPath: string): Promise<boolean>
 }
 
 function respond(origin: string, status: number, body?: unknown) {
@@ -46,6 +47,11 @@ export function doctorEvidenceViewer(config: Config, deps: Dependencies) {
       if (!path) return respond(origin, 403, { code: 'FORBIDDEN' })
       const url = await deps.sign(path)
       if (!url || !url.startsWith('https://')) return respond(origin, 503, { code: 'VALIDATION_FAILED' })
+      // Storage URLs cannot be revoked after issue. Recheck the current Admin
+      // login and exact evidence object after signing, before releasing the URL.
+      if (!await deps.confirmPath(token, payload.verificationId, payload.kind, path)) {
+        return respond(origin, 403, { code: 'FORBIDDEN' })
+      }
       return respond(origin, 200, { url, expiresInSeconds: 60 })
     } catch {
       return respond(origin, 503, { code: 'VALIDATION_FAILED' })

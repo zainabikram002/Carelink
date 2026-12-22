@@ -13,6 +13,7 @@ function deps(overrides: Partial<Parameters<typeof doctorEvidenceViewer>[1]> = {
     authenticate: vi.fn(async () => true),
     resolvePath: vi.fn(async () => '00000000-0000-4000-8000-000000000009/opaque.pdf'),
     sign: vi.fn(async () => 'https://storage.invalid/signed-object'),
+    confirmPath: vi.fn(async () => true),
     ...overrides,
   }
 }
@@ -40,6 +41,7 @@ test('returns a short-lived URL only after the active main-admin RPC resolves on
   expect(await response.json()).toEqual({ url: 'https://storage.invalid/signed-object', expiresInSeconds: 60 })
   expect(d.resolvePath).toHaveBeenCalledWith('admin-token', verificationId, 'degree')
   expect(d.sign).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000009/opaque.pdf')
+  expect(d.confirmPath).toHaveBeenCalledWith('admin-token', verificationId, 'degree', '00000000-0000-4000-8000-000000000009/opaque.pdf')
   expect(response.headers.get('cache-control')).toBe('no-store')
   expect(response.headers.get('referrer-policy')).toBe('no-referrer')
 })
@@ -51,4 +53,18 @@ test('denies failed authentication and never signs an unauthorized path', async 
   const denied = deps({ resolvePath: vi.fn(async () => null) })
   expect((await doctorEvidenceViewer(config, denied)(req({ verificationId, kind: 'photo' }))).status).toBe(403)
   expect(denied.sign).not.toHaveBeenCalled()
+})
+
+test('does not release a signed URL when final Admin authorization or evidence identity changed', async () => {
+  const denied = deps({ confirmPath: vi.fn(async () => false) })
+  const response = await doctorEvidenceViewer(config, denied)(req({ verificationId, kind: 'licence' }))
+  expect(response.status).toBe(403)
+  expect(await response.json()).toEqual({ code: 'FORBIDDEN' })
+  expect(denied.sign).toHaveBeenCalledOnce()
+  expect(denied.confirmPath).toHaveBeenCalledOnce()
+
+  const failed = deps({ confirmPath: vi.fn(async () => { throw new Error('authorization RPC unavailable') }) })
+  const failedResponse = await doctorEvidenceViewer(config, failed)(req({ verificationId, kind: 'licence' }))
+  expect(failedResponse.status).toBe(503)
+  expect((await failedResponse.json()).code).toBe('VALIDATION_FAILED')
 })
