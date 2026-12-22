@@ -1,5 +1,40 @@
 # Module B progress
 
+## Phase 3.7B | Targeted report-download corrections | 2026-12-22
+
+- Working from candidate `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc` on
+  `fix/phase37-b-report-download`. The pre-existing RPC reference and Phase
+  3.6R review updates were committed separately as `c56a7066cdd42d8e89c0e24bfe575b1c3ea73c43`.
+- Corrected B SQL test fixture insertion with explicit column names and aligned
+  the one-use ticket field with the attachment fields. Removed test-role
+  SELECT/UPDATE grants on the temporary fixture table. Fixture setup and
+  private table/path mutations run as the test owner; API calls remain under
+  `authenticated` or `service_role` as intended. Authorization-denial tests
+  now catch SQLSTATE 42501 (`insufficient_privilege`) and verify the expected
+  generic denial where needed.
+- Deno body reconstruction in `b-external-upload` and `b-lab-submit` now passes
+  an `ArrayBuffer` to `Request` while retaining byte-counted request limits and
+  existing report validation.
+- The download handler still uses the response-time + TTL + skew upper bound
+  to reject a URL that could exceed authorization. It reports a separate
+  conservative expiry based on signing start + TTL - skew, so the rejection
+  allowance is not shown to the patient as extra usable time.
+- Bucket mapping reviewed for Zayan: external patient uploads write to
+  `b-private-reports` and retain that attachment bucket; lab uploads begin in
+  `quarantine`, and accepted attachments move to `medical-files`. The current
+  patient signer scope supports all three states. No shared migration was
+  changed; Zayan owns any migration correction if his disposable run finds a
+  mismatch.
+- Added `PHASE37B_P0_READINESS.md` against PRD v6 F2–F4 and Section 7.2. Live
+  registration remains blocked on A enrollment/identity, access activity and
+  health card/emergency API paths depend on A, and doctor downloads remain
+  disabled. The matrix records Zayan’s independent verification separately
+  from checks run in this checkout.
+- Checks run after code changes: report-download Vitest **12/12**; full Vitest
+  **290/290 across 40 files**; strict TypeScript; ESLint; doctor Node tests
+  **84/84**; Portal production build; `git diff --check`. Local PostgreSQL and
+  Deno executables are unavailable, so this checkout did not rerun SQL or Deno.
+
 ## Phase 3.6R-B | Security candidate compatibility review | 2026-12-22
 
 - Candidate reviewed: `ae4a58ce7aebaae3e7cc6b84ca5da70843b563dc`; Module B
