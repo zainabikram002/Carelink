@@ -1,32 +1,36 @@
-﻿# Module A review — AI quota migration promotion
+﻿# Module A review — AI quota promotion and service reservation correction
 
-Candidate: `integration/team` at `42d6e7eef36d5cfc95334fb08be16aadcf060f26`.
+Base candidate: `integration/team` at `42d6e7eef36d5cfc95334fb08be16aadcf060f26`.
 
-## A review
+## Security design
 
-The additive SQL uses a private RLS-protected counter table, revokes direct table access, exposes only an authenticated security-definer reservation routine, revalidates the current Portal login and role, restricts the task list by role, serializes reservation updates, and uses UTC minute/day windows. It does not store prompts, clinical text, record identifiers, or provider responses. The Edge function independently checks authorization before quota reservation and rechecks the same live identity/role/context after the provider call. The hosted function was deployed separately with JWT verification enabled and `CARELINK_AI_HOSTED_ENABLED=false`.
+The original reservation RPC was callable by `authenticated`, which let a signed-in caller bypass the Edge origin and consume shared quota. The supplemental A-owned migration drops that signature and creates a service-role-only RPC. The Edge first authorizes the caller with their own bearer, extracts the signed session UUID, then calls the reservation RPC with the server-only service key. SQL independently binds `p_user_id` and `p_login_id` to `auth.sessions` and an active Portal login, checks current role, account status and task, then rechecks after waiting on the quota lock.
 
-**Module A security review: conditional approval for promotion preparation only.** Per the latest user instruction, Module C accepts these quota values for disabled integration testing only; this does not approve the full task contract or production activation. Module B's review remains outstanding. Do not apply this migration or enable AI until the reservation RPC abuse path, bounded counter retention, and provider spend controls are resolved. The current RPC is executable by `authenticated`, so a caller can bypass the Edge origin and exhaust the shared global quota. It should become service-role-only, with the Edge passing a caller-bound login identifier and SQL rechecking the live portal session and role. The table stores each user's stable UUID in `scope_key` and has no cleanup or expiry. Proposed bounded retention is 48 hours after the last UTC quota day; this requires an owner-approved cleanup schedule and disposable rehearsal. Direct authenticated calls currently make the global 30/minute and 250/day limits a shared availability/spend concern.
+A daily UTC cleanup removes per-user counter rows for quota days older than yesterday, retaining them for at most approximately 48 hours during normal cron execution. The global-only counter remains. The hosted project currently lacks `pg_cron`; the migration therefore cannot be applied until the extension is provisioned and the job is monitored. No hosted extension or migration was changed. The 48-hour policy remains subject to team agreement. Module C's quota acceptance is limited to disabled integration testing; Module B's task/contract review remains outstanding. Gemini spend controls still require an approved provider project and owner configuration.
 
-## Promotion mapping
+## Promotion package
 
-- Historical reviewed deployment: 46 migrations, unchanged source SQL.
-- Supplemental candidate: `supabase/migrations/20261223100000_b_ai_presentation_budget.sql`.
-- Source remains byte-identical at `supabase/migration-sources/ai-review/20261223100000_b_ai_presentation_budget.sql`.
-- Supplemental deployed version: `20261223100000`, after `20261222156200`.
-- Supplemental source SHA-256: `see docs/HOSTED_MIGRATION_PROMOTION.csv row 54`.
-- Supplemental deployable SHA-256: `see docs/HOSTED_DEPLOYABLE_MIGRATIONS.csv row 47`.
-- The manifest now describes 54 reviewed source inputs and 47 deployable SQL files. The existing eight-input report/security atomic cutover mapping is untouched.
+- Original 46 reviewed migrations: byte-for-byte unchanged.
+- Supplemental version `20261223100000`: private quota table and initial budget routine.
+- Supplemental version `20261223100100`: service-only reservation and UTC retention job.
+- 55 source inputs and 48 deployable migration files, all digests verified.
+- Eight-input report/security atomic cutover preserved.
 
-## Verification evidence and limits
+## Actual verification
 
-The exact promotion package was rehearsed on disposable Windows PostgreSQL 19.0 after adding the AI quota regression. `node scripts/promote-hosted-migrations.mjs` passed with 54 source inputs, all source digests valid, the eight-input cutover preserved, and 47 deployable migrations. `node scripts/rehearse-promoted-migrations.mjs --phase38 --phase39 --phase39-d --promoted-deployment` passed: 47 migration files applied, 34 SQL test groups passed, 0 failed, process exit 0. The new AI SQL regression checks five-per-minute allowance and sixth denial, role/task denial, unbound and suspended users, private-table access denial, and global daily exhaustion. The candidate's existing AI review also records 51 focused Vitest tests across five files. These are local results, not hosted migration or live Gemini verification. No hosted migration was applied.
+- `node scripts/promote-hosted-migrations.mjs`: passed, 55 source inputs, 48 deployable files, source digests valid.
+- `node scripts/rehearse-promoted-migrations.mjs --phase38 --phase39 --phase39-d --promoted-deployment`: passed on disposable Windows PostgreSQL 19.0; 48 migrations applied, 35 SQL test groups passed, 0 failed, exit 0.
+- SQL coverage includes denied direct authenticated invocation and private-table access, service-only grants, exact caller/session binding, expired/unbound/suspended session rejection, wrong-role task rejection, per-user and global quotas, registered cleanup schedule, and removal of old counters while preserving recent/global rows.
+- `npm.cmd test -- tests/ai/hosted-generic.test.ts`: 10 passed, 0 failed.
+- `npm.cmd run typecheck`: passed.
+- Deno is unavailable in this environment; no Deno test or entry-point check is claimed.
+- No hosted migration was applied and no Gemini request was made. The live Edge Function remains at the prior deployed version with the server flag false; this correction is only in the review branch.
 
-## Required follow-up
+## Remaining before activation
 
-1. Module B approves the task allowlist and per-account limits.
-2. Module C approves doctor tasks and the clinical workflow contract; its quota-value acceptance is limited to disabled integration testing.
-3. Add a service-role-only reservation path that revalidates the caller-bound live login in SQL.
-4. Agree and rehearse the proposed 48-hour counter retention/cleanup schedule.
-5. Configure Gemini provider spend budgets/alerts in the approved provider project before any live call.
-6. Keep browser and server flags false until separately authorized activation checks pass.
+1. Zainab reviews the B contract/task allowlist and migration.
+2. The team agrees the proposed 48-hour retention period.
+3. Provision and monitor hosted `pg_cron`.
+4. Configure Gemini spend limits/alerts in the approved provider project.
+5. Complete Deno and hosted authorization verification after review.
+6. Keep browser/server AI flags false until separately authorized activation.
