@@ -33,6 +33,7 @@ try {
  for(const name of deployed){
   await query('supabase/migrations/'+name);console.log('APPLIED DEPLOYABLE',name)
   if(name==='000_core.sql') await check('supabase/tests/000_core.sql')
+  if(name==='20261223100000_b_ai_presentation_budget.sql') await check('supabase/tests/a_ai_intermediate_permissions.sql')
  }
  inputs=55; console.log('APPLIED 48 deployable files from 55 source inputs; atomic report cutover is the checked-in composite migration')
  await query('supabase/jobs/a_session_reaper.sql'); await query('supabase/jobs/a_session_reaper.sql')

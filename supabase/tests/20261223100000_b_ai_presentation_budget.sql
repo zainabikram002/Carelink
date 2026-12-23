@@ -23,6 +23,7 @@ insert into carelink_private.logins(id,user_id,site,role,expires_at) values
 
 do $$
 begin
+  assert not has_function_privilege('anon','public.b_ai_reserve_order(uuid,uuid,text)','EXECUTE');
   assert not has_function_privilege('authenticated','public.b_ai_reserve_order(uuid,uuid,text)','EXECUTE');
   assert has_function_privilege('service_role','public.b_ai_reserve_order(uuid,uuid,text)','EXECUTE');
   assert to_regprocedure('public.b_ai_reserve_order(text)') is null;
@@ -48,6 +49,13 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $$
 declare n int;
 begin
+  -- A valid session must reject a missing task before consuming any quota.
+  begin
+    perform public.b_ai_reserve_order(pg_temp.uid(1),pg_temp.uid(101),null);
+    raise exception 'NULL task was accepted';
+  exception when raise_exception then
+    if sqlerrm <> 'FORBIDDEN' then raise; end if;
+  end;
   for n in 1..5 loop
     assert public.b_ai_reserve_order(pg_temp.uid(1),pg_temp.uid(101),'patient_lab_explanation');
   end loop;

@@ -2,18 +2,18 @@
 
 Scope: review-only AI migrations `20261223100000_b_ai_presentation_budget.sql` and `20261223100100_a_ai_budget_service_guard.sql`. They have **not** been applied to hosted Supabase. This document is preparation only; do not install the extension, apply migrations, set a provider key, deploy corrected function code or enable an AI gate without the separate final approval.
 
-Reviewed implementation on branch: `review/ai-quota-promotion-42d6` at `e4db8b9df402fb6368504cc82917259dd36a669a`. Existing local rehearsal evidence for that candidate: 48 migrations, 35 SQL test groups, 0 failures; the AI Edge unit tests passed 10/10 and TypeScript passed. This is local disposable verification only, not hosted migration/application evidence.
+PR #10 was rehearsed on disposable PostgreSQL with 48 migrations and 36 passing SQL groups. The local scheduler stub verifies job registration. Live execution still requires a separate check.
 
 ## What the proposed migrations do
 
-- `20261223100100_a_ai_budget_service_guard.sql` replaces the direct authenticated reservation RPC with a `service_role`-only RPC that checks the supplied user and live CareLink Portal login against `auth.sessions`, and rechecks after acquiring the global budget lock.
+- `20261223100100_a_ai_budget_service_guard.sql` replaces the inaccessible one-argument reservation RPC with a `service_role`-only RPC that checks the supplied user and live CareLink Portal login against `auth.sessions`, and rejects NULL tasks both before and after acquiring the global budget lock.
 - The accepted quotas are 5 requests/account/minute and 50/account/UTC day; global caps are 30/minute and 250/day. The allowed tasks are fixed strings; no patient/record data is stored in the counter table.
 - The daily UTC job is named `carelink-b-ai-budget-retention`; it invokes `carelink_private.b_ai_prune_order_budget()` at `0 0 * * *`. The prune routine removes non-global account rows with `day_at < current UTC date - 1`. Under normal daily execution this retains at most the current and prior UTC day. If the scheduler stops, row retention can exceed 48 hours; monitoring and a recovery owner are therefore part of the approval.
 - The global counter row is intentionally retained. The procedure does not contain an independently scheduled cleanup for `cron.job_run_details`; Supabase documents that history table as growing unless separately pruned. Do not add a history-cleanup job without owner review.
 
 ## Release sequencing
 
-Hold both migrations for final authorization. The first grants authenticated callers access to the one-argument reservation RPC. The second removes it. Isolate client RPC traffic across the change or use a reviewed atomic rollout preserving migration history. Disabling the Edge Function alone cannot protect the intermediate RPC. If the second migration fails, maintain isolation and escalate immediately.
+Hold both migrations for final authorization. Apply in order, keeping each migration transactional. The first revokes execution from PUBLIC and all API roles. The second drops that signature and grants only the service role access to the replacement. If deployment stops between migrations, keep AI disabled and verify the intermediate permissions before resuming. Never grant clients temporary execution rights.
 
 After authorized rollout check that the old signature is absent and only service_role among API roles can execute the replacement. Verify the corrected JWT-protected Edge version before activation.
 

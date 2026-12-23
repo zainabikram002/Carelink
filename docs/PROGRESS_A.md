@@ -598,3 +598,15 @@ handler tests and TypeScript successfully. Read-only provider inspection
 found pg_cron available but absent. No deployment, provider call or
 activation. Confirm the target and approve retention, rollout isolation,
 monitoring and spending controls before any live change.
+
+## PR #10 review corrections
+
+Removed the authenticated grant in the unapplied first AI source and
+rejected NULL tasks on both sides of the quota lock in the second.
+The two new regression checks failed on 9df9aa2 and passed after correction.
+Verified 55 source hashes, 48 deployable hashes and byte equality of all
+46 existing integration/team migrations. Disposable PostgreSQL 19 passed
+36 groups with local cron stubs. All 10 focused AI tests and TypeScript
+passed. Hosted read-only inspection found neither AI migration applied.
+Keep AI off pending review of the revised hashes and separate staging,
+scheduler and spending approvals. No hosted mutation or merge.

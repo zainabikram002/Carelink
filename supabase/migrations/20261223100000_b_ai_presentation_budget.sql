@@ -40,4 +40,3 @@ begin
   return true;
 end $$;
 revoke all on function public.b_ai_reserve_order(text) from public,anon,authenticated,service_role;
-grant execute on function public.b_ai_reserve_order(text) to authenticated;

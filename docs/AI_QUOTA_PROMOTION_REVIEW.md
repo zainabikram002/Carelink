@@ -4,7 +4,7 @@ Base candidate: `integration/team` at `42d6e7eef36d5cfc95334fb08be16aadcf060f26`
 
 ## Security design
 
-The original reservation RPC was callable by `authenticated`, which let a signed-in caller bypass the Edge origin and consume shared quota. The supplemental A-owned migration drops that signature and creates a service-role-only RPC. The Edge first authorizes the caller with their own bearer, extracts the signed session UUID, then calls the reservation RPC with the server-only service key. SQL independently binds `p_user_id` and `p_login_id` to `auth.sessions` and an active Portal login, checks current role, account status and task, then rechecks after waiting on the quota lock.
+The first migration revokes execution on the one-argument RPC from PUBLIC and all API roles. The rehearsal checks these permissions immediately after that migration. The supplemental A-owned migration drops that signature and creates a service-role-only RPC. The Edge first authorizes the caller with their own bearer, extracts the signed session UUID, then calls the reservation RPC with the server-only service key. Both task checks explicitly reject NULL. SQL independently binds `p_user_id` and `p_login_id` to `auth.sessions` and an active Portal login, checks current role, account status and task, then rechecks after waiting on the quota lock.
 
 A daily UTC cleanup removes per-user counter rows for quota days older than yesterday, retaining them for at most approximately 48 hours during normal cron execution. The global-only counter remains. The hosted project currently lacks `pg_cron`; the migration therefore cannot be applied until the extension is provisioned and the job is monitored. No hosted extension or migration was changed. The 48-hour policy remains subject to team agreement. Module C's quota acceptance is limited to disabled integration testing; Zayan reports Module B approval of the corrected package. Gemini spend controls still require an approved provider project and owner configuration.
 
@@ -19,8 +19,8 @@ A daily UTC cleanup removes per-user counter rows for quota days older than yest
 ## Actual verification
 
 - `node scripts/promote-hosted-migrations.mjs`: passed, 55 source inputs, 48 deployable files, source digests valid.
-- `node scripts/rehearse-promoted-migrations.mjs --phase38 --phase39 --phase39-d --promoted-deployment`: passed on disposable Windows PostgreSQL 19.0; 48 migrations applied, 35 SQL test groups passed, 0 failed, exit 0.
-- SQL coverage includes denied direct authenticated invocation and private-table access, service-only grants, exact caller/session binding, expired/unbound/suspended session rejection, wrong-role task rejection, per-user and global quotas, registered cleanup schedule, and removal of old counters while preserving recent/global rows.
+- `node scripts/rehearse-promoted-migrations.mjs --phase38 --phase39 --phase39-d --promoted-deployment`: passed on disposable Windows PostgreSQL 19.0; 48 migrations applied, 36 SQL test groups passed, 0 failed, exit 0.
+- SQL coverage includes rejection of a NULL task for a live patient session, denied direct authenticated invocation and private-table access, service-only grants, exact caller/session binding, expired/unbound/suspended session rejection, wrong-role task rejection, per-user and global quotas, registered cleanup schedule, and removal of old counters while preserving recent/global rows.
 - `npm.cmd test -- tests/ai/hosted-generic.test.ts`: 10 passed, 0 failed.
 - `npm.cmd run typecheck`: passed.
 - Deno is unavailable in this environment; no Deno test or entry-point check is claimed.

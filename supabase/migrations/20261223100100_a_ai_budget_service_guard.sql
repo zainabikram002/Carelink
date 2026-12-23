@@ -22,7 +22,7 @@ begin
       and carelink_private.allowed(x.user_id,x.site,x.role,x.context_type,x.context_id)
     for share of x;
   if not found or l.role not in ('patient','doctor') then raise exception 'FORBIDDEN'; end if;
-  if not (
+  if p_task is null or not (
     (l.role='patient' and p_task in ('patient_lab_explanation','patient_consultation_explanation','patient_medication_instructions'))
     or (l.role='doctor' and p_task in ('doctor_record_summary','doctor_lab_explanation'))
   ) then raise exception 'FORBIDDEN'; end if;
@@ -37,7 +37,7 @@ begin
       and carelink_private.allowed(x.user_id,x.site,x.role,x.context_type,x.context_id)
     for share of x;
   if not found or l.role not in ('patient','doctor') then raise exception 'FORBIDDEN'; end if;
-  if not (
+  if p_task is null or not (
     (l.role='patient' and p_task in ('patient_lab_explanation','patient_consultation_explanation','patient_medication_instructions'))
     or (l.role='doctor' and p_task in ('doctor_record_summary','doctor_lab_explanation'))
   ) then raise exception 'FORBIDDEN'; end if;
