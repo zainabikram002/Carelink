@@ -527,3 +527,11 @@ automatic merge. Keep all existing live-feature gates intact.
 ## Phase 3.9C review update (2026-12-22)
 
 Reviewed C's `4f66a0dbf6168a2b7c64de0b893171453df44869` handoff, SQL, and adapter. A approves C's private transactional hospital booking update feed as the sole durable hospital-admin feed, subject to a combined disposable PostgreSQL rehearsal and Admin-site strict isolation review. Removed the redundant A hospital-booking recipient trigger and renamed the A migration to `20261222150200_a_emergency_notifications.sql`. A's existing participant notifications remain separate. Details and all five requested A interfaces are in `PHASE39A_CONFIRMED_INTERFACES.md`.
+
+## Controlled fictional patient enrollment server allowlist
+
+- Reviewed PR #15 at `7708dbdf122fac03014faa9bb687788dd271578c` against `integration/team`. Its earlier commit `590a7ef` adds the B frontend UUID gate and stale-consent reset; the head adds progress notes. The UUID check is client-side only, so A's server allowlist below remains necessary. PR #15 was not merged.
+- Added an independent server-side `CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST` check keyed to authenticated Auth UUIDs. Empty or malformed configuration denies all. With the global gate on, any authenticated identity outside the explicit list is rejected before rate limiting, policy access, or registration RPC calls.
+- Amina's verified Auth UUID was not supplied in the reviewed materials. The allowlist remains empty by default. No hosted secrets or function were changed; hosted activation remains disabled.
+- Focused Edge tests: 8/8 passed. Changed-file ESLint passed. `tsc --noEmit` passed after reinstalling dependencies from the committed lockfile with lifecycle scripts disabled; the earlier `pdfjs-dist` errors came from the incomplete local install.
+- Deployed the restricted Edge handler to production as version 7 with JWT verification enabled. The global activation secret remains false and the server allowlist secret is unset, so the hosted handler denies all enrollment identities. An unauthenticated hosted request returned HTTP 401 at the JWT gateway. Amina's allowed-ID case has only local unit coverage until her verified Auth UUID is provided; no authenticated hosted allowlist case was run.
