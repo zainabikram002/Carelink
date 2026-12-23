@@ -589,3 +589,9 @@ and the service-only Edge gateway to a Windows AMSI worker. Code through
 TypeScript, lint, both builds and ten Edge entry checks passed.
 B still owns ID generation and retry minimization. C and D need UI wiring.
 No adjustable settings approved. No hosted changes or integration merge.
+
+## Patient readiness, 2026-12-23
+
+See [read-only checks and activation dependencies](review/PATIENT_READINESS.md).
+22 focused tests passed. Patient Auth confirmation, policy approval and
+publication, B integration and staging acceptance are open. No gate changed.
