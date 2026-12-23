@@ -598,3 +598,23 @@ The Windows guard passed 7/7 local checks using synthetic bytes, including
 an actual Defender scan, wrong credential, method, path, MIME, incorrect
 digest and offline worker. Public HTTPS and Supabase end-to-end verification
 are separate from these checks. Keep enrollment disabled pending acceptance.
+
+## Scanner pilot preflight, 2026-12-23
+
+Activation remains blocked. The Windows host had current Defender protection,
+a valid Deno signature, loopback-only worker and guard listeners, and the
+scanner tag. All seven local checks passed against the reviewed package.
+Only the authenticated positive test sent a synthetic PNG to the real
+worker. The outage and mismatched digest tests used simulated responses.
+
+Tailscale rejected the foreground 8443 route because Shields Up was enabled.
+No Serve or Funnel route remained. No host policy or hosted configuration
+was changed. Supabase scan, doctor enrollment and patient enrollment flags
+were verified false. An empty unauthenticated POST to the hosted scanner
+gateway returned 401. This checks gateway ingress only.
+
+Before retrying, confirm isolation of all other services and obtain approval
+for any change to Shields Up. Keep enrollment off. Follow the
+[pilot checklist](../scripts/evidence/domain-free/README.md) for public TLS,
+Supabase-to-guard authentication, digest, rejection, outage and cleanup tests.
+No hosted scan or real document processing took place.
