@@ -43,7 +43,7 @@ Deno.test('patient service requires enabled gate and seven server arguments',asy
     consentVersions:{terms:'1',privacy:'3',emergency:'2'}}
   for(const enabled of [false,true]){
     let called=false
-    const handler=patientEnrollment({enabled,portal,hmacKey:'fixture'},{
+    const handler=patientEnrollment({enabled,portal,hmacKey:'fixture',allowedUserIds:new Set([id])},{
       authenticate:async()=>user,checkRate:async()=>true,
       policyVersions:async()=>({terms:'1',emergency:'2',privacy:'3'}),
       register:async input=>{

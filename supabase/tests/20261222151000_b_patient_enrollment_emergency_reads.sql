@@ -31,7 +31,8 @@ begin
   assert not has_function_privilege('anon','public.b_complete_patient_registration(uuid,uuid,bytea,text,bytea,jsonb,jsonb)','EXECUTE');
   assert not has_function_privilege('authenticated','public.b_complete_patient_registration(uuid,uuid,bytea,text,bytea,jsonb,jsonb)','EXECUTE');
   assert has_function_privilege('service_role','public.b_complete_patient_registration(uuid,uuid,bytea,text,bytea,jsonb,jsonb)','EXECUTE');
-  assert not has_function_privilege('service_role','public.b_complete_patient_registration(uuid,bytea,jsonb,jsonb)','EXECUTE');
+  assert to_regprocedure('public.b_complete_patient_registration(uuid,bytea,jsonb,jsonb)') is null,
+    'obsolete four-argument registration overload must be absent';
   insert into auth.users(id,email,email_confirmed_at,phone,phone_confirmed_at) values
     (owner_id,'phase39-owner@carelink.invalid',now(),'+923000000042',now()),
     (other_id,'phase39-other@carelink.invalid',now(),'+923000000044',now()),

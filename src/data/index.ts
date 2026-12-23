@@ -51,6 +51,7 @@ export const completeDoctorEnrollment = site === 'portal' ? live?.doctorEnrollme
 export const doctorEnrollment = site === 'portal' ? live?.doctorEnrollment : undefined
 export type { AdultPatientEnrollment } from './supabase/a-patient-continuation'
 export const continuePatientEnrollment = site === 'portal' ? live?.continuePatientEnrollment : undefined
+export const getPatientEnrollmentIdentity = site === 'portal' ? live?.getPatientEnrollmentIdentity : undefined
 // Action-bound Main Admin operations remain Admin-site only; passwords flow through a-login-guard.
 export const adminOperations = site === 'admin' ? live?.adminOperations : undefined
 

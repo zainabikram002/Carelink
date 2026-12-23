@@ -1,5 +1,57 @@
 # Module B progress
 
+## Isolated review: obsolete registration overload | 2026-12-24
+
+- On local branch `review/remove-obsolete-registration-overload`, prepared an
+  additive migration to drop only
+  `public.b_complete_patient_registration(uuid,bytea,jsonb,jsonb)`. The active
+  seven-argument function is guarded as a prerequisite and is not replaced.
+- Proposed migration version `20261224000100` follows the candidate's latest
+  migration `20261223100100`. Timestamp coordination with Zayan is still
+  pending because no teammate messaging channel is available in this session;
+  confirm the version before integrating the migration.
+- Catalog preflight in disposable PostgreSQL found the obsolete overload had
+  no execute grant for anon, authenticated, or service_role and no `pg_depend`
+  dependents. The application Edge caller uses the seven-argument signature;
+  remaining four-argument references are historical migration text or
+  absence checks. The `DROP FUNCTION` has no `CASCADE`.
+- Updated the B enrollment SQL regression to assert the obsolete signature is
+  absent and added a post-migration test for the active signature, SECURITY
+  DEFINER setting, role grants, and overload count.
+- Disposable PostgreSQL 19 rehearsal applied 49 deployable migrations from 55
+  inputs; 39 groups passed and 0 failed. It verified the active function's
+  `pg_get_functiondef` hash was identical before/after removal, registration
+  retries, consent rejection, forced rollback, and all release suites. RLS was
+  41/41 and the doctor-download gate stayed off. The exact hosted SQLSTATE
+  22P02 lint invocation was not available locally; the reported obsolete
+  overload is absent after the correction.
+- Enrollment remains disabled. No hosted database, migration, or deployment
+  was touched.
+
+## Controlled fictional enrollment frontend preparation | 2026-12-23
+
+- Added a fail-closed Portal UI admission allowlist keyed to one confirmed Auth
+  UUID (`VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID`). It is blank by
+  default, requires both email and phone confirmation, and admits no other
+  account. The continuation adapter rechecks the same UUID against the
+  confirmed Auth identity before invoking the Edge function. This is only a
+  client restriction; it does not enable or replace
+  A's server-side gate. Do not configure the UUID until Zayan confirms the
+  restricted hosted prerequisites. The Edge flag remains disabled.
+- A `CONSENT_POLICY_CHANGED` response now clears all three consent selections
+  and the stable request UUID, then tells the patient to refresh and review the
+  currently published policies. No identity or registration fields are erased.
+- Added unit coverage for exact allowlist matching, unconfirmed/wrong identities
+  and stale-consent reset. Awaiting Zayan's provisioning confirmation and
+  server-side restricted enrollment plan before any hosted activation.
+- Verification on the focused activation branch from current integration:
+  strict TypeScript passed; changed-file ESLint passed; focused enrollment/gate
+  tests passed 22/22; full Vitest passed 490/490; both production builds passed
+  with isolation tests 4/4. An earlier concurrent run timed out once in the
+  unrelated `patient/ai-preview` test; that file passed 2/2 alone and the final
+  full run passed cleanly. The allowlist remains unset and no hosted request or
+  server gate change was made.
+
 ## Phase 3.9R-B | Consent v3 and final patient test corrections | 2026-12-23
 
 - Reviewed the verified `CareLink-Patient-Handoff.bundle` at

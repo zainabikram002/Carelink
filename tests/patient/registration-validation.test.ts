@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  assertGuardianRegistrationAvailable, enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration,
+  assertGuardianRegistrationAvailable, enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isControlledPatientEnrollmentUser, isMinorOn, patientRegistrationFailureMessage, resetPatientConsentsAfterStalePolicy, validatePatientRegistration,
 } from '../../src/areas/patient/registration-validation'
 
 const validInput = {
@@ -89,6 +89,24 @@ describe('patient registration validation', () => {
     expect(enrollmentRequestIdAfterPayloadChange(requestId, first, { ...first })).toBe(requestId)
     expect(enrollmentRequestIdAfterPayloadChange(requestId, first, { ...first, name: 'Updated Patient' })).toBeNull()
     expect(enrollmentRequestIdAfterPayloadChange(null, first, first)).toBeNull()
+  })
+
+  it('admits only the exact configured confirmed fictional Auth UUID', () => {
+    const allowed = '00000000-0000-4000-8000-000400000001'
+    expect(isControlledPatientEnrollmentUser(allowed, allowed)).toBe(true)
+    expect(isControlledPatientEnrollmentUser('', allowed)).toBe(false)
+    expect(isControlledPatientEnrollmentUser(allowed, '00000000-0000-4000-8000-000400000002')).toBe(false)
+    expect(isControlledPatientEnrollmentUser(allowed, null)).toBe(false)
+    expect(isControlledPatientEnrollmentUser('amina@example.test', allowed)).toBe(false)
+  })
+
+  it('clears each consent after stale policy rejection while preserving registration fields', () => {
+    const accepted = { ...validInput, dateOfBirth: '1990-01-01', identityType: 'cnic' as const,
+      terms: true as const, privacy: true as const, emergencyConsent: true as const }
+    const reset = resetPatientConsentsAfterStalePolicy(accepted)
+    expect(reset).toMatchObject({ fullName: accepted.fullName, identityNumber: accepted.identityNumber,
+      terms: false, privacy: false, emergencyConsent: false })
+    expect(enrollmentRequestIdAfterPayloadChange('00000000-0000-4000-8000-000000000099', accepted, reset)).toBeNull()
   })
 
   it('shows the PRD duplicate message and recovery direction without exposing other backend errors', () => {

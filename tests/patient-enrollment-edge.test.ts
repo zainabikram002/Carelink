@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { expect, test, vi } from 'vitest'
-import { normalizePatientIdentity, patientEnrollment } from '../supabase/functions/a-patient-enrollment/enroll'
+import { normalizePatientIdentity, parsePatientEnrollmentAllowlist, patientEnrollment } from '../supabase/functions/a-patient-enrollment/enroll'
 
 const portal = 'https://portal.invalid'
 const user = { id:'00000000-0000-4000-8000-000000000001', email:'amina@example.invalid',
@@ -12,6 +12,7 @@ const input = { fullName:'Amina Yusuf', dateOfBirth:'1998-04-12', gender:'Female
   emergencyContact:{name:'Amina Contact',relation:'Sibling',phone:'+923009876543'},
   consents:{terms:true,privacy:true,emergency:true}, consentVersions:versions }
 const idempotencyKey='00000000-0000-4000-8000-000000000099'
+const allowedUserIds = new Set([user.id])
 function request(body:unknown=input, origin=portal, key=idempotencyKey, token='verified') {
   return new Request('https://edge.invalid',{method:'POST',headers:{origin,authorization:`Bearer ${token}`,
     'content-type':'application/json','idempotency-key':key},body:JSON.stringify(body)})
@@ -29,9 +30,17 @@ test('normalizes only supported adult identity formats',()=>{
   expect(normalizePatientIdentity('b_form','123456')).toBeNull()
 })
 
+test('parses a strict UUID allowlist and defaults empty or malformed configuration to deny all',()=>{
+  expect(parsePatientEnrollmentAllowlist(undefined).size).toBe(0)
+  expect(parsePatientEnrollmentAllowlist(' , ').size).toBe(0)
+  expect(parsePatientEnrollmentAllowlist(`${user.id},not-a-uuid`).size).toBe(0)
+  expect([...parsePatientEnrollmentAllowlist(` ${user.id.toUpperCase()} `)]).toEqual([user.id])
+  expect([...parsePatientEnrollmentAllowlist(`${user.id},${user.id}`)]).toEqual([user.id])
+})
+
 test('derives confirmed owner/email/phone, versions, hashes and returns only registration IDs',async()=>{
   const d=deps()
-  const response=await patientEnrollment({portal,enabled:true,hmacKey:'test-only-secret'},d)(request())
+  const response=await patientEnrollment({portal,enabled:true,hmacKey:'test-only-secret',allowedUserIds},d)(request())
   expect(response.status).toBe(201)
   const responseBody=await response.json()
   expect(responseBody).toEqual({patientId:'00000000-0000-4000-8000-000000000002',carelinkId:'CL-TEST-42'})
@@ -53,18 +62,18 @@ test('derives confirmed owner/email/phone, versions, hashes and returns only reg
 
 test('fails closed for unconfirmed Auth, mismatched phone, minor and missing policy',async()=>{
   const unconfirmed=deps({authenticate:vi.fn(async()=>({...user,phone_confirmed_at:null}))})
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},unconfirmed)(request())).status).toBe(403)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},unconfirmed)(request())).status).toBe(403)
   const mismatch=deps({authenticate:vi.fn(async()=>({...user,phone:'+923001111111'}))})
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},mismatch)(request())).status).toBe(403)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},mismatch)(request())).status).toBe(403)
   const minor=deps({policyVersions:vi.fn(async()=>{throw new Error('ADULT_ENROLLMENT_REQUIRED')})})
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},minor)(request())).status).toBe(400)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},minor)(request())).status).toBe(400)
   const noPolicy=deps({policyVersions:vi.fn(async()=>null)})
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},noPolicy)(request())).status).toBe(503)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},noPolicy)(request())).status).toBe(503)
 })
 
 test('preserves SQL rejection when policy changes after the Edge snapshot',async()=>{
   const d=deps({register:vi.fn(async()=>({code:'CONSENT_POLICY_CHANGED'}))})
-  const response=await patientEnrollment({portal,enabled:true,hmacKey:'secret'},d)(request())
+  const response=await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},d)(request())
   expect(response.status).toBe(409)
   expect(await response.json()).toEqual({code:'CONSENT_POLICY_CHANGED'})
   expect(d.register).toHaveBeenCalledTimes(1)
@@ -72,26 +81,26 @@ test('preserves SQL rejection when policy changes after the Edge snapshot',async
 
 test('rejects non-consent, unknown fields, bad idempotency and duplicate disclosure',async()=>{
   const badConsent={...input,consents:{...input.consents,privacy:false}}
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},deps())(request(badConsent))).status).toBe(400)
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},deps())(request({...input,ownerId:user.id}))).status).toBe(400)
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},deps())(request(input,portal,'bad'))).status).toBe(400)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},deps())(request(badConsent))).status).toBe(400)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},deps())(request({...input,ownerId:user.id}))).status).toBe(400)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},deps())(request(input,portal,'bad'))).status).toBe(400)
   const duplicate=deps({register:vi.fn(async()=>({code:'REGISTRATION_UNAVAILABLE'}))})
-  const response=await patientEnrollment({portal,enabled:true,hmacKey:'secret'},duplicate)(request())
+  const response=await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},duplicate)(request())
   expect(response.status).toBe(409)
   expect(await response.json()).toEqual({code:'REGISTRATION_UNAVAILABLE'})
 })
 
 test('keeps the live route disabled and rejects other site origins before Auth calls',async()=>{
   const d=deps()
-  expect((await patientEnrollment({portal,enabled:false,hmacKey:'secret'},d)(request())).status).toBe(403)
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},d)(request(input,'https://admin.invalid'))).status).toBe(403)
+  expect((await patientEnrollment({portal,enabled:false,hmacKey:'secret',allowedUserIds},d)(request())).status).toBe(403)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},d)(request(input,'https://admin.invalid'))).status).toBe(403)
   expect(d.authenticate).not.toHaveBeenCalled()
 })
 
 test('fingerprints exactly the eight registration fields, identity hash and ordered policy snapshot',async()=>{
   const d=deps({policyVersions:async()=>({emergency:versions.emergency,terms:versions.terms,privacy:versions.privacy})})
   const sign=(value:string)=>createHmac('sha256','fixture').update(value).digest('hex')
-  await patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)(request())
+  await patientEnrollment({portal,enabled:true,hmacKey:'fixture',allowedUserIds},d)(request())
   const call=vi.mocked(d.register).mock.calls[0]![0]
   const expected=sign(JSON.stringify({
     identityHash:sign('carelink:patient-identity:v1:cnic:1234512345671'),
@@ -105,13 +114,31 @@ test('fingerprints exactly the eight registration fields, identity hash and orde
 
 test('rejects stale or malformed displayed policy versions and throttled calls before registration',async()=>{
   const d=deps()
-  const submit=patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)
+  const submit=patientEnrollment({portal,enabled:true,hmacKey:'fixture',allowedUserIds},d)
   expect((await submit(request({...input,consentVersions:{...versions,privacy:'stale-privacy-v2'}}))).status).toBe(409)
   expect((await submit(request({...input,consentVersions:{...versions, extra:'unknown'}}))).status).toBe(400)
   expect((await submit(request({...input,consentVersions:undefined}))).status).toBe(400)
   expect((await submit(request({...input,identityType:['cnic']}))).status).toBe(400)
   expect(d.register).not.toHaveBeenCalled()
   const throttled = deps({checkRate:async()=>false})
-  expect((await patientEnrollment({portal,enabled:true,hmacKey:'fixture'},throttled)(request())).status).toBe(429)
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'fixture',allowedUserIds},throttled)(request())).status).toBe(429)
   expect(throttled.register).not.toHaveBeenCalled()
+})
+
+test('denies everyone for an empty allowlist even with the global flag enabled',async()=>{
+  const d=deps()
+  const response=await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds:new Set()},d)(request())
+  expect(response.status).toBe(403)
+  expect(d.authenticate).not.toHaveBeenCalled()
+  expect(d.checkRate).not.toHaveBeenCalled()
+  expect(d.register).not.toHaveBeenCalled()
+})
+
+test('rejects a confirmed non-allowlisted identity before policy, rate, or registration work',async()=>{
+  const d=deps({authenticate:vi.fn(async()=>({...user,id:'00000000-0000-4000-8000-000000000003'}))})
+  const response=await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},d)(request())
+  expect(response.status).toBe(403)
+  expect(d.checkRate).not.toHaveBeenCalled()
+  expect(d.policyVersions).not.toHaveBeenCalled()
+  expect(d.register).not.toHaveBeenCalled()
 })
