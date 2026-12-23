@@ -68,3 +68,19 @@ test('loads only selected flag history before allowing a closure request',async(
   await submit(user)
   expect(save).toHaveBeenCalledWith({kind:'investigation_close',flagId:'case',expectedResolvedAt:null,reason:'Review completed'},'test-only')
 })
+
+test('publication requires acknowledgement and a fresh password after a denied attempt',async()=>{
+  const publish=vi.fn(denied)
+  const user=mount(<Policies scope="reviewer" service={{read:async()=>[],publish}}/>)
+  const confirm=await screen.findByText('Confirm and publish demo-terms-v2')
+  const password=screen.getByLabelText('Confirm your password') as HTMLInputElement
+  await user.type(password,'fictional-only')
+  await user.click(confirm)
+  expect(publish).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('checkbox'))
+  await user.click(confirm)
+  await screen.findByRole('alert')
+  expect(publish).toHaveBeenCalledWith('terms','fictional-only')
+  expect(password.value).toBe('')
+  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+})

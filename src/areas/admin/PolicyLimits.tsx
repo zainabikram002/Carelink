@@ -18,7 +18,7 @@ export function PolicyLimits({scope,read}:{scope:string;read?:()=>Promise<Stored
   const saved = useQuery({queryKey:['admin',scope,'stored-limits'],queryFn:read ?? skipToken,
     enabled:!!read,retry:false,gcTime:0})
   return <section className="space-y-3 rounded-card border border-line bg-white p-4 [overflow-wrap:anywhere]">
-    <h2 className="font-bold">Policy editing unavailable</h2>
+    <h2 className="font-bold">Numeric policy limits · read only</h2>
     <p>Editing requires verified server enforcement and password confirmation.</p>
     <h3 className="font-bold">CareLink defaults</h3>
     <dl>{defaults.map(([label,value])=><div key={label} className="grid gap-1 border-t border-line py-2 sm:grid-cols-3">

@@ -1,3 +1,4 @@
+import { PolicyPublication } from './PolicyPublication'
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, Modal, useToast } from '../../ui/components'
@@ -71,7 +72,7 @@ export function Policies({scope,service}:{scope:string;service:NonNullable<Admin
       <p>{fmtDateTime(row.createdAt)}</p>
       <p>SHA-256 <code>{row.contentSha256}</code></p>
     </article>)}
-    <p>Read only. Publication requires verified policy text.</p>
+    {service.publish ? <PolicyPublication key={scope} scope={scope} rows={query.data} publish={service.publish}/> : <p>Read only. Publication requires verified policy text.</p>}
   </section>
 }
 
