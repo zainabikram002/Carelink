@@ -589,3 +589,12 @@ and the service-only Edge gateway to a Windows AMSI worker. Code through
 TypeScript, lint, both builds and ten Edge entry checks passed.
 B still owns ID generation and retry minimization. C and D need UI wiring.
 No adjustable settings approved. No hosted changes or integration merge.
+
+## Domain-free scanner review
+
+Base 27c1f5d7217e7dca043fb2fae8d14036c98c1d50. See
+[scripts/evidence/domain-free](../scripts/evidence/domain-free/README.md).
+The Windows guard passed 7/7 local checks using synthetic bytes, including
+an actual Defender scan, wrong credential, method, path, MIME, incorrect
+digest and offline worker. Public HTTPS and Supabase end-to-end verification
+are separate from these checks. Keep enrollment disabled pending acceptance.
