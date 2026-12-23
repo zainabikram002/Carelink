@@ -605,3 +605,9 @@ The Main Admin inputs cover only the three patient policies. Hosted read-only
 checks found no policy rows and confirmed the seven-day report decision
 window. All 22 focused enrollment tests passed. Confirm the monitored tester
 contact and cleanup terms before sign-off. No activation or hosted writes.
+
+## Patient privacy v3
+
+[Review package](review/fictional-consent-v3/README.md) names Zayan and both
+private request channels. Seven days remains a proposal. Audit retention
+is separate. No consent recorded or hosted configuration changed.

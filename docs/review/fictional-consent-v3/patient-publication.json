@@ -1,0 +1,26 @@
+[
+    {
+        "kind":  "policy_version",
+        "policyType":  "terms",
+        "expectedVersion":  null,
+        "version":  "demo-terms-v2",
+        "contentSha256":  "cd55e1dbcb060496396f0b6c7b20dc8efe13e28c058a9ad567cb705d8de4032d",
+        "reason":  "Initial fictional patient enrollment policy publication"
+    },
+    {
+        "kind":  "policy_version",
+        "policyType":  "privacy",
+        "expectedVersion":  null,
+        "version":  "demo-privacy-v3",
+        "contentSha256":  "39a88b6f9b094740700fe09174bdeec60ada3566888e0b39634d4e4fb1e9f70b",
+        "reason":  "Initial fictional patient enrollment policy publication"
+    },
+    {
+        "kind":  "policy_version",
+        "policyType":  "emergency",
+        "expectedVersion":  null,
+        "version":  "demo-emergency-v1",
+        "contentSha256":  "2571799da97f1dd9dfb4a347d5d849947d4cfaeb839a4bbcaaa73644e2af6355",
+        "reason":  "Initial fictional patient enrollment policy publication"
+    }
+]
