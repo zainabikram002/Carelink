@@ -6,7 +6,7 @@ Candidate: `integration/team` at `42d6e7eef36d5cfc95334fb08be16aadcf060f26`.
 
 The additive SQL uses a private RLS-protected counter table, revokes direct table access, exposes only an authenticated security-definer reservation routine, revalidates the current Portal login and role, restricts the task list by role, serializes reservation updates, and uses UTC minute/day windows. It does not store prompts, clinical text, record identifiers, or provider responses. The Edge function independently checks authorization before quota reservation and rechecks the same live identity/role/context after the provider call. The hosted function was deployed separately with JWT verification enabled and `CARELINK_AI_HOSTED_ENABLED=false`.
 
-**Module A security review: conditional approval for promotion preparation only.** Do not apply this migration or enable AI until Module B and Module C approve the task contract and quota values, and the counter retention policy is documented. The table stores each user's stable UUID in `scope_key` and has no cleanup or expiry. That leaves a user-linked quota row indefinitely after their last request. Before activation, either document why this retention is acceptable or add an owner-reviewed bounded cleanup mechanism and rehearse it. Direct authenticated calls can exhaust a user's budget; the global 30/minute and 250/day limits also make abuse or noisy clients a shared availability/spend concern.
+**Module A security review: conditional approval for promotion preparation only.** Per the latest user instruction, Module C accepts these quota values for disabled integration testing only; this does not approve the full task contract or production activation. Module B's review remains outstanding. Do not apply this migration or enable AI until the reservation RPC abuse path, bounded counter retention, and provider spend controls are resolved. The current RPC is executable by `authenticated`, so a caller can bypass the Edge origin and exhaust the shared global quota. It should become service-role-only, with the Edge passing a caller-bound login identifier and SQL rechecking the live portal session and role. The table stores each user's stable UUID in `scope_key` and has no cleanup or expiry. Proposed bounded retention is 48 hours after the last UTC quota day; this requires an owner-approved cleanup schedule and disposable rehearsal. Direct authenticated calls currently make the global 30/minute and 250/day limits a shared availability/spend concern.
 
 ## Promotion mapping
 
@@ -25,7 +25,8 @@ The exact promotion package was rehearsed on disposable Windows PostgreSQL 19.0 
 ## Required follow-up
 
 1. Module B approves the task allowlist and per-account limits.
-2. Module C approves doctor tasks and the clinical workflow contract.
-3. A/B/C agree the quota-row retention/cleanup policy and provider spend controls.
-4. Rehearse the exact 47-file package on disposable PostgreSQL.
-5. Keep browser and server flags false until separately authorized activation checks pass.
+2. Module C approves doctor tasks and the clinical workflow contract; its quota-value acceptance is limited to disabled integration testing.
+3. Add a service-role-only reservation path that revalidates the caller-bound live login in SQL.
+4. Agree and rehearse the proposed 48-hour counter retention/cleanup schedule.
+5. Configure Gemini provider spend budgets/alerts in the approved provider project before any live call.
+6. Keep browser and server flags false until separately authorized activation checks pass.
