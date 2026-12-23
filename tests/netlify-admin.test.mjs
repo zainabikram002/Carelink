@@ -97,3 +97,74 @@ test('Main Admin previews a case-bound PDF under the production CSP without expo
   assert.deepEqual(requests,[{verificationId,kind:'degree'}])
   assert.deepEqual(unexpected,[])
 })
+
+test('production Admin publishes only reviewed policies with individual confirmations and readback', async t=>{
+  const csp = readFileSync(root+'/_headers','utf8').match(/Content-Security-Policy: (.+)/)?.[1]
+  assert.ok(csp?.includes(backend))
+  const folder='docs/review/fictional-consent-v3/'
+  const inputs=JSON.parse(readFileSync(folder+'patient-publication.json','utf8'))
+  const browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL})
+  t.after(()=>browser.close())
+  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:320,height:780}})
+  page.setDefaultTimeout(7000)
+  const email='reviewer@example.invalid'
+  await page.addInitScript(user=>globalThis.localStorage.setItem('carelink-admin-auth',JSON.stringify({
+    user,access_token:'test-only',refresh_token:'test-only',expires_at:Date.now()/1000+3600,
+  })),{id:userId,email})
+  const published=[], prepared=[], confirmations=[], unexpected=[]
+  let reads=0
+  await page.route('**/*',async route=>{
+    const request=route.request(), url=new URL(request.url())
+    if(url.origin===origin && request.isNavigationRequest())
+      return route.fulfill({path:root+'/index.html',headers:{'content-security-policy':csp}})
+    if(url.origin===origin && /^\/assets\/[\w.-]+$/.test(url.pathname))
+      return route.fulfill({path:root+url.pathname})
+    if(url.origin===backend){
+      const headers={'access-control-allow-origin':origin,'access-control-allow-headers':'*'}
+      const send=json=>route.fulfill({headers,json})
+      if(request.method()==='OPTIONS') return route.fulfill({status:204,headers})
+      const expiresAt=new Date(Date.now()+300000).toISOString()
+      if(url.pathname.endsWith('/a_session_state')) return send({
+        active:{userId,role:'main_admin',accountStatus:'active'},roles:['main_admin'],expiresAt,
+      })
+      if(url.pathname.endsWith('/a_admin_get_operation_policies')){
+        reads++
+        return send(published)
+      }
+      if(url.pathname.endsWith('/a_prepare_admin_operation')){
+        prepared.push(request.postDataJSON())
+        return send({operationId:verificationId,expiresAt})
+      }
+      if(url.pathname.endsWith('/a-login-guard')){
+        confirmations.push(request.postDataJSON())
+        const {policyType,version,contentSha256}=inputs[published.length]
+        published.push({policyType,version,contentSha256,createdAt:new Date().toISOString()})
+        return send({confirmed:true,result:{ok:true,operationId:verificationId,result:{policyType,version}}})
+      }
+    }
+    unexpected.push(url.pathname)
+    return route.abort()
+  })
+  await page.goto(origin+'/admin/policies')
+  for(const input of inputs){
+    const button=page.getByRole('button',{name:'Confirm and publish '+input.version})
+    await expect(button).toBeVisible()
+    assert.equal(await page.locator('form div[tabindex="0"]').textContent(),readFileSync(folder+input.policyType+'.txt','utf8'))
+    const password=page.getByLabel('Confirm your password')
+    await expect(password).toHaveValue('')
+    await page.getByRole('checkbox').check()
+    await password.fill('test-only-password')
+    await button.click()
+    await expect(page.getByText(input.version+' published.',{exact:false})).toBeVisible()
+    assert.deepEqual(prepared.at(-1),{p_operation:input})
+    assert.deepEqual(confirmations.at(-1),{site:'admin',role:'main_admin',email,
+      password:'test-only-password',confirmAdminOperation:verificationId})
+  }
+  await page.reload()
+  await expect(page.getByText('All three reviewed versions match.')).toBeVisible()
+  await expect(page.getByLabel('Confirm your password')).toHaveCount(0)
+  assert.equal(prepared.length,3)
+  assert.equal(confirmations.length,3)
+  assert.ok(reads>=8)
+  assert.deepEqual(unexpected,[])
+})

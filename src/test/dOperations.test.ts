@@ -1,3 +1,4 @@
+import { reviewedPolicies } from '../data/d-publication'
 import { expect, test, vi } from 'vitest'
 import type { ModuleA } from '../contract/api'
 import { adminOperations } from '../data/supabase/d-operations'
@@ -88,4 +89,54 @@ test('unsupported numeric settings never prepare a challenge',async()=>{
   await expect(actions.organization!(input as never,'test-only')).rejects.toMatchObject({code:'VALIDATION_FAILED'})
   expect(rpc).not.toHaveBeenCalled()
   expect(invoke).not.toHaveBeenCalled()
+})
+
+
+test('publishes each reviewed operation in order with a new guard call and exact readback',async()=>{
+  const {actions,rpc,reply,invoke}=fixture()
+  const rows = []
+  const challenge = {operationId:other,expiresAt:new Date(Date.now()+60000).toISOString()}
+  for(const {operation} of await reviewedPolicies()){
+    const {policyType,version,contentSha256}=operation
+    rpc.mockResolvedValueOnce({data:[...rows]}).mockResolvedValueOnce({data:challenge})
+    rows.push({policyType,version,contentSha256,createdAt:new Date().toISOString()})
+    rpc.mockResolvedValueOnce({data:[...rows]})
+    reply({policyType,version})
+    expect(await actions.policy!.publish!(policyType,'fictional-only')).toEqual(rows)
+    expect(rpc).toHaveBeenNthCalledWith(rows.length*3-1,'a_prepare_admin_operation',{p_operation:operation})
+    expect(rpc).toHaveBeenLastCalledWith('a_admin_get_operation_policies',{})
+    expect(invoke).toHaveBeenCalledTimes(rows.length)
+  }
+  expect(JSON.stringify(rpc.mock.calls)).not.toContain('fictional-only')
+})
+
+test('blocks hospital roles, empty passwords, reordered, duplicate and conflicting policies',async()=>{
+  const blocked=fixture('hospital_admin')
+  await expect(blocked.actions.policy!.publish!('terms','x')).rejects.toThrow()
+  expect(blocked.rpc).not.toHaveBeenCalled()
+  const {actions,rpc,invoke}=fixture()
+  const publish=actions.policy!.publish!
+  await expect(publish('terms','')).rejects.toThrow()
+  expect(rpc).not.toHaveBeenCalled()
+  const {operation}= (await reviewedPolicies())[0]!
+  const {policyType,version,contentSha256}=operation
+  const row={policyType,version,contentSha256,createdAt:new Date().toISOString()}
+  rpc.mockResolvedValueOnce({data:[]}).mockResolvedValueOnce({data:[row]})
+    .mockResolvedValueOnce({data:[{...row,contentSha256:'0'.repeat(64)}]})
+  for(const type of ['privacy','terms','privacy'] as const)
+    await expect(publish(type,'x')).rejects.toThrow()
+  expect(rpc).toHaveBeenCalledTimes(3)
+  expect(invoke).not.toHaveBeenCalled()
+})
+
+test('fails closed on wrong policy receipt or mismatched digest after confirmation',async()=>{
+  const {actions,rpc,reply}=fixture()
+  const result={policyType:'terms',version:'demo-terms-v2'}
+  for(const wrong of [true,false]){
+    rpc.mockResolvedValueOnce({data:[]})
+      .mockResolvedValueOnce({data:{operationId:other,expiresAt:new Date(Date.now()+60000).toISOString()}})
+    reply(wrong?{...result,version:'wrong'}:result)
+    if(!wrong) rpc.mockResolvedValueOnce({data:[{...result,createdAt:new Date().toISOString(),contentSha256:'b'.repeat(64)}]})
+    await expect(actions.policy!.publish!('terms','test-only')).rejects.toThrow()
+  }
 })

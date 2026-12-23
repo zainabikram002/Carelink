@@ -4,6 +4,7 @@ import type { ModuleA } from '../../contract/api'
 import type { AdminControls, Submit } from '../d-admin'
 import type { GetClient } from './client'
 import { supabaseA } from './a'
+import { nextPolicy, reviewedPolicies } from '../d-publication'
 import { requireReviewer } from './d-evidence'
 
 const uuid = z.string().uuid()
@@ -47,28 +48,47 @@ export function adminOperations(client:GetClient, auth:ModuleA['auth'], reviewer
     await check()
     return value
   }
+  const read = async()=>policies.parse(await scoped(service.getPolicies))
+  async function confirm(operation:Parameters<typeof service.prepare>[0],password:string,result:z.ZodType) {
+    const prepared = challenge.safeParse(await scoped(()=>service.prepare(operation)))
+    if(!prepared.success || Date.parse(prepared.data.expiresAt)<=Date.now()) throw new ApiError('REAUTH_REQUIRED')
+    const {operationId} = prepared.data
+    const receipt = z.object({ok:z.literal(true),operationId:z.literal(operationId),result}).strict()
+    const response = await service.confirm(operationId,password)
+    await check()
+    if(!receipt.safeParse(response).success) throw new ApiError('REAUTH_REQUIRED')
+  }
   const submit:Submit = async (input,password)=>{
     const parsed = intent.safeParse(input)
     if(!parsed.success || !password) throw new ApiError('VALIDATION_FAILED')
     const operation = parsed.data
     if(operation.kind==='organization_status' && operation.expectedStatus===operation.status)
       throw new ApiError('INVALID_TRANSITION')
-    const prepared = challenge.safeParse(await scoped(()=>service.prepare(operation)))
-    if(!prepared.success || Date.parse(prepared.data.expiresAt)<=Date.now()) throw new ApiError('REAUTH_REQUIRED')
-    const {operationId} = prepared.data
     const result = operation.kind==='organization_status'
       ? z.object({organizationType:z.literal(operation.organizationType),organizationId:z.literal(operation.organizationId),
           status:z.literal(operation.status)}).strict()
       : z.object({flagId:z.literal(operation.flagId),resolved:z.literal(true)}).strict()
-    const receipt = z.object({ok:z.literal(true),operationId:z.literal(operationId),result}).strict()
-    const response = await service.confirm(operationId,password)
-    await check()
-    if(!receipt.safeParse(response).success) throw new ApiError('REAUTH_REQUIRED')
+    await confirm(operation,password,result)
   }
   return {
     organization:submit,
     policy:{
-      read:async()=>policies.parse(await scoped(service.getPolicies)),
+      read,
+      publish:async(type,password)=>{
+        if(!password) throw new ApiError('REAUTH_REQUIRED')
+        const reviewed = await reviewedPolicies()
+        const before = await read()
+        const next = nextPolicy(before,reviewed)
+        if(!next || next==='conflict' || next.operation.policyType!==type)
+          throw new ApiError('INVALID_TRANSITION')
+        await confirm(next.operation,password,z.object({
+          policyType:z.literal(type),version:z.literal(next.operation.version),
+        }).strict())
+        const after = await read()
+        if(after.length!==before.length+1 || nextPolicy(after,reviewed)==='conflict')
+          throw new ApiError('INVALID_TRANSITION')
+        return after
+      },
       ...(readSettings ? {limits:async()=>storedLimits.parse(await scoped(()=>readSettings()))} : {}),
     },
     investigation:{
