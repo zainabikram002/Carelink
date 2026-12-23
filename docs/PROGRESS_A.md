@@ -589,3 +589,9 @@ and the service-only Edge gateway to a Windows AMSI worker. Code through
 TypeScript, lint, both builds and ten Edge entry checks passed.
 B still owns ID generation and retry minimization. C and D need UI wiring.
 No adjustable settings approved. No hosted changes or integration merge.
+
+## Fictional consent review
+
+Prepared [four draft documents and their manifest](review/fictional-consent-v1/README.md)
+on review/fictional-consent-v1 from 27c1f5d. All four SHA-256 values matched.
+Coordinator and owner approval pending. No runtime or hosted configuration changed.

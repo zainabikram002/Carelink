@@ -1,0 +1,1 @@
+I am an adult tester using CareLink for fictional appointment testing. I will use the assigned test identity and invented records only. I will keep my credentials private, report unexpected access and stop testing if real health information appears. This demonstration does not provide care or medical advice.
