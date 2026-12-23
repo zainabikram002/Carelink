@@ -1,5 +1,33 @@
 # Module B progress
 
+## Isolated review: obsolete registration overload | 2026-12-24
+
+- On local branch `review/remove-obsolete-registration-overload`, prepared an
+  additive migration to drop only
+  `public.b_complete_patient_registration(uuid,bytea,jsonb,jsonb)`. The active
+  seven-argument function is guarded as a prerequisite and is not replaced.
+- Proposed migration version `20261224000100` follows the candidate's latest
+  migration `20261223100100`. Timestamp coordination with Zayan is still
+  pending because no teammate messaging channel is available in this session;
+  confirm the version before integrating the migration.
+- Catalog preflight in disposable PostgreSQL found the obsolete overload had
+  no execute grant for anon, authenticated, or service_role and no `pg_depend`
+  dependents. The application Edge caller uses the seven-argument signature;
+  remaining four-argument references are historical migration text or
+  absence checks. The `DROP FUNCTION` has no `CASCADE`.
+- Updated the B enrollment SQL regression to assert the obsolete signature is
+  absent and added a post-migration test for the active signature, SECURITY
+  DEFINER setting, role grants, and overload count.
+- Disposable PostgreSQL 19 rehearsal applied 49 deployable migrations from 55
+  inputs; 39 groups passed and 0 failed. It verified the active function's
+  `pg_get_functiondef` hash was identical before/after removal, registration
+  retries, consent rejection, forced rollback, and all release suites. RLS was
+  41/41 and the doctor-download gate stayed off. The exact hosted SQLSTATE
+  22P02 lint invocation was not available locally; the reported obsolete
+  overload is absent after the correction.
+- Enrollment remains disabled. No hosted database, migration, or deployment
+  was touched.
+
 ## Controlled fictional enrollment frontend preparation | 2026-12-23
 
 - Added a fail-closed Portal UI admission allowlist keyed to one confirmed Auth
