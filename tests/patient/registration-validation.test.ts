@@ -66,6 +66,23 @@ describe('patient registration validation', () => {
     expect(validatePatientRegistration({ ...validInput, privacy: false }, '2026-12-19')).toMatchObject({ success: false })
   })
 
+  it('validates adult continuation fields without collecting a second email or password', () => {
+    const confirmedAuthInput = {
+      ...validInput, dateOfBirth: '1990-01-01', identityType: 'cnic', guardianName: '', guardianRelation: '', guardianPhone: '',
+      email: undefined, password: undefined,
+    }
+    expect(validatePatientRegistration(confirmedAuthInput, '2026-12-19', false).success).toBe(true)
+    expect(validatePatientRegistration({ ...confirmedAuthInput, emergencyConsent: false }, '2026-12-19', false).success)
+      .toBe(false)
+  })
+
+  it('requires the confirmed patient and emergency phones in canonical E.164 form', () => {
+    expect(validatePatientRegistration({ ...validInput, dateOfBirth: '1990-01-01', identityType: 'cnic', phone: '03001234567' }, '2026-12-19').success)
+      .toBe(false)
+    expect(validatePatientRegistration({ ...validInput, dateOfBirth: '1990-01-01', identityType: 'cnic', emergencyPhone: '03009876543' }, '2026-12-19').success)
+      .toBe(false)
+  })
+
   it('shows the PRD duplicate message and recovery direction without exposing other backend errors', () => {
     expect(patientRegistrationFailureMessage(new Error('B register_patient failed: An account with this identity already exists')))
       .toBe('An account with this identity already exists. Sign in or recover access.')

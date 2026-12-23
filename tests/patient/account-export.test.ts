@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { HealthProfile, MedicalRecord, PatientProfile } from '../../src/contract/types'
 import type { LabSubmissionDetail } from '../../src/data/b-mock'
 import { createPatientAccountPdf, patientAccountExportJson, type PatientAccountExport } from '../../src/areas/patient/account-export'
@@ -38,16 +38,22 @@ describe('patient account-data export', () => {
   })
 
   it('collects available B-owned profile, health, inbox, records and attachment metadata through patient services', async () => {
-    const { email, password } = demo!.credentials('patient')
-    await api.auth.signIn(email, password, 'patient')
-    const data = await exportPatientAccountData().finally(() => api.auth.signOut())
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T12:00:00.000Z'))
+    try {
+      const { email, password } = demo!.credentials('patient')
+      await api.auth.signIn(email, password, 'patient')
+      const data = await exportPatientAccountData().finally(() => api.auth.signOut())
 
-    expect(data.profile.carelinkId).toBe('CL-DEMO-0042')
-    expect(data.healthProfile.bloodGroup).toBe('O-negative')
-    expect(data.pendingLabReports.every(item => item.status === 'pending_patient')).toBe(true)
-    expect(data.medicalRecords.length).toBeGreaterThan(0)
-    expect(Object.keys(data.attachmentsByRecord)).toHaveLength(data.medicalRecords.length)
-    expect(data.scope).toContain('record attachment metadata')
+      expect(data.profile.carelinkId).toBe('CL-DEMO-0042')
+      expect(data.healthProfile.bloodGroup).toBe('O-negative')
+      expect(data.pendingLabReports.every(item => item.status === 'pending_patient')).toBe(true)
+      expect(data.medicalRecords.length).toBeGreaterThan(0)
+      expect(Object.keys(data.attachmentsByRecord)).toHaveLength(data.medicalRecords.length)
+      expect(data.scope).toContain('record attachment metadata')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('includes all available B-owned profile, health, pending-report and record data in JSON', () => {

@@ -10,7 +10,7 @@ export function isMinorOn(date: string, today = localDateInputValue()): boolean 
   return age < 18
 }
 
-export function patientRegistrationSchema(today = localDateInputValue()) {
+export function patientRegistrationSchema(today = localDateInputValue(), requireCredentials = true) {
   return z.object({
     fullName: z.string().trim().min(2, 'Enter your full name.'),
     dateOfBirth: z.iso.date('Enter a valid date of birth.')
@@ -18,13 +18,13 @@ export function patientRegistrationSchema(today = localDateInputValue()) {
     gender: z.string().min(1, 'Choose a gender option.'),
     identityType: z.enum(['cnic', 'b_form', 'passport']),
     identityNumber: z.string().trim().min(1, 'Enter your identity number.'),
-    phone: z.string().trim().min(7, 'Enter a valid phone number.'),
-    email: z.email('Enter a valid email address.'),
-    password: z.string().min(10, 'Password must contain at least 10 characters.'),
+    phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, 'Enter the confirmed phone number in E.164 format.'),
+    email: requireCredentials ? z.email('Enter a valid email address.') : z.string().default(''),
+    password: requireCredentials ? z.string().min(10, 'Password must contain at least 10 characters.') : z.string().default(''),
     address: z.string().trim().min(4, 'Enter your address.'),
     emergencyName: z.string().trim().min(2, 'Enter an emergency contact name.'),
     emergencyRelation: z.string().trim().min(2, 'Enter the relationship.'),
-    emergencyPhone: z.string().trim().min(7, 'Enter a valid emergency contact phone number.'),
+    emergencyPhone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, 'Enter the emergency contact phone in E.164 format.'),
     guardianName: z.string().trim(),
     guardianRelation: z.string().trim(),
     guardianPhone: z.string().trim(),
@@ -60,8 +60,8 @@ export function patientRegistrationFailureMessage(error: unknown): string {
   return 'We could not complete registration. Try again.'
 }
 
-export function validatePatientRegistration(input: unknown, today = localDateInputValue()): PatientRegistrationValidation {
-  const parsed = patientRegistrationSchema(today).safeParse(input)
+export function validatePatientRegistration(input: unknown, today = localDateInputValue(), requireCredentials = true): PatientRegistrationValidation {
+  const parsed = patientRegistrationSchema(today, requireCredentials).safeParse(input)
   if (!parsed.success) return { success: false, errors: parsed.error.issues.map(issue => issue.message) }
 
   const minor = isMinorOn(parsed.data.dateOfBirth, today)

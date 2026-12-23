@@ -1,5 +1,65 @@
 # Module B progress
 
+## Phase 3.9R-B | Consent v3 and final patient test corrections | 2026-12-23
+
+- Reviewed the verified `CareLink-Patient-Handoff.bundle` at
+  `da84626827ed352be7e0e3f999e1eedf7c564d0c` against the current
+  `integration/team` tip `33862b6`. PR #11 adds the exact Terms v2, Privacy v3
+  and Emergency v1 texts, publication hashes, and a disposable Main Admin
+  policy publication test. The three document hashes match the manifest. No
+  Module B incompatibility was found in that publication package.
+- The handoff itself identifies a required A/B contract correction:
+  `AdultPatientEnrollment` currently sends only three consent booleans and
+  `a-patient-enrollment` derives policy versions at submission. B must send the
+  exact displayed `consentVersions` tuple and A must allowlist and compare it
+  with its authoritative snapshot before calling B SQL. The current Edge
+  explicitly rejects browser-supplied versions. This prevents proving that
+  versions accepted are the versions displayed if policy publication changes
+  while a form is open. No shared A boundary was edited without Zayan's
+  agreement. Keep live enrollment disabled until the contract and tests are
+  updated and reviewed.
+- Added the exact approved documents to the Portal registration view with
+  three independent unchecked consent controls. Live mode collects no email,
+  password, identity or profile information while enrollment is gated. The
+  existing confirmed Auth continuation remains the live path; the mock path
+  retains its explicitly fictional credential fields and records the approved
+  policy versions. The registration request UUID is retained for an identical
+  retry and cleared when any payload field changes. CNIC/passport and both
+  phone fields are validated against the current server contract; live phone
+  must use E.164 and match confirmed Auth.
+- Investigated Ayesha's two patient test failures. Both were caused by the
+  fixed 16–18 December fictional reports crossing the correct seven-day
+  expiry boundary on 23 December. Mock expiry was not weakened; the two tests
+  now freeze time at the fixture date. The patient suite passes 113/113.
+- Verification on isolated branch `feature/patient-consent-v3`: strict
+  TypeScript passed; full Vitest passed 480/480 across 70 files; Portal and
+  Administration builds passed; production isolation passed 4/4; the focused
+  Module B Chrome browser suite passed 2/2 using prestarted servers on 5187
+  and 5188; changed-file ESLint and `git diff --check` passed.
+- Full `npm.cmd run lint` still reports seven unrelated repository script
+  errors: five in `scripts/promote-hosted-migrations.mjs`, one in
+  `scripts/rehearse-phase37.mjs`, and one `setTimeout` global in
+  `scripts/rehearse-promoted-migrations.mjs`. PR #11's added Node timers
+  import addresses the latter when its branch is included. No B source/test
+  lint issue remains.
+- Disposable SQL/publication rehearsal was attempted with the locked embedded
+  PostgreSQL package. It failed before database initialization because Node
+  reported `uv_os_get_passwd returned ENOMEM`; no migrations or SQL groups ran.
+  `psql`, Docker, Deno and Supabase CLI are also absent. Hosted report lifecycle
+  tests await Zayan's patient Auth/profile provisioning. Live enrollment, AI
+  and all hosted writes remain disabled.
+
+### Required A handoff
+
+Add `consentVersions: { terms: string; privacy: string; emergency: string }`
+to `AdultPatientEnrollment`, preserve explicit true decisions, forward the
+tuple through `patientContinuation` to the Edge request, and have A validate
+the exact three keys and equality to the authoritative policy snapshot. The
+existing B transaction already receives `p_consent_versions` and checks
+current versions, so no migration change is indicated. Add client and Edge
+tests for stale displayed versions and publication races. Ayesha should ensure
+policy publication remains Main Admin confirmed and audited.
+
 ## Phase 3.9B | Adult transaction and emergency reads | 2026-12-22
 
 - Started `feature/phase39-b` from approved combined baseline
