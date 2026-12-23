@@ -12,6 +12,7 @@ const input: AdultPatientEnrollment = {
   address:'Demo Avenue', gender:'female', dateOfBirth:'1990-01-01',
   emergencyContact:{ name:'Example Contact', phone, relation:'Friend' },
   consents:{ terms:true, privacy:true, emergency:true },
+  consentVersions:{ terms:'v1', privacy:'v3', emergency:'v2' },
 }
 it('uses the confirmed caller and same retry key, omitting extra fields',async()=>{
   const invoke = vi.fn().mockResolvedValueOnce({error:{context:Response.json({code:'IDEMPOTENCY_CONFLICT'})}})

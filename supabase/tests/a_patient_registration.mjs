@@ -12,7 +12,8 @@ export async function checkPatientRegistration(db) {
   const body = { fullName: ' Example Adult ', gender: 'Female', dateOfBirth: '1990-01-01',
     identityType: 'cnic', identityNumber: '12345-1234567-1', phone: owner.phone, address: 'Example address',
     emergencyContact: { name: 'Example Contact', relation: 'Sibling', phone: '+923000000058' },
-    consents: { terms: true, privacy: true, emergency: true } }
+    consents: { terms: true, privacy: true, emergency: true },
+    consentVersions: { terms: 'v1', privacy: 'v1', emergency: 'v1' } }
   const scalar = async (sql, params) => (await db.query(sql, params)).rows[0].result
   let failure
   const handle = patientEnrollment({ enabled: true, portal, hmacKey: 'local-fixture' }, {
@@ -60,6 +61,9 @@ export async function checkPatientRegistration(db) {
     assert.deepEqual(await submit(), {code:'CONSENT_POLICY_UNAVAILABLE'})
     await db.query(`insert into carelink_private.a_enrollment_policy_versions(policy_type,version,content_sha256,created_by)
       select t,'v1',sha256(convert_to(t,'UTF8')),$1 from unnest(array['terms','privacy','emergency']) t`, [publisher])
+    assert.deepEqual(await submit({consentVersions:{...body.consentVersions,privacy:'old'}}),
+      {code:'CONSENT_POLICY_CHANGED'})
+    assert.equal(await scalar('select count(*)::int result from public.profiles where id=$1',[owner.id]), 0)
     // Fail after patient, details and health profile writes. Recover the SQL statement before
     // checking rollback so a successful but malformed response cannot pass.
     await db.query('alter table public.consents add constraint force_failure check(false) not valid')
@@ -89,12 +93,14 @@ export async function checkPatientRegistration(db) {
     assert.deepEqual(await submit({address:'Another address'}), {code:'IDEMPOTENCY_CONFLICT'})
     await db.query("update carelink_private.a_enrollment_policy_versions set is_current=false where policy_type='terms'")
     await db.query("insert into carelink_private.a_enrollment_policy_versions values('terms','v2',sha256('new'::bytea),now(),$1,true)", [publisher])
-    assert.deepEqual(await submit(), {code:'IDEMPOTENCY_CONFLICT'})
+    assert.deepEqual(await submit(), {code:'CONSENT_POLICY_CHANGED'})
+    const updated = {consentVersions:{...body.consentVersions,terms:'v2'}}
+    assert.deepEqual(await submit(updated), {code:'IDEMPOTENCY_CONFLICT'})
     assert.equal(await scalar("select count(*)::int result from public.consents where user_id=$1 and version='v1'",[owner.id]),3)
     assert.equal(await scalar("select count(*)::int result from public.role_assignments where user_id=$1 and role='patient' and status='active'",[owner.id]),1)
     assert.equal(await scalar("select count(*)::int result from public.audit_logs where entity_id=$1 and action='patient.registered'",[receipt.patientId]),1)
     await db.query("update public.profiles set account_status='suspended' where id=$1",[owner.id])
-    assert.deepEqual(await submit(), {code:'REGISTRATION_UNAVAILABLE'})
+    assert.deepEqual(await submit(updated), {code:'REGISTRATION_UNAVAILABLE'})
     const other = randomUUID()
     await db.query("insert into auth.users(id,email) values($1,'other@carelink.invalid')",[other])
     for(let i=0;i<6;i++){

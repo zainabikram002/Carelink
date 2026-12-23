@@ -2,6 +2,9 @@ import { z } from 'zod'
 import type { Site } from '../../contract/enums'
 import type { GetClient } from './client'
 
+const version = z.string().min(1).max(64).refine(value => value.trim().length > 0)
+const displayedVersions = z.object({ terms: version, privacy: version, emergency: version }).strict()
+
 export type AdultPatientEnrollment = {
   fullName: string
   dateOfBirth: string
@@ -12,6 +15,7 @@ export type AdultPatientEnrollment = {
   address: string
   emergencyContact: { name: string; relation: string; phone: string }
   consents: { terms: true; privacy: true; emergency: true }
+  consentVersions: Readonly<z.infer<typeof displayedVersions>>
 }
 
 const receipt = z.object({
@@ -31,6 +35,8 @@ export function patientContinuation(client: GetClient, site: Site) {
     Promise<z.infer<typeof receipt> | z.infer<typeof denial>> => {
     if (site !== 'portal') return unavailable
     if (!z.string().uuid().safeParse(requestId).success) return { code: 'VALIDATION_FAILED' }
+    const snapshot = displayedVersions.safeParse(input.consentVersions)
+    if (!snapshot.success) return { code: 'VALIDATION_FAILED' }
     try {
       const supabase = client()
       const auth = await supabase.auth.getUser()
@@ -43,7 +49,8 @@ export function patientContinuation(client: GetClient, site: Site) {
       const { data,error } = await supabase.functions.invoke('a-patient-enrollment', {
         method: 'POST', headers: { 'Idempotency-Key': requestId },
         body: { fullName,dateOfBirth,gender,identityType,identityNumber,phone,address,
-          emergencyContact: { name,relation,phone: contactPhone },consents: { terms,privacy,emergency } },
+          emergencyContact: { name,relation,phone: contactPhone },consents: { terms,privacy,emergency },
+          consentVersions: snapshot.data },
       })
       if (error) {
         const payload = error.context instanceof Response ? await error.context.json() : data

@@ -39,7 +39,7 @@ Deno.test('patient service requires enabled gate and seven server arguments',asy
   const input={fullName:'Example Patient',dateOfBirth:'1990-01-01',gender:'Female',identityType:'cnic',
     identityNumber:'12345-1234567-1',phone:user.phone,address:'Example address',
     emergencyContact:{name:'Example Contact',relation:'Sibling',phone:user.phone},
-    consents:{terms:true,privacy:true,emergency:true}}
+    consents:{terms:true,privacy:true,emergency:true},consentVersions:{terms:'1',emergency:'2',privacy:'3'}}
   for(const enabled of [false,true]){
     let called=false
     const handler=patientEnrollment({enabled,portal,hmacKey:'fixture'},{

@@ -10,7 +10,7 @@ const versions = { terms:'terms-2026-12', privacy:'privacy-2026-12', emergency:'
 const input = { fullName:'Amina Yusuf', dateOfBirth:'1998-04-12', gender:'Female', identityType:'cnic',
   identityNumber:'12345-1234567-1', phone:user.phone, address:'Fictional address',
   emergencyContact:{name:'Amina Contact',relation:'Sibling',phone:'+923009876543'},
-  consents:{terms:true,privacy:true,emergency:true} }
+  consents:{terms:true,privacy:true,emergency:true}, consentVersions:versions }
 const idempotencyKey='00000000-0000-4000-8000-000000000099'
 function request(body:unknown=input, origin=portal, key=idempotencyKey, token='verified') {
   return new Request('https://edge.invalid',{method:'POST',headers:{origin,authorization:`Bearer ${token}`,
@@ -95,10 +95,32 @@ test('fingerprints exactly the eight registration fields, identity hash and orde
   expect(Buffer.from(call.requestFingerprint).toString('hex')).toBe(expected)
 })
 
-test('rejects browser policy versions, non-string identity types and throttled calls before registration',async()=>{
+test.each(['terms','privacy','emergency'] as const)('rejects stale %s before registration',async key=>{
+  const d=deps()
+  const submit=patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)
+  const response=await submit(request({...input,consentVersions:{...versions,[key]:versions[key]+' '}}))
+  expect(response.status).toBe(409)
+  expect(await response.json()).toEqual({code:'CONSENT_POLICY_CHANGED'})
+  expect(d.checkRate).toHaveBeenCalledWith(user.id,idempotencyKey)
+  expect(d.policyVersions).toHaveBeenCalledWith(input.dateOfBirth)
+  expect(d.register).not.toHaveBeenCalled()
+})
+
+test('fails closed on missing, malformed or extended consent snapshots',async()=>{
+  const d=deps()
+  const submit=patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)
+  for(const consentVersions of [undefined,null,[],{terms:'v1'}, {...versions,other:'v1'},
+    {...versions,terms:1},{...versions,privacy:' '},{...versions,emergency:'x'.repeat(65)}]){
+    const response=await submit(request({...input,consentVersions}))
+    expect(response.status).toBe(400)
+    expect(await response.json()).toEqual({code:'VALIDATION_FAILED'})
+  }
+  expect(d.register).not.toHaveBeenCalled()
+})
+
+test('rejects non-string identity types and throttled calls before registration',async()=>{
   const d=deps({checkRate:async()=>false})
   const submit=patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)
-  expect((await submit(request({...input,consentVersions:versions}))).status).toBe(400)
   expect((await submit(request({...input,identityType:['cnic']}))).status).toBe(400)
   expect((await submit(request())).status).toBe(429)
   expect(d.register).not.toHaveBeenCalled()

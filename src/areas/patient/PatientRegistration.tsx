@@ -6,7 +6,7 @@ import { AdapterPendingError } from '../../data/pending'
 import { continuePatientEnrollment, type AdultPatientEnrollment } from '../../data'
 import { isPatientMockMode, patientService } from './service'
 import { localDateInputValue } from './validation'
-import { patientConsentDocuments } from './consent-policy'
+import { patientConsentDocuments, patientConsentVersions } from './consent-policy'
 import { enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
 import './patient.css'
 
@@ -25,7 +25,7 @@ const enrollmentMessages = {
   REGISTRATION_NOT_CONFIRMED: 'Confirm your email and phone before continuing.',
   ADULT_ENROLLMENT_REQUIRED: 'Verified guardian registration is not available yet.',
   CONSENT_POLICY_UNAVAILABLE: 'The current consent documents are unavailable.',
-  CONSENT_POLICY_CHANGED: 'The consent documents changed. Review the current policies before retrying.',
+  CONSENT_POLICY_CHANGED: 'The consent documents changed. Reload the page and review the updated documents before consenting again.',
   VALIDATION_FAILED: 'Check the information you entered and try again.',
   RATE_LIMITED: 'Too many attempts. Try again later.',
   IDEMPOTENCY_CONFLICT: 'This registration request has changed. Recover your account or contact support.',
@@ -121,8 +121,14 @@ export function PatientRegistration() {
         requestId.current ??= crypto.randomUUID()
         const created = await continuePatientEnrollment(requestId.current, {
           ...registrationFields, gender, identityType,
+          consentVersions: patientConsentVersions,
         })
         if ('code' in created) {
+          if (created.code === 'CONSENT_POLICY_CHANGED') {
+            requestId.current = null
+            setValues(current => ({ ...current, terms: initial.terms, privacy: initial.privacy,
+              emergencyConsent: initial.emergencyConsent }))
+          }
           setFailure(enrollmentMessages[created.code] ?? enrollmentMessages.REGISTRATION_UNAVAILABLE)
           return
         }

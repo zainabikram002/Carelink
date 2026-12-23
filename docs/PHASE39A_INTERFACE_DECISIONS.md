@@ -22,6 +22,7 @@ type AdultPatientEnrollment = {
   phone: string; address: string;
   emergencyContact: { name: string; relation: string; phone: string };
   consents: { terms: true; privacy: true; emergency: true };
+  consentVersions: Readonly<{ terms: string; privacy: string; emergency: string }>;
 }
 ```
 
@@ -58,8 +59,15 @@ public.b_complete_patient_registration(
 ```
 
 The service-role-only function supersedes the revoked four-argument version. The Edge
-requires exactly the three true consent booleans, strips them and derives versions
-from a_patient_enrollment_context. SQL locks current policy rows, applies
+requires three true decisions and the exact versions shown with those decisions.
+The Portal takes the tuple from the same source as the displayed documents.
+Missing, extra or malformed version fields fail with VALIDATION_FAILED (400).
+After authentication, contact and rate checks, Edge compares all three strings
+without normalization against a_patient_enrollment_context. A mismatch returns
+CONSENT_POLICY_CHANGED (409) before registration. Clear the decisions, reload
+the current documents and collect fresh consent. Never retry automatically.
+Only matching server versions enter the existing fingerprint and RPC. No
+consent fields are added to p_registration. SQL locks current policy rows, applies
 the Karachi age check and calls a_require_enrollment_consent_versions.
 Missing policies fail with CONSENT_POLICY_UNAVAILABLE. A stale snapshot
 fails with CONSENT_POLICY_CHANGED. No policies are seeded here.

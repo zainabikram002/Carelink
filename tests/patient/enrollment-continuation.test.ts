@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GetClient } from '../../src/data/supabase/client'
 import { patientContinuation, type AdultPatientEnrollment } from '../../src/data/supabase/a-patient-continuation'
+import { patientConsentDocuments, patientConsentVersions } from '../../src/areas/patient/consent-policy'
 
 const requestId = '39000000-0000-4000-8000-000000000001'
 const result = { patientId: '39000000-0000-4000-8000-000000000002', carelinkId: 'CL-ABCD-2345' }
@@ -9,6 +10,7 @@ const input: AdultPatientEnrollment = {
   identityType: 'cnic', identityNumber: '1234512345671', phone: '+923000000071',
   address: 'Synthetic address', emergencyContact: { name: 'Fictional Contact', relation: 'Sibling', phone: '+923000000072' },
   consents: { terms: true, privacy: true, emergency: true },
+  consentVersions: patientConsentVersions,
 }
 
 function fixture(site: 'portal' | 'admin' = 'portal') {
@@ -20,6 +22,21 @@ function fixture(site: 'portal' | 'admin' = 'portal') {
 }
 
 describe('Patient enrollment continuation', () => {
+  it('binds the displayed versions and returns a stale denial without automatic retry', async () => {
+    const { call, invoke } = fixture()
+    invoke.mockResolvedValueOnce({ error: { context: Response.json({ code: 'CONSENT_POLICY_CHANGED' }, { status: 409 }) } })
+    expect(await call(requestId, input)).toEqual({ code: 'CONSENT_POLICY_CHANGED' })
+    expect(invoke).toHaveBeenCalledTimes(1)
+    expect(invoke.mock.calls[0]![1].body.consentVersions).toEqual(
+      Object.fromEntries(patientConsentDocuments.map(doc => [doc.type, doc.version])))
+  })
+  it('rejects an incomplete snapshot before Auth or Edge calls', async () => {
+    const { call, getUser, invoke } = fixture()
+    const consentVersions = { ...patientConsentVersions, privacy: '' }
+    expect(await call(requestId, { ...input, consentVersions })).toEqual({ code: 'VALIDATION_FAILED' })
+    expect(getUser).not.toHaveBeenCalled()
+    expect(invoke).not.toHaveBeenCalled()
+  })
   it('forwards the identical request UUID on explicit retries and only the approved fields', async () => {
     const { call, invoke } = fixture()
     const extra = { ...input, password: 'not-sent', email: 'not-sent', ownerId: 'not-sent' }

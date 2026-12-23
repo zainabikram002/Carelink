@@ -71,9 +71,13 @@ function validDate(value: unknown): value is string {
   const date = new Date(`${value}T00:00:00Z`)
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value
 }
-function validVersions(value: Record<string,string> | null): value is Record<string,string> {
-  return !!value && Object.keys(value).length === 3 && ['terms','privacy','emergency'].every(key =>
-    typeof value[key] === 'string' && value[key].length > 0 && value[key].length <= 64)
+const policyKeys = ['terms','privacy','emergency'] as const
+type PolicyVersions = Record<typeof policyKeys[number], string>
+function validVersions(value: unknown): value is PolicyVersions {
+  return exactObject(value, [...policyKeys]) && policyKeys.every(key => {
+    const version = (value as Record<string, unknown>)[key]
+    return typeof version === 'string' && version.trim().length > 0 && version.length <= 64
+  })
 }
 function mapError(code: string): string { return errorCodes.has(code) ? code : 'REGISTRATION_UNAVAILABLE' }
 
@@ -96,11 +100,12 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
       const parsed = await readBoundedJson(request, 16_384)
       if (!parsed.ok) return reply(origin, parsed.status, { code: 'VALIDATION_FAILED' })
       const body = parsed.value as Record<string, unknown>
-      const keys = ['fullName','dateOfBirth','gender','identityType','identityNumber','phone','address','emergencyContact','consents']
+      const keys = ['fullName','dateOfBirth','gender','identityType','identityNumber','phone','address','emergencyContact','consents','consentVersions']
       if (!body) return reply(origin, 400, { code: 'VALIDATION_FAILED' })
       const emergency = body.emergencyContact as Record<string, unknown> | null
       const consents = body.consents as Record<string, unknown> | null
-      if (!exactObject(body, keys) || !validDate(body.dateOfBirth) ||
+      const displayed = body.consentVersions
+      if (!exactObject(body, keys) || !validVersions(displayed) || !validDate(body.dateOfBirth) ||
           typeof body.fullName !== 'string' || body.fullName.trim().length<2 || body.fullName.length>150 ||
           typeof body.gender !== 'string' || !['female','male','other','prefer_not_to_say'].includes(body.gender.trim().toLowerCase()) ||
           typeof body.identityType!=='string' || !['cnic','passport'].includes(body.identityType) || typeof body.identityNumber!=='string' ||
@@ -125,7 +130,11 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
       if (!await deps.checkRate(user.id, requestId)) return reply(origin, 429, { code: 'RATE_LIMITED' })
       const policy = await deps.policyVersions(body.dateOfBirth)
       if (!validVersions(policy)) return reply(origin, 503, { code: 'CONSENT_POLICY_UNAVAILABLE' })
-      const versions = { terms: policy.terms!, privacy: policy.privacy!, emergency: policy.emergency! }
+      if (policyKeys.some(key => displayed[key] !== policy[key])) {
+        return reply(origin, 409, { code: 'CONSENT_POLICY_CHANGED' })
+      }
+      // Preserve the canonical server-side order for identical retry fingerprints.
+      const versions = { terms: policy.terms, privacy: policy.privacy, emergency: policy.emergency }
       const identityHash = await hmac(config.hmacKey,
         `carelink:patient-identity:v1:${body.identityType}:${normalized}`)
       const registration: Registration = {

@@ -610,3 +610,18 @@ Verified 55 source hashes, 48 deployable hashes and byte equality of all
 passed. Hosted read-only inspection found neither AI migration applied.
 Keep AI off pending review of the revised hashes and separate staging,
 scheduler and spending approvals. No hosted mutation or merge.
+
+## Patient consent versions, coordinated A/B correction
+
+Based on Zainab's PR #13 at b64be0c. The Portal now sends the versions
+from the rendered documents. The Edge rejects malformed or stale tuples
+before registration and keeps the existing confirmed identity, rate limit,
+ordered fingerprint, request UUID and transaction checks. A stale response
+clears decisions and the obsolete request ID. The form remains gated off.
+
+Rehearsed with integration/team 06dd4df in a detached worktree. All 34
+focused Vitest tests, 37 disposable PostgreSQL groups and five Deno tests
+passed. Strict TypeScript, both builds and build checks passed. No migration,
+policy text change, hosted write or activation. Review with Zainab before
+merging #13. Deploy Edge and Portal together with enrollment closed, then
+test actual confirmed contacts and stale pages in authorized staging.
