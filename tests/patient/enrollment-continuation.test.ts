@@ -9,6 +9,7 @@ const input: AdultPatientEnrollment = {
   identityType: 'cnic', identityNumber: '1234512345671', phone: '+923000000071',
   address: 'Synthetic address', emergencyContact: { name: 'Fictional Contact', relation: 'Sibling', phone: '+923000000072' },
   consents: { terms: true, privacy: true, emergency: true },
+  consentVersions: { terms: 'demo-terms-v2', privacy: 'demo-privacy-v3', emergency: 'demo-emergency-v1' },
 }
 
 function fixture(site: 'portal' | 'admin' = 'portal') {

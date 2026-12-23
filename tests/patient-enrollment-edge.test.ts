@@ -10,7 +10,7 @@ const versions = { terms:'terms-2026-12', privacy:'privacy-2026-12', emergency:'
 const input = { fullName:'Amina Yusuf', dateOfBirth:'1998-04-12', gender:'Female', identityType:'cnic',
   identityNumber:'12345-1234567-1', phone:user.phone, address:'Fictional address',
   emergencyContact:{name:'Amina Contact',relation:'Sibling',phone:'+923009876543'},
-  consents:{terms:true,privacy:true,emergency:true} }
+  consents:{terms:true,privacy:true,emergency:true}, consentVersions:versions }
 const idempotencyKey='00000000-0000-4000-8000-000000000099'
 function request(body:unknown=input, origin=portal, key=idempotencyKey, token='verified') {
   return new Request('https://edge.invalid',{method:'POST',headers:{origin,authorization:`Bearer ${token}`,
@@ -62,6 +62,14 @@ test('fails closed for unconfirmed Auth, mismatched phone, minor and missing pol
   expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},noPolicy)(request())).status).toBe(503)
 })
 
+test('preserves SQL rejection when policy changes after the Edge snapshot',async()=>{
+  const d=deps({register:vi.fn(async()=>({code:'CONSENT_POLICY_CHANGED'}))})
+  const response=await patientEnrollment({portal,enabled:true,hmacKey:'secret'},d)(request())
+  expect(response.status).toBe(409)
+  expect(await response.json()).toEqual({code:'CONSENT_POLICY_CHANGED'})
+  expect(d.register).toHaveBeenCalledTimes(1)
+})
+
 test('rejects non-consent, unknown fields, bad idempotency and duplicate disclosure',async()=>{
   const badConsent={...input,consents:{...input.consents,privacy:false}}
   expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret'},deps())(request(badConsent))).status).toBe(400)
@@ -95,11 +103,15 @@ test('fingerprints exactly the eight registration fields, identity hash and orde
   expect(Buffer.from(call.requestFingerprint).toString('hex')).toBe(expected)
 })
 
-test('rejects browser policy versions, non-string identity types and throttled calls before registration',async()=>{
-  const d=deps({checkRate:async()=>false})
+test('rejects stale or malformed displayed policy versions and throttled calls before registration',async()=>{
+  const d=deps()
   const submit=patientEnrollment({portal,enabled:true,hmacKey:'fixture'},d)
-  expect((await submit(request({...input,consentVersions:versions}))).status).toBe(400)
+  expect((await submit(request({...input,consentVersions:{...versions,privacy:'stale-privacy-v2'}}))).status).toBe(409)
+  expect((await submit(request({...input,consentVersions:{...versions, extra:'unknown'}}))).status).toBe(400)
+  expect((await submit(request({...input,consentVersions:undefined}))).status).toBe(400)
   expect((await submit(request({...input,identityType:['cnic']}))).status).toBe(400)
-  expect((await submit(request())).status).toBe(429)
   expect(d.register).not.toHaveBeenCalled()
+  const throttled = deps({checkRate:async()=>false})
+  expect((await patientEnrollment({portal,enabled:true,hmacKey:'fixture'},throttled)(request())).status).toBe(429)
+  expect(throttled.register).not.toHaveBeenCalled()
 })

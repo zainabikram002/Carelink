@@ -6,7 +6,7 @@ import { AdapterPendingError } from '../../data/pending'
 import { continuePatientEnrollment, type AdultPatientEnrollment } from '../../data'
 import { isPatientMockMode, patientService } from './service'
 import { localDateInputValue } from './validation'
-import { patientConsentDocuments } from './consent-policy'
+import { patientConsentDocuments, patientConsentVersions } from './consent-policy'
 import { enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
 import './patient.css'
 
@@ -120,7 +120,7 @@ export function PatientRegistration() {
         }
         requestId.current ??= crypto.randomUUID()
         const created = await continuePatientEnrollment(requestId.current, {
-          ...registrationFields, gender, identityType,
+          ...registrationFields, gender, identityType, consentVersions: patientConsentVersions,
         })
         if ('code' in created) {
           setFailure(enrollmentMessages[created.code] ?? enrollmentMessages.REGISTRATION_UNAVAILABLE)

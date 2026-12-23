@@ -14,6 +14,7 @@ type Registration = {
   phone: string; email: string; address: string;
   emergencyContact: { name: string; relation: string; phone: string }
 }
+type ConsentVersions = { terms: string; privacy: string; emergency: string }
 type Dependencies = {
   authenticate(token: string): Promise<User | null>
   policyVersions(dateOfBirth: string): Promise<Record<string,string> | null>
@@ -71,9 +72,11 @@ function validDate(value: unknown): value is string {
   const date = new Date(`${value}T00:00:00Z`)
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10) === value
 }
-function validVersions(value: Record<string,string> | null): value is Record<string,string> {
-  return !!value && Object.keys(value).length === 3 && ['terms','privacy','emergency'].every(key =>
-    typeof value[key] === 'string' && value[key].length > 0 && value[key].length <= 64)
+function validVersions(value: unknown): value is ConsentVersions {
+  if (!exactObject(value, ['terms','privacy','emergency'])) return false
+  const versions = value as Record<string,unknown>
+  return ['terms','privacy','emergency'].every(key =>
+    typeof versions[key] === 'string' && versions[key].length > 0 && versions[key].length <= 64)
 }
 function mapError(code: string): string { return errorCodes.has(code) ? code : 'REGISTRATION_UNAVAILABLE' }
 
@@ -96,10 +99,11 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
       const parsed = await readBoundedJson(request, 16_384)
       if (!parsed.ok) return reply(origin, parsed.status, { code: 'VALIDATION_FAILED' })
       const body = parsed.value as Record<string, unknown>
-      const keys = ['fullName','dateOfBirth','gender','identityType','identityNumber','phone','address','emergencyContact','consents']
+      const keys = ['fullName','dateOfBirth','gender','identityType','identityNumber','phone','address','emergencyContact','consents','consentVersions']
       if (!body) return reply(origin, 400, { code: 'VALIDATION_FAILED' })
       const emergency = body.emergencyContact as Record<string, unknown> | null
       const consents = body.consents as Record<string, unknown> | null
+      const displayedVersions = body.consentVersions as Record<string, string> | null
       if (!exactObject(body, keys) || !validDate(body.dateOfBirth) ||
           typeof body.fullName !== 'string' || body.fullName.trim().length<2 || body.fullName.length>150 ||
           typeof body.gender !== 'string' || !['female','male','other','prefer_not_to_say'].includes(body.gender.trim().toLowerCase()) ||
@@ -111,7 +115,7 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
           typeof emergency?.relation!=='string' || !emergency.relation.trim() || emergency.relation.length>80 ||
           typeof emergency?.phone!=='string' || !e164.test(emergency.phone) ||
           !exactObject(consents,['terms','privacy','emergency']) || consents?.terms!==true ||
-          consents?.privacy!==true || consents?.emergency!==true) {
+          consents?.privacy!==true || consents?.emergency!==true || !validVersions(displayedVersions)) {
         return reply(origin, 400, { code: 'VALIDATION_FAILED' })
       }
       const normalized = normalizePatientIdentity(String(body.identityType), body.identityNumber)
@@ -126,6 +130,10 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
       const policy = await deps.policyVersions(body.dateOfBirth)
       if (!validVersions(policy)) return reply(origin, 503, { code: 'CONSENT_POLICY_UNAVAILABLE' })
       const versions = { terms: policy.terms!, privacy: policy.privacy!, emergency: policy.emergency! }
+      if (displayedVersions.terms !== versions.terms || displayedVersions.privacy !== versions.privacy ||
+          displayedVersions.emergency !== versions.emergency) {
+        return reply(origin, 409, { code: 'CONSENT_POLICY_CHANGED' })
+      }
       const identityHash = await hmac(config.hmacKey,
         `carelink:patient-identity:v1:${body.identityType}:${normalized}`)
       const registration: Registration = {

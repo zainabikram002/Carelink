@@ -4,20 +4,20 @@
 
 - Reviewed the verified `CareLink-Patient-Handoff.bundle` at
   `da84626827ed352be7e0e3f999e1eedf7c564d0c` against the current
-  `integration/team` tip `33862b6`. PR #11 adds the exact Terms v2, Privacy v3
+  `integration/team` tip `812c8ed` (PR #11 is merged). It adds the exact Terms v2, Privacy v3
   and Emergency v1 texts, publication hashes, and a disposable Main Admin
   policy publication test. The three document hashes match the manifest. No
   Module B incompatibility was found in that publication package.
-- The handoff itself identifies a required A/B contract correction:
-  `AdultPatientEnrollment` currently sends only three consent booleans and
-  `a-patient-enrollment` derives policy versions at submission. B must send the
-  exact displayed `consentVersions` tuple and A must allowlist and compare it
-  with its authoritative snapshot before calling B SQL. The current Edge
-  explicitly rejects browser-supplied versions. This prevents proving that
-  versions accepted are the versions displayed if policy publication changes
-  while a form is open. No shared A boundary was edited without Zayan's
-  agreement. Keep live enrollment disabled until the contract and tests are
-  updated and reviewed.
+- Implemented the coordinated A/B consent-version contract in the isolated
+  Module B review branch. `AdultPatientEnrollment` now carries the exact
+  `{terms, privacy, emergency}` tuple displayed in the Portal. The adapter
+  validates shape and forwards it; A's Edge allowlists the field, reads the
+  authoritative policy snapshot, rejects a stale displayed tuple with
+  `CONSENT_POLICY_CHANGED`, and forwards only the authoritative matching tuple
+  to B SQL. B's existing transaction rechecks the same versions under its
+  policy guard, so a publication race after the Edge read still rolls back.
+  The identity fingerprint, confirmed Auth checks, rate limit and request UUID
+  idempotency behavior remain intact. No migration change is needed.
 - Added the exact approved documents to the Portal registration view with
   three independent unchecked consent controls. Live mode collects no email,
   password, identity or profile information while enrollment is gated. The
@@ -33,33 +33,28 @@
   expiry boundary on 23 December. Mock expiry was not weakened; the two tests
   now freeze time at the fixture date. The patient suite passes 114/114.
 - Verification on isolated branch `feature/patient-consent-v3`: strict
-  TypeScript passed; full Vitest passed 481/481 across 70 files; Portal and
+  TypeScript passed; full Vitest passed 482/482 across 70 files; Portal and
   Administration builds passed; production isolation passed 4/4; the focused
   Module B Chrome browser suite passed 2/2 using prestarted servers on 5187
   and 5188; changed-file ESLint and `git diff --check` passed.
-- Full `npm.cmd run lint` still reports seven unrelated repository script
-  errors: five in `scripts/promote-hosted-migrations.mjs`, one in
-  `scripts/rehearse-phase37.mjs`, and one `setTimeout` global in
-  `scripts/rehearse-promoted-migrations.mjs`. PR #11's added Node timers
-  import addresses the latter when its branch is included. No B source/test
-  lint issue remains.
-- Disposable SQL/publication rehearsal was attempted with the locked embedded
-  PostgreSQL package. It failed before database initialization because Node
-  reported `uv_os_get_passwd returned ENOMEM`; no migrations or SQL groups ran.
-  `psql`, Docker, Deno and Supabase CLI are also absent. Hosted report lifecycle
-  tests await Zayan's patient Auth/profile provisioning. Live enrollment, AI
-  and all hosted writes remain disabled.
+- Full `npm.cmd run lint` reports six existing unrelated errors: five in
+  `scripts/promote-hosted-migrations.mjs` and one in
+  `scripts/rehearse-phase37.mjs`. ESLint passes on every changed source and
+  test file. The separate Deno check is unavailable because Deno is not
+  installed.
+- The disposable promoted migration rehearsal passed: 48 deployable
+  migrations applied from 55 source inputs, with 37 SQL, Edge, and RLS groups
+  passing. The rehearsal ran against local disposable PostgreSQL only. Hosted
+  report lifecycle tests await Zayan's patient Auth/profile provisioning.
+  Live enrollment, AI and all hosted writes remain disabled.
 
-### Required A handoff
+### Review and activation gates
 
-Add `consentVersions: { terms: string; privacy: string; emergency: string }`
-to `AdultPatientEnrollment`, preserve explicit true decisions, forward the
-tuple through `patientContinuation` to the Edge request, and have A validate
-the exact three keys and equality to the authoritative policy snapshot. The
-existing B transaction already receives `p_consent_versions` and checks
-current versions, so no migration change is indicated. Add client and Edge
-tests for stale displayed versions and publication races. Ayesha should ensure
-policy publication remains Main Admin confirmed and audited.
+Zayan must review A-owned continuation and Edge changes in the coordinated
+PR. Keep live enrollment closed until formal acceptance and disposable SQL
+verification. The corrected client/Edge tests cover stale/malformed versions
+and B SQL rejection after the Edge snapshot. Ayesha's Main Admin publication
+remains confirmed and audited; no hosted policy or enrollment changes are made.
 
 ## Phase 3.9B | Adult transaction and emergency reads | 2026-12-22
 
