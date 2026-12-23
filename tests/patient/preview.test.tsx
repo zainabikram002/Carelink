@@ -10,6 +10,13 @@ describe('Module B preview navigation', () => {
     expect(markup).toContain('Patient registration')
   })
 
+  it('points the patient workspace Appointments link to the protected booking route', () => {
+    const markup = renderToStaticMarkup(<PatientLabPreview initialPath="/app/patient" />)
+
+    expect(markup).toMatch(/href="\/app\/patient\/appointments"[^>]*>.*?Appointments<\/a>/)
+    expect(markup).not.toContain('href="/appointments"')
+  })
+
   it('opens patient registration from its dedicated preview route', () => {
     const markup = renderToStaticMarkup(<PatientLabPreview initialPath="/signup/patient" />)
 

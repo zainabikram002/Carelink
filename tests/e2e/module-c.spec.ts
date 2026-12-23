@@ -26,8 +26,11 @@ test('doctor workplace selection scopes schedules and denies guessed charts', as
 test('patient books a fixture slot without access to doctor controls', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-18T05:00:00Z'))
   await login(page, 'patient')
-  await page.getByRole('link', { name: 'View appointments' }).click()
+  const appointments = page.getByRole('navigation', { name: 'Patient workspace' }).getByRole('link', { name: 'Appointments', exact: true })
+  await expect(appointments).toHaveAttribute('href', '/app/patient/appointments')
+  await appointments.click()
   await expect(page).toHaveURL(portal + '/app/patient/appointments')
+  await expect(page.getByRole('button', { name: /Book appointment/ })).toBeVisible()
   // The first slot is only one hour away. Check the two-hour cancellation cutoff
   // before booking the next day's slot and exercising the allowed cancellation.
   async function bookFirstAvailable() {
