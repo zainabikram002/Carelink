@@ -6,8 +6,12 @@ live form and Edge gate disabled during preparation.
 
 ## Outstanding decisions and dependencies
 
-1. Review the [three patient documents and manifest](https://github.com/zainabikram002/Carelink/tree/96a79bf/docs/review/fictional-consent-v1).
-   After explicit approval publish terms, privacy and emergency together,
+1. Review the [three patient documents and manifest](https://github.com/zainabikram002/Carelink/tree/4af00dc/docs/review/fictional-consent-v2).
+   Confirm the private contact and the proposed post-demo cleanup process.
+   Use terms v2, privacy v2 and emergency v1. The report decision window
+   runs from submission and is independent of the proposed deletion target.
+   After fresh approval, a Main Admin prepares and reauthenticates each
+   policy operation in patient-publication.json with enrollment disabled,
    recording the approving profile, exact version and 32-byte digest for
    each in carelink_private.a_enrollment_policy_versions. Verify the three
    current versions against the approved manifest before testing the form.
@@ -22,8 +26,8 @@ live form and Edge gate disabled during preparation.
    continuation assumes an authenticated session. B and A need confirmed
    Auth handoff and rendering of the exact approved documents. Do not
    collect an unused password. Verify the deployed Portal origin matches
-   the Edge allowlist and reject a wrong origin. Verify the configured
-   service credential transport against PostgREST before testing writes.
+   the Edge allowlist and reject a wrong origin. The configured
+   server key passed a read-only PostgREST size check. Verify registration in staging.
 4. In isolated staging, exercise the actual Edge function with a fictional
    adult. Repeat the same request UUID concurrently, check exactly one
    patient, role, receipt and audit event, then change the payload under
