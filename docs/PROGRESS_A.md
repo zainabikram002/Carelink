@@ -589,3 +589,12 @@ and the service-only Edge gateway to a Windows AMSI worker. Code through
 TypeScript, lint, both builds and ten Edge entry checks passed.
 B still owns ID generation and retry minimization. C and D need UI wiring.
 No adjustable settings approved. No hosted changes or integration merge.
+
+## AI quota review, 2026-12-23
+
+Prepared the [Cron and billing runbook](AI_PGCRON_AND_SPEND_CONTROLS.md)
+for e4db8b9. Rechecked 55 input digests, 48 deployment files, 10 hosted
+handler tests and TypeScript successfully. Read-only provider inspection
+found pg_cron available but absent. No deployment, provider call or
+activation. Confirm the target and approve retention, rollout isolation,
+monitoring and spending controls before any live change.
