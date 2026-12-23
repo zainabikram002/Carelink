@@ -240,3 +240,9 @@ The separate Administration site starts at staff sign-in. Use demo details only.
 - Before release, verify the migration, notification delivery, Realtime and account changes
   on an approved isolated Supabase project. Test with B and C, rehearse the seeded demo
   and verify both Netlify sites. No hosted credentials were available in this workspace.
+
+## Protected policy publication — PR #12, companion to #11
+
+On feature/admin-policy-publication, implementation 189f1ac uses the approved inputs from da84626. Review #11 first. Main Admin → Policies verifies the text digest before submission and the exact version and digest after confirmation. Use a separate password confirmation for each version. After each operation check policy.version_changed in Audit and emergency review. If interrupted, reload and reconcile audit history before proceeding. Stop on conflicts. Keep enrollment closed.
+
+Local checks passed for TypeScript, changed-file lint, 87 D tests, both production builds, both strict isolation checks, 4 build assertions, 4 release checks and 4 Netlify checks including intercepted Chromium publication. PR #11 disposable PostgreSQL passed 37 groups with Linux cleanup substituted in a temporary copy. Full Vitest passed 480/482. Both failures reproduced on 33862b6 in patient account-export and patient-mock. Full lint has 7 existing migration script errors. No hosted publication. A and B still need staging password, audit and enrollment context checks.
