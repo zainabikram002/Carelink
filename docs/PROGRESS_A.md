@@ -635,3 +635,12 @@ launch. Shields Up remained enabled and no route was configured. No hosted
 settings changed. Public TLS, authenticated Edge delivery, receipt validation
 and failure handling across the tunnel remain unverified. Keep enrollment
 disabled pending the full pilot.
+
+## Isolated doctor scanner proposal and service credential resolution
+
+See [managed host review](../scripts/evidence/MANAGED_SCANNER_REVIEW.md).
+The current secret and publishable key comparisons passed. Legacy JWTs
+were the wrong comparison. The service-only size RPC returned the expected
+limit with the current server credential. No key or hosted settings changed.
+Await managed infrastructure approval and staging acceptance. The earlier
+desktop route proposal is on hold.
