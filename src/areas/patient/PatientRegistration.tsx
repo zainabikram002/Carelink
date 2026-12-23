@@ -1,13 +1,13 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import type { Contact, PatientRegistration } from '../../contract/types'
 import { ApiError } from '../../contract/errors'
 import { AdapterPendingError } from '../../data/pending'
-import { continuePatientEnrollment, type AdultPatientEnrollment } from '../../data'
+import { continuePatientEnrollment, getPatientEnrollmentIdentity, type AdultPatientEnrollment } from '../../data'
 import { isPatientMockMode, patientService } from './service'
 import { localDateInputValue } from './validation'
 import { patientConsentDocuments, patientConsentVersions } from './consent-policy'
-import { enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
+import { enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isControlledPatientEnrollmentUser, isMinorOn, patientRegistrationFailureMessage, resetPatientConsentsAfterStalePolicy, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
 import './patient.css'
 
 const initial: PatientRegistrationValues = {
@@ -16,16 +16,16 @@ const initial: PatientRegistrationValues = {
   terms:false as unknown as true, privacy:false as unknown as true, emergencyConsent:false as unknown as true,
 }
 
-// Approved policy text and the confirmed Auth continuation must be verified
-// together before enabling the live form. Mock registration remains available.
-const liveEnrollmentEnabled = false
+// A blank allowlist keeps hosted registration closed. Even the one allowlisted
+// confirmed fictional Auth identity remains subject to A's disabled server gate.
+const controlledEnrollmentUserId = import.meta.env.VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID
 
 const enrollmentMessages = {
   UNAUTHENTICATED: 'Confirm your email and phone before continuing.',
   REGISTRATION_NOT_CONFIRMED: 'Confirm your email and phone before continuing.',
   ADULT_ENROLLMENT_REQUIRED: 'Verified guardian registration is not available yet.',
   CONSENT_POLICY_UNAVAILABLE: 'The current consent documents are unavailable.',
-  CONSENT_POLICY_CHANGED: 'The consent documents changed. Review the current policies before retrying.',
+  CONSENT_POLICY_CHANGED: 'The published consent versions changed. Your selections were cleared. Refresh and review the current documents before retrying.',
   VALIDATION_FAILED: 'Check the information you entered and try again.',
   RATE_LIMITED: 'Too many attempts. Try again later.',
   IDEMPOTENCY_CONFLICT: 'This registration request has changed. Recover your account or contact support.',
@@ -65,7 +65,18 @@ export function PatientRegistration() {
   const [carelinkId, setCarelinkId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const mockMode = isPatientMockMode()
+  const [controlledUserAllowed, setControlledUserAllowed] = useState(false)
+  const liveEnrollmentEnabled = mockMode || controlledUserAllowed
   const minor = isMinorOn(values.dateOfBirth)
+
+  useEffect(() => {
+    let active = true
+    if (mockMode || !controlledEnrollmentUserId || !getPatientEnrollmentIdentity) return () => { active = false }
+    void getPatientEnrollmentIdentity().then(userId => {
+      if (active) setControlledUserAllowed(isControlledPatientEnrollmentUser(controlledEnrollmentUserId, userId))
+    })
+    return () => { active = false }
+  }, [mockMode])
 
   function updateValue<K extends keyof PatientRegistrationValues>(key: K, value: PatientRegistrationValues[K]) {
     const next = { ...values, [key]: value }
@@ -100,6 +111,14 @@ export function PatientRegistration() {
     } : undefined
     setSubmitting(true)
     try {
+      if (!mockMode) {
+        const currentUserId = await getPatientEnrollmentIdentity?.() ?? null
+        if (!isControlledPatientEnrollmentUser(controlledEnrollmentUserId, currentUserId)) {
+          setControlledUserAllowed(false)
+          setFailure(enrollmentMessages.REGISTRATION_UNAVAILABLE)
+          return
+        }
+      }
       if (mockMode) {
         const payload: PatientRegistration = {
           ...registrationFields,
@@ -123,6 +142,11 @@ export function PatientRegistration() {
           ...registrationFields, gender, identityType, consentVersions: patientConsentVersions,
         })
         if ('code' in created) {
+          if (created.code === 'CONSENT_POLICY_CHANGED') {
+            requestId.current = null
+            setValues(current => resetPatientConsentsAfterStalePolicy(current))
+            setErrors([])
+          }
           setFailure(enrollmentMessages[created.code] ?? enrollmentMessages.REGISTRATION_UNAVAILABLE)
           return
         }
@@ -154,7 +178,7 @@ export function PatientRegistration() {
     }} /></label>
   }
 
-  if (!mockMode && !liveEnrollmentEnabled) return <main className="b-registration"><section className="b-card mx-auto max-w-3xl"><h1 className="font-display text-2xl font-bold text-navy">Patient registration</h1><p className="mt-3 text-sm text-muted" role="status">Read each approved document below. Live enrollment remains disabled while the consent-version handoff is reviewed. No account or identity information is collected here.</p><ConsentDocuments values={values} onChange={(field, checked) => updateValue(field, checked as true)} /><button type="button" disabled className="b-button b-button-primary mt-5 w-full sm:w-auto">Live enrollment disabled</button><Link className="b-link ml-4 inline-flex" to="/signin?role=patient">Return to sign in</Link></section></main>
+  if (!mockMode && !liveEnrollmentEnabled) return <main className="b-registration"><section className="b-card mx-auto max-w-3xl"><h1 className="font-display text-2xl font-bold text-navy">Patient registration</h1><p className="mt-3 text-sm text-muted" role="status">Controlled fictional enrollment is limited to the approved, confirmed Auth identity. No account or identity information is collected here. Hosted enrollment remains subject to the server-side gate.</p><ConsentDocuments values={values} onChange={(field, checked) => updateValue(field, checked as true)} /><button type="button" disabled className="b-button b-button-primary mt-5 w-full sm:w-auto">Patient enrollment unavailable</button><Link className="b-link ml-4 inline-flex" to="/signin?role=patient">Return to sign in</Link></section></main>
 
   if (carelinkId) return <main className="b-registration"><section className="b-card mx-auto max-w-xl"><p className="b-demo-tag">{mockMode ? 'Mock mode · fictional data' : 'Patient registration'}</p><h1 className="mt-4 font-display text-2xl font-bold text-navy">Registration complete</h1><p className="mt-3 text-sm text-muted">{mockMode ? 'Your mock patient profile was created for this preview. Use this fictional CareLink ID in the patient and lab demo:' : 'Your patient registration was accepted by the configured registration service. Your CareLink ID is:'}</p><p className="mt-4 rounded-control bg-ice p-4 font-display text-xl font-bold text-navy">{carelinkId}</p><p className="mt-3 text-xs text-muted">{mockMode ? 'No live account was created, and the password or identity number was not saved by this mock. Authentication is not part of this preview.' : 'Your password and identity number are not displayed again by this screen.'}</p><Link className="b-button b-button-primary mt-5 inline-flex" to={mockMode ? '/app/patient' : '/signin?role=patient'}>{mockMode ? 'Return to patient preview' : 'Continue to patient sign in'}</Link></section></main>
 

@@ -23,7 +23,8 @@ describe('Patient public registration gate', () => {
     expect(markup).not.toMatch(/type="checkbox" checked/)
     expect(markup).not.toContain('CNIC number')
     expect(markup).not.toContain('type="password"')
-    expect(markup).toContain('Live enrollment disabled')
+    expect(markup).toContain('Patient enrollment unavailable')
+    expect(markup).toContain('Controlled fictional enrollment is limited to the approved, confirmed Auth identity')
     expect(mocks.enroll).not.toHaveBeenCalled()
   })
   it('keeps the existing fictional registration form available', () => {

@@ -1,4 +1,4 @@
-import { patientContinuation } from './a-patient-continuation'
+import { patientContinuation, patientEnrollmentIdentity } from './a-patient-continuation'
 import type { Api } from '../../contract/api'
 import { pendingD } from '../pending'
 import { supabaseA } from './a'
@@ -24,7 +24,8 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     ...core,
     api,
     doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
-    continuePatientEnrollment: patientContinuation(client, site),
+    continuePatientEnrollment: patientContinuation(client, site, import.meta.env.VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID),
+    getPatientEnrollmentIdentity: patientEnrollmentIdentity(client, site),
     emergencyReads: createSupabaseBEmergencyReads(client),
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),

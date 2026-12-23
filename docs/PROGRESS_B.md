@@ -1,5 +1,28 @@
 # Module B progress
 
+## Controlled fictional enrollment frontend preparation | 2026-12-23
+
+- Added a fail-closed Portal UI admission allowlist keyed to one confirmed Auth
+  UUID (`VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID`). It is blank by
+  default, requires both email and phone confirmation, and admits no other
+  account. The continuation adapter rechecks the same UUID against the
+  confirmed Auth identity before invoking the Edge function. This is only a
+  client restriction; it does not enable or replace
+  A's server-side gate. Do not configure the UUID until Zayan confirms the
+  restricted hosted prerequisites. The Edge flag remains disabled.
+- A `CONSENT_POLICY_CHANGED` response now clears all three consent selections
+  and the stable request UUID, then tells the patient to refresh and review the
+  currently published policies. No identity or registration fields are erased.
+- Added unit coverage for exact allowlist matching, unconfirmed/wrong identities
+  and stale-consent reset. Awaiting Zayan's provisioning confirmation and
+  server-side restricted enrollment plan before any hosted activation.
+- Verification: strict TypeScript passed; changed-file ESLint passed; focused
+  enrollment/gate tests passed 22/22; both production builds passed with
+  isolation tests 4/4. Full Vitest had 485 passing and one 5-second timeout in
+  the unrelated `patient/ai-preview` test under concurrent build load; rerunning
+  that file alone passed 2/2. The allowlist remains unset and no hosted request
+  or server gate change was made.
+
 ## Phase 3.9R-B | Consent v3 and final patient test corrections | 2026-12-23
 
 - Reviewed the verified `CareLink-Patient-Handoff.bundle` at

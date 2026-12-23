@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { GetClient } from '../../src/data/supabase/client'
-import { patientContinuation, type AdultPatientEnrollment } from '../../src/data/supabase/a-patient-continuation'
+import { patientContinuation, patientEnrollmentIdentity, type AdultPatientEnrollment } from '../../src/data/supabase/a-patient-continuation'
 
 const requestId = '39000000-0000-4000-8000-000000000001'
 const result = { patientId: '39000000-0000-4000-8000-000000000002', carelinkId: 'CL-ABCD-2345' }
@@ -13,11 +13,12 @@ const input: AdultPatientEnrollment = {
 }
 
 function fixture(site: 'portal' | 'admin' = 'portal') {
-  const user = { email: 'fixture@carelink.invalid', phone: input.phone, email_confirmed_at: '2026-12-22', phone_confirmed_at: '2026-12-22' }
+  const user = { id: '00000000-0000-4000-8000-000400000001', email: 'fixture@carelink.invalid', phone: input.phone,
+    email_confirmed_at: '2026-12-22', phone_confirmed_at: '2026-12-22' }
   const getUser = vi.fn().mockResolvedValue({ data: { user }, error: null })
   const invoke = vi.fn().mockResolvedValue({ data: result, error: null })
   const client = (() => ({ auth: { getUser }, functions: { invoke } })) as unknown as GetClient
-  return { call: patientContinuation(client, site), user, getUser, invoke }
+  return { call: patientContinuation(client, site, user.id), user, getUser, invoke }
 }
 
 describe('Patient enrollment continuation', () => {
@@ -53,5 +54,27 @@ describe('Patient enrollment continuation', () => {
     expect(await call(requestId, input)).toEqual({ code: 'REGISTRATION_UNAVAILABLE' })
     invoke.mockResolvedValueOnce({ error: { context: new Response(JSON.stringify({ code: 'IDEMPOTENCY_CONFLICT' })) } })
     expect(await call(requestId, input)).toEqual({ code: 'IDEMPOTENCY_CONFLICT' })
+  })
+  it('returns only a confirmed Portal Auth identity for restricted UI admission', async () => {
+    const portal = fixture()
+    expect(await patientEnrollmentIdentity((() => ({ auth: { getUser: portal.getUser } })) as unknown as GetClient, 'portal')())
+      .toBe(portal.user.id)
+    portal.getUser.mockResolvedValueOnce({ data: { user: { ...portal.user, phone_confirmed_at: null } }, error: null })
+    expect(await patientEnrollmentIdentity((() => ({ auth: { getUser: portal.getUser } })) as unknown as GetClient, 'portal')())
+      .toBeNull()
+    expect(await patientEnrollmentIdentity((() => ({ auth: { getUser: portal.getUser } })) as unknown as GetClient, 'admin')())
+      .toBeNull()
+  })
+  it('keeps the continuation restricted to the configured fictional Auth UUID', async () => {
+    const allowed = fixture()
+    expect(await allowed.call(requestId, input)).toEqual(result)
+    const denied = fixture()
+    const restricted = patientContinuation((() => ({ auth: { getUser: denied.getUser }, functions: { invoke: denied.invoke } })) as unknown as GetClient,
+      'portal', '00000000-0000-4000-8000-000400000099')
+    expect(await restricted(requestId, input)).toEqual({ code: 'REGISTRATION_UNAVAILABLE' })
+    expect(denied.invoke).not.toHaveBeenCalled()
+    const unconfigured = patientContinuation((() => ({ auth: { getUser: denied.getUser }, functions: { invoke: denied.invoke } })) as unknown as GetClient,
+      'portal')
+    expect(await unconfigured(requestId, input)).toEqual({ code: 'REGISTRATION_UNAVAILABLE' })
   })
 })

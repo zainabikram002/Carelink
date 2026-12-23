@@ -40,6 +40,21 @@ export function enrollmentRequestIdAfterPayloadChange<T>(requestId: string | nul
   return requestId && JSON.stringify(previous) !== JSON.stringify(next) ? null : requestId
 }
 
+export function isControlledPatientEnrollmentUser(allowedUserId: string | undefined, authenticatedUserId: string | null): boolean {
+  const allowed = z.uuid().safeParse(allowedUserId?.trim())
+  const authenticated = z.uuid().safeParse(authenticatedUserId)
+  return allowed.success && authenticated.success && allowed.data.toLowerCase() === authenticated.data.toLowerCase()
+}
+
+export function resetPatientConsentsAfterStalePolicy(values: PatientRegistrationValues): PatientRegistrationValues {
+  return {
+    ...values,
+    terms: false as unknown as true,
+    privacy: false as unknown as true,
+    emergencyConsent: false as unknown as true,
+  }
+}
+
 export type PatientRegistrationValidation =
   | { success: true; data: PatientRegistrationValues }
   | { success: false; errors: string[] }
