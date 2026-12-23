@@ -6,7 +6,7 @@ Base candidate: `integration/team` at `42d6e7eef36d5cfc95334fb08be16aadcf060f26`
 
 The first migration revokes execution on the one-argument RPC from PUBLIC and all API roles. The rehearsal checks these permissions immediately after that migration. The supplemental A-owned migration drops that signature and creates a service-role-only RPC. The Edge first authorizes the caller with their own bearer, extracts the signed session UUID, then calls the reservation RPC with the server-only service key. Both task checks explicitly reject NULL. SQL independently binds `p_user_id` and `p_login_id` to `auth.sessions` and an active Portal login, checks current role, account status and task, then rechecks after waiting on the quota lock.
 
-A daily UTC cleanup removes per-user counter rows for quota days older than yesterday, retaining them for at most approximately 48 hours during normal cron execution. The global-only counter remains. The hosted project currently lacks `pg_cron`; the migration therefore cannot be applied until the extension is provisioned and the job is monitored. No hosted extension or migration was changed. The 48-hour policy remains subject to team agreement. Module C's quota acceptance is limited to disabled integration testing; Zayan reports Module B approval of the corrected package. Gemini spend controls still require an approved provider project and owner configuration.
+A daily UTC cleanup removes per-user counter rows for quota days older than yesterday, retaining them for at most approximately 48 hours during normal cron execution. The global-only counter remains. The hosted project currently lacks `pg_cron`; the migration therefore cannot be applied until the extension is provisioned and the job is monitored. No hosted extension or migration was changed. Zayan approved the 48-hour policy. See the [final plan](AI_HOSTED_FINAL_PLAN.md). Module C's quota acceptance is limited to disabled integration testing; Zayan reports Module B approval of the corrected package. Gemini spend controls still require an approved provider project and owner configuration.
 
 ## Promotion package
 
@@ -29,7 +29,7 @@ A daily UTC cleanup removes per-user counter rows for quota days older than yest
 ## Remaining before activation
 
 1. Verify final digests against the reviewed package and follow the [rollout and billing checks](AI_PGCRON_AND_SPEND_CONTROLS.md).
-2. The team agrees the proposed 48-hour retention period.
+2. Verify the scheduled cleanup and aggregate monitoring for the approved retention period.
 3. Provision and monitor hosted `pg_cron`.
 4. Configure Gemini spend limits/alerts in the approved provider project.
 5. Complete Deno and hosted authorization verification after review.

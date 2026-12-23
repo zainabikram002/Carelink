@@ -610,3 +610,14 @@ Verified 55 source hashes, 48 deployable hashes and byte equality of all
 passed. Hosted read-only inspection found neither AI migration applied.
 Keep AI off pending review of the revised hashes and separate staging,
 scheduler and spending approvals. No hosted mutation or merge.
+
+## Hosted AI migration preparation
+
+PR #10 merged at 33862b6. See the [final plan](AI_HOSTED_FINAL_PLAN.md).
+Read-only hosted checks matched all 46 baseline version IDs. The CLI dry
+run selected exactly two AI migrations. Cron is available but uninstalled.
+Zayan approved 48-hour counter retention. Daily read-only monitoring was
+scheduled for 05:15 Karachi. The new aggregate query passed healthy and
+failure fixtures on disposable PostgreSQL. All 36 local SQL groups, 51 AI
+tests and five offline adapter cases passed. Real scheduling and free-tier
+Gemini calls remain unverified. No paid commitment, activation or hosted write.

@@ -66,6 +66,8 @@ Acceptance: exactly one active job; schedule exactly `0 0 * * *` (UTC); at least
 
 ## Google Gemini provider controls
 
+Follow the [final hosted plan](AI_HOSTED_FINAL_PLAN.md) for the current free-only test. Paid settings below are contingency guidance only and remain unauthorized.
+
 No Gemini key or model is approved/configured in this package. Before a key is created, Fatima and the provider-project owner must select a dedicated fictional-demo Google project, choose the model and monthly dollar ceiling, name billing alert recipients, and agree who may lift a cap. Keep `CARELINK_AI_HOSTED_ENABLED=false` in Supabase and the browser gate off.
 
 1. In Google AI Studio, select the dedicated project and inspect **Usage**, **Rate limits** and the billing tier for the exact selected model. Record current RPM, TPM and RPD limits; do not assume static limits.
@@ -78,7 +80,7 @@ Provider spend caps reduce runaway use but are not a replacement for CareLink's 
 
 ## Approval checklist
 
-- [x] Zayan reports Zainab approved the corrected AI package. Confirm team agreement on the 48-hour policy before release.
+- [x] Zayan reports Zainab approved the corrected AI package. Zayan approved 48-hour AI counter retention. Codex monitors daily and escalates to Zayan.
 - [ ] Ayesha / staging owner confirms `pg_cron` availability and the authorized extension enablement plan.
 - [ ] Fatima approves staging project, Google project, exact model, dollar ceiling and alert recipients.
 - [ ] Disposable tests cover cleanup boundary, scheduler failure alert, both quota levels, concurrency, revoked/expired login and service-only RPC access.
