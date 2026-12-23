@@ -618,3 +618,20 @@ for any change to Shields Up. Keep enrollment off. Follow the
 [pilot checklist](../scripts/evidence/domain-free/README.md) for public TLS,
 Supabase-to-guard authentication, digest, rejection, outage and cleanup tests.
 No hosted scan or real document processing took place.
+
+## Dedicated tailnet follow-up, 2026-12-23
+
+The operator confirmed a dedicated tailnet and saved the restricted policy.
+Windows reported zero effective packet filter rules. Local verification
+passed 7/7 again with synthetic bytes. The hosted limit RPC returned
+10485760 bytes with service authorization. The disabled scan gateway
+returned 403 with the service credential and 401 without authentication.
+The scanner credential digest matched the hosted configuration. The CLI
+service key digest differed from the platform secret digest. Verify the
+gateway accepts the intended service credential during isolated testing.
+
+Execution policy blocked the temporary Shields Up and Funnel command before
+launch. Shields Up remained enabled and no route was configured. No hosted
+settings changed. Public TLS, authenticated Edge delivery, receipt validation
+and failure handling across the tunnel remain unverified. Keep enrollment
+disabled pending the full pilot.
