@@ -24,15 +24,16 @@
   existing confirmed Auth continuation remains the live path; the mock path
   retains its explicitly fictional credential fields and records the approved
   policy versions. The registration request UUID is retained for an identical
-  retry and cleared when any payload field changes. CNIC/passport and both
+  retry and cleared when any payload field changes; a focused test covers
+  both cases. CNIC/passport and both
   phone fields are validated against the current server contract; live phone
   must use E.164 and match confirmed Auth.
 - Investigated Ayesha's two patient test failures. Both were caused by the
   fixed 16–18 December fictional reports crossing the correct seven-day
   expiry boundary on 23 December. Mock expiry was not weakened; the two tests
-  now freeze time at the fixture date. The patient suite passes 113/113.
+  now freeze time at the fixture date. The patient suite passes 114/114.
 - Verification on isolated branch `feature/patient-consent-v3`: strict
-  TypeScript passed; full Vitest passed 480/480 across 70 files; Portal and
+  TypeScript passed; full Vitest passed 481/481 across 70 files; Portal and
   Administration builds passed; production isolation passed 4/4; the focused
   Module B Chrome browser suite passed 2/2 using prestarted servers on 5187
   and 5188; changed-file ESLint and `git diff --check` passed.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  assertGuardianRegistrationAvailable, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration,
+  assertGuardianRegistrationAvailable, enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration,
 } from '../../src/areas/patient/registration-validation'
 
 const validInput = {
@@ -81,6 +81,14 @@ describe('patient registration validation', () => {
       .toBe(false)
     expect(validatePatientRegistration({ ...validInput, dateOfBirth: '1990-01-01', identityType: 'cnic', emergencyPhone: '03009876543' }, '2026-12-19').success)
       .toBe(false)
+  })
+
+  it('keeps exact retries on the same request UUID and clears it when payload changes', () => {
+    const requestId = '00000000-0000-4000-8000-000000000099'
+    const first = { name: 'Fictional Patient', consent: true }
+    expect(enrollmentRequestIdAfterPayloadChange(requestId, first, { ...first })).toBe(requestId)
+    expect(enrollmentRequestIdAfterPayloadChange(requestId, first, { ...first, name: 'Updated Patient' })).toBeNull()
+    expect(enrollmentRequestIdAfterPayloadChange(null, first, first)).toBeNull()
   })
 
   it('shows the PRD duplicate message and recovery direction without exposing other backend errors', () => {

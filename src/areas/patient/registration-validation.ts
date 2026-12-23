@@ -36,6 +36,10 @@ export function patientRegistrationSchema(today = localDateInputValue(), require
 
 export type PatientRegistrationValues = z.infer<ReturnType<typeof patientRegistrationSchema>>
 
+export function enrollmentRequestIdAfterPayloadChange<T>(requestId: string | null, previous: T, next: T): string | null {
+  return requestId && JSON.stringify(previous) !== JSON.stringify(next) ? null : requestId
+}
+
 export type PatientRegistrationValidation =
   | { success: true; data: PatientRegistrationValues }
   | { success: false; errors: string[] }

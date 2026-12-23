@@ -7,7 +7,7 @@ import { continuePatientEnrollment, type AdultPatientEnrollment } from '../../da
 import { isPatientMockMode, patientService } from './service'
 import { localDateInputValue } from './validation'
 import { patientConsentDocuments } from './consent-policy'
-import { GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
+import { enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, validatePatientRegistration, type PatientRegistrationValues } from './registration-validation'
 import './patient.css'
 
 const initial: PatientRegistrationValues = {
@@ -68,8 +68,9 @@ export function PatientRegistration() {
   const minor = isMinorOn(values.dateOfBirth)
 
   function updateValue<K extends keyof PatientRegistrationValues>(key: K, value: PatientRegistrationValues[K]) {
-    if (requestId.current && values[key] !== value) requestId.current = null
-    setValues(current => ({ ...current, [key]: value }))
+    const next = { ...values, [key]: value }
+    requestId.current = enrollmentRequestIdAfterPayloadChange(requestId.current, values, next)
+    setValues(next)
   }
 
   async function submit(e: FormEvent) {
@@ -142,8 +143,9 @@ export function PatientRegistration() {
     return <label className="b-field"><span>{label}{required ? ' *' : ''}</span><input className="b-input" type={type} max={key === 'dateOfBirth' ? localDateInputValue() : undefined} required={required} value={String(values[key] ?? '')} autoComplete={key === 'password' ? 'new-password' : undefined} onChange={e => {
       const value = e.target.value
       if (key === 'dateOfBirth' && !mockMode && isMinorOn(value)) {
-        requestId.current = null
-        setValues({ ...initial, dateOfBirth: value })
+        const next = { ...initial, dateOfBirth: value }
+        requestId.current = enrollmentRequestIdAfterPayloadChange(requestId.current, values, next)
+        setValues(next)
         setErrors([])
         setFailure('')
       } else {
