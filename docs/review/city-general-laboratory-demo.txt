@@ -1,0 +1,5 @@
+CARELINK — FICTIONAL DEMONSTRATION ONLY
+Organization: City General Laboratory (DEMO)
+Organization type: Laboratory
+Purpose: Rehearse pending verification and laboratory staff administration using synthetic data.
+This is an exhibit for the CareLink hackathon. It is not a license, registration certificate, credential, evidence of a real institution, or authorization to provide medical services. Do not use for real patients or clinical operations.
