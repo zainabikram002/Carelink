@@ -7,6 +7,7 @@ import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
+import { setTimeout } from 'node:timers'
 import { randomUUID, createHash } from 'node:crypto'
 import { execFileSync, spawn } from 'node:child_process'
 import { checkBookingRace } from '../supabase/tests/a_booking_race.mjs'
@@ -100,6 +101,9 @@ try {
    await check('supabase/tests/a_doctor_continuation.sql')
    await check('supabase/tests/a_hospital_emergency_updates.sql')
    await check('supabase/tests/a_runtime_policy.sql')
+   const { checkPolicyPublication } = await import('../supabase/tests/a_policy_publication.mjs')
+   await checkPolicyPublication(client)
+   console.log('PASS patient policy publication, readback, audit and adult context');passed++
    const { checkPatientRegistration } = await import('../supabase/tests/a_patient_registration.mjs')
    await checkPatientRegistration(client)
    console.log('PASS Edge to named registration SQL, rollback and retry');passed++

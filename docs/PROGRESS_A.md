@@ -610,3 +610,13 @@ Verified 55 source hashes, 48 deployable hashes and byte equality of all
 passed. Hosted read-only inspection found neither AI migration applied.
 Keep AI off pending review of the revised hashes and separate staging,
 scheduler and spending approvals. No hosted mutation or merge.
+
+## Reviewed patient policy publication
+
+Prepared [the patient-only handoff](review/fictional-consent-v3/README.md)
+from e2a08d8 on integration/team 33862b6. Verified exact approved bytes.
+All 37 disposable PostgreSQL groups and 31 focused Vitest checks passed.
+The publication test uses synthetic reauthentication sessions. No hosted
+writes. The Administration panel is read-only. D needs protected publication
+wiring, B needs the Portal consent and confirmed-session handoff, and A
+needs the controlled Auth rehearsal. AI and doctor gates remain separate.
