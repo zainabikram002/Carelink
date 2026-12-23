@@ -595,3 +595,13 @@ No adjustable settings approved. No hosted changes or integration merge.
 Prepared [four draft documents and their manifest](review/fictional-consent-v1/README.md)
 on review/fictional-consent-v1 from 27c1f5d. All four SHA-256 values matched.
 Coordinator and owner approval pending. No runtime or hosted configuration changed.
+
+## Patient consent publication candidate v2
+
+[Patient review package](review/fictional-consent-v2/README.md) revises terms
+and privacy for fictional lab testing and the proposed cleanup period. Two
+reviewed v1 documents remain byte-identical. All four hashes checked.
+The Main Admin inputs cover only the three patient policies. Hosted read-only
+checks found no policy rows and confirmed the seven-day report decision
+window. All 22 focused enrollment tests passed. Confirm the monitored tester
+contact and cleanup terms before sign-off. No activation or hosted writes.

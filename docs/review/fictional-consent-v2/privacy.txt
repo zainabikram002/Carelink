@@ -1,0 +1,23 @@
+CareLink privacy notice for adult testers
+
+What we use and why
+
+Use your assigned fictional identity and team-controlled email, phone and emergency contact details. CareLink uses them to verify your account and run the exercise. We record your fictional profile, appointments, laboratory reports and decisions, registration receipt, consent versions and access history. We use access logs to investigate unexpected activity. Never enter real patient information or upload real reports or identity documents.
+
+Who can see what
+
+You can review reports sent to your test account and decide whether to accept them. Only accepted reports enter your timeline. Laboratory staff see a masked identity match and the status of their own submissions. They cannot browse your timeline. Authorized doctors can see only records allowed by an active access session. Separate emergency access rules apply.
+
+Authorized hospital staff can see scheduling details needed for their hospital. Administrators may see account, operational and security information within their roles. They cannot read clinical records or report files. Authorized technical operators handle account support and cleanup. Supabase hosts authentication, the database and private files. Test messages go only to controlled accounts.
+
+How long records stay
+
+The decision window for a pending laboratory report ends seven days after submission. Expiry does not mean the file has been deleted. There is currently no approved automatic deletion deadline for the entire demo dataset. Records remain until authorized cleanup is completed.
+
+We propose deleting disposable test profiles, appointments, fictional reports and associated files within seven days after the demonstration ends, subject to review and approval of the cleanup procedure. This target is not yet guaranteed. Audit records follow separate retention requirements. Registration receipts, security logs and backup copies may remain longer. No fixed deletion date for these items has been confirmed.
+
+Questions, account closure and deletion
+
+Contact the person who invited you privately through the same channel you used to arrange the test. Give your test alias and say whether you want to close the account, delete eligible records, or both. Do not send a password, one-time code, ID document or report. You may stop testing at any time.
+
+The coordinator verifies the request using your assigned test contact and asks the authorized operator to disable access and end active sessions. Closing access does not erase records. For deletion, the operator checks which records and files can be removed under the reviewed cleanup procedure. The coordinator replies privately with the outcome, including any records still held, the reason and any pending steps.
