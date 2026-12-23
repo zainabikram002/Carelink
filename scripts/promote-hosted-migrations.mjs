@@ -8,6 +8,7 @@ const manifests = [
   'docs/PHASE37A_MIGRATION_REHEARSAL.csv',
   'docs/PHASE38_MIGRATION_REHEARSAL.csv',
   'docs/PHASE39_MIGRATION_REHEARSAL.csv',
+  'docs/AI_QUOTA_MIGRATION_SOURCE.csv',
 ]
 const cutoverVersions = [
   '20261219122700', '20261219123000', '20261219124000', '20261219125000',
@@ -36,7 +37,7 @@ for (const file of manifests) {
     baseline, order: Number(order), filename, state, source, sha256: sha256.toLowerCase(), manifest: file,
   })))
 }
-if (rows.length !== 53) throw new Error(`Expected 53 source inputs, found ${rows.length}`)
+if (rows.length !== 55) throw new Error(`Expected 55 source inputs, found ${rows.length}`)
 
 const cutover = rows.filter(row => cutoverVersions.some(version => row.filename.startsWith(version + '_')))
 if (cutover.length !== 8 || cutover.map(row => row.filename.slice(0, 14)).join(',') !== cutoverVersions.join(',')) {
@@ -78,13 +79,19 @@ await writeFile(join(root, migrationDir, compositeName), composite)
 const sourceToDeploy = new Map()
 for (const row of rows) {
   const isCutover = cutover.includes(row)
+  const isAiReviewMigration = row.source.startsWith(`${sourceDir}/ai-review/`)
   const promotedFile = isCutover
     ? compositeName
-    : row.source.startsWith(migrationDir + '/')
+    : row.source.startsWith(migrationDir + '/') || isAiReviewMigration
       ? row.filename
       : null
   const promotedVersion = isCutover ? deployedVersion : row.filename.slice(0, 14)
-  if (!isCutover && !promotedFile) {
+  if (!isCutover && isAiReviewMigration) {
+    const bytes = await readFile(join(root, row.source))
+    const destination = join(root, migrationDir, row.filename)
+    await mkdir(dirname(destination), { recursive: true })
+    await writeFile(destination, bytes)
+  } else if (!isCutover && !promotedFile) {
     const bytes = await readFile(join(root, row.source))
     const destination = join(root, migrationDir, row.filename)
     await mkdir(dirname(destination), { recursive: true })
@@ -95,7 +102,7 @@ for (const row of rows) {
 
 const deployable = (await readdir(join(root, migrationDir)))
   .filter(file => file.endsWith('.sql')).sort()
-if (deployable.length !== 46) throw new Error(`Expected 46 deployable migrations after grouping, found ${deployable.length}`)
+if (deployable.length !== 48) throw new Error(`Expected 48 deployable migrations after grouping, found ${deployable.length}`)
 const mappedDeployable = [...new Set([...sourceToDeploy.values()].map(mapping => mapping.promotedFile))].sort()
 if (mappedDeployable.length !== deployable.length || mappedDeployable.some((file, index) => file !== deployable[index])) {
   throw new Error('Deployable SQL directory does not match the unique promoted-source mapping')

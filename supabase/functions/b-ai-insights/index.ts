@@ -5,5 +5,5 @@ const env = Deno.env.toObject()
 if (isLocalSupabase(env)) Deno.serve(createHandler(readConfig(env)))
 else {
   const config=readHostedConfig(env)
-  Deno.serve(createHostedHandler(config,hostedDependencies(config,env.SUPABASE_URL??'',env.SUPABASE_ANON_KEY??'')))
+  Deno.serve(createHostedHandler(config,hostedDependencies(config,env.SUPABASE_URL??'',env.SUPABASE_ANON_KEY??'',env.SUPABASE_SERVICE_ROLE_KEY??'')))
 }

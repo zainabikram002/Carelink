@@ -589,3 +589,24 @@ and the service-only Edge gateway to a Windows AMSI worker. Code through
 TypeScript, lint, both builds and ten Edge entry checks passed.
 B still owns ID generation and retry minimization. C and D need UI wiring.
 No adjustable settings approved. No hosted changes or integration merge.
+
+## AI quota review, 2026-12-23
+
+Prepared the [Cron and billing runbook](AI_PGCRON_AND_SPEND_CONTROLS.md)
+for e4db8b9. Rechecked 55 input digests, 48 deployment files, 10 hosted
+handler tests and TypeScript successfully. Read-only provider inspection
+found pg_cron available but absent. No deployment, provider call or
+activation. Confirm the target and approve retention, rollout isolation,
+monitoring and spending controls before any live change.
+
+## PR #10 review corrections
+
+Removed the authenticated grant in the unapplied first AI source and
+rejected NULL tasks on both sides of the quota lock in the second.
+The two new regression checks failed on 9df9aa2 and passed after correction.
+Verified 55 source hashes, 48 deployable hashes and byte equality of all
+46 existing integration/team migrations. Disposable PostgreSQL 19 passed
+36 groups with local cron stubs. All 10 focused AI tests and TypeScript
+passed. Hosted read-only inspection found neither AI migration applied.
+Keep AI off pending review of the revised hashes and separate staging,
+scheduler and spending approvals. No hosted mutation or merge.
