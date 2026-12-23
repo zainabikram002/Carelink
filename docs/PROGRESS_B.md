@@ -16,12 +16,13 @@
 - Added unit coverage for exact allowlist matching, unconfirmed/wrong identities
   and stale-consent reset. Awaiting Zayan's provisioning confirmation and
   server-side restricted enrollment plan before any hosted activation.
-- Verification: strict TypeScript passed; changed-file ESLint passed; focused
-  enrollment/gate tests passed 22/22; both production builds passed with
-  isolation tests 4/4. Full Vitest had 485 passing and one 5-second timeout in
-  the unrelated `patient/ai-preview` test under concurrent build load; rerunning
-  that file alone passed 2/2. The allowlist remains unset and no hosted request
-  or server gate change was made.
+- Verification on the focused activation branch from current integration:
+  strict TypeScript passed; changed-file ESLint passed; focused enrollment/gate
+  tests passed 22/22; full Vitest passed 490/490; both production builds passed
+  with isolation tests 4/4. An earlier concurrent run timed out once in the
+  unrelated `patient/ai-preview` test; that file passed 2/2 alone and the final
+  full run passed cleanly. The allowlist remains unset and no hosted request or
+  server gate change was made.
 
 ## Phase 3.9R-B | Consent v3 and final patient test corrections | 2026-12-23
 
