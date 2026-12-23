@@ -61,11 +61,12 @@ remain separate. A report's seven-day decision window starts at submission.
 - A and the Auth operator must arrange a controlled, confirmed fictional
   email and phone on the same account. B should resume that authenticated
   session using `continuePatientEnrollment` without collecting another password.
-- The Portal sends the exact displayed terms, privacy and emergency versions
-  in `consentVersions`. Edge rejects stale versions before registration.
-  The registration transaction rechecks the snapshot. Keep enrollment closed
-  when deploying both sides of this required-field change. A stale page must
-  reload the updated documents and collect fresh decisions before resubmission.
+- The current request sends decisions only. Edge resolves versions at
+  submission. This leaves a gap if texts change after display. For this
+  demo pin the reviewed versions while the form is open. Close enrollment
+  before changes, invalidate stale forms and require fresh consent. For
+  version changes during enrollment, A and B should first agree a contract
+  binding the displayed versions to the submission and reject mismatches.
 - Reuse a request UUID only for identical retries. In staging test duplicate
   concurrent delivery, changed payload, unconfirmed contacts, wrong origin,
   stale consent rollback and exactly one patient, role, receipt and audit
