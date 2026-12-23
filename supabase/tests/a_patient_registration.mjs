@@ -12,7 +12,8 @@ export async function checkPatientRegistration(db) {
   const body = { fullName: ' Example Adult ', gender: 'Female', dateOfBirth: '1990-01-01',
     identityType: 'cnic', identityNumber: '12345-1234567-1', phone: owner.phone, address: 'Example address',
     emergencyContact: { name: 'Example Contact', relation: 'Sibling', phone: '+923000000058' },
-    consents: { terms: true, privacy: true, emergency: true } }
+    consents: { terms: true, privacy: true, emergency: true },
+    consentVersions: { terms: 'v1', privacy: 'v1', emergency: 'v1' } }
   const scalar = async (sql, params) => (await db.query(sql, params)).rows[0].result
   let failure
   const handle = patientEnrollment({ enabled: true, portal, hmacKey: 'local-fixture' }, {
@@ -89,7 +90,7 @@ export async function checkPatientRegistration(db) {
     assert.deepEqual(await submit({address:'Another address'}), {code:'IDEMPOTENCY_CONFLICT'})
     await db.query("update carelink_private.a_enrollment_policy_versions set is_current=false where policy_type='terms'")
     await db.query("insert into carelink_private.a_enrollment_policy_versions values('terms','v2',sha256('new'::bytea),now(),$1,true)", [publisher])
-    assert.deepEqual(await submit(), {code:'IDEMPOTENCY_CONFLICT'})
+    assert.deepEqual(await submit(), {code:'CONSENT_POLICY_CHANGED'})
     assert.equal(await scalar("select count(*)::int result from public.consents where user_id=$1 and version='v1'",[owner.id]),3)
     assert.equal(await scalar("select count(*)::int result from public.role_assignments where user_id=$1 and role='patient' and status='active'",[owner.id]),1)
     assert.equal(await scalar("select count(*)::int result from public.audit_logs where entity_id=$1 and action='patient.registered'",[receipt.patientId]),1)

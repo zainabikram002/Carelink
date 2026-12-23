@@ -5,6 +5,7 @@ import type {
   PatientProfile, PatientRegistration, Contact, RecordType, TimelineFilters, TimelineItem, UUID,
 } from '../../contract/types'
 import type { ContextType, LabStatus, RecordSource, Visibility } from '../../contract/enums'
+import { patientConsentVersions } from '../../areas/patient/consent-policy'
 import { aiDemoLabResults } from '../ai-demo-fixtures'
 import { pendingB } from '../pending'
 import { createFixtures } from './fixtures'
@@ -392,7 +393,7 @@ export function mockB(): ModuleB {
         profile = registeredProfile(payload)
         health = { ...health, emergencyContact: structuredClone(payload.emergencyContact) }
         consentHistory = (['terms', 'privacy', 'emergency'] as const).map(consentType => ({
-          consentType, policyVersion: 'demo-v1', grantedAt: now(),
+          consentType, policyVersion: patientConsentVersions[consentType], grantedAt: now(),
         }))
         log('patient.registered', profile.id)
         return { id: profile.id, carelinkId: profile.carelinkId }
@@ -616,7 +617,7 @@ export function mockB(): ModuleB {
           name: payload.guardian.name, relation: payload.guardian.relation, phone: payload.guardian.phone,
         })
         consentHistory = (['terms', 'privacy', 'emergency'] as const).map(consentType => ({
-          consentType, policyVersion: 'demo-v1', grantedAt: now(),
+          consentType, policyVersion: patientConsentVersions[consentType], grantedAt: now(),
         }))
         log('patient.minor_registered_with_guardian', profile.id)
         return { id: profile.id, carelinkId: profile.carelinkId }

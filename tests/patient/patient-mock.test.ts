@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMockApi } from '../../src/data/mock'
 import { createSupabaseApi } from '../../src/data/supabase'
 import { createModuleBMock, mockB, getModuleBMock, type ModuleBMock } from '../../src/data/mock/b'
@@ -37,12 +37,18 @@ describe('Module B patient mock', () => {
   })
 
   it('keeps pending lab submissions outside the patient timeline', async () => {
-    const api = mockBForTests()
-    const timeline = await api.records.listTimeline({}, 1)
-    const pending = await api.lab.listIncoming()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-18T12:00:00.000Z'))
+    try {
+      const api = mockBForTests()
+      const timeline = await api.records.listTimeline({}, 1)
+      const pending = await api.lab.listIncoming()
 
-    expect(timeline.items.some(item => pending.some(report => report.id === item.id))).toBe(false)
-    expect(pending.filter(report => report.status === 'pending_patient')).toHaveLength(3)
+      expect(timeline.items.some(item => pending.some(report => report.id === item.id))).toBe(false)
+      expect(pending.filter(report => report.status === 'pending_patient')).toHaveLength(3)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('supports the B-owned timeline filter fields and returns fixture choices', async () => {

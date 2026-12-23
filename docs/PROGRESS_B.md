@@ -1,5 +1,61 @@
 # Module B progress
 
+## Phase 3.9R-B | Consent v3 and final patient test corrections | 2026-12-23
+
+- Reviewed the verified `CareLink-Patient-Handoff.bundle` at
+  `da84626827ed352be7e0e3f999e1eedf7c564d0c` against the current
+  `integration/team` tip `812c8ed` (PR #11 is merged). It adds the exact Terms v2, Privacy v3
+  and Emergency v1 texts, publication hashes, and a disposable Main Admin
+  policy publication test. The three document hashes match the manifest. No
+  Module B incompatibility was found in that publication package.
+- Implemented the coordinated A/B consent-version contract in the isolated
+  Module B review branch. `AdultPatientEnrollment` now carries the exact
+  `{terms, privacy, emergency}` tuple displayed in the Portal. The adapter
+  validates shape and forwards it; A's Edge allowlists the field, reads the
+  authoritative policy snapshot, rejects a stale displayed tuple with
+  `CONSENT_POLICY_CHANGED`, and forwards only the authoritative matching tuple
+  to B SQL. B's existing transaction rechecks the same versions under its
+  policy guard, so a publication race after the Edge read still rolls back.
+  The identity fingerprint, confirmed Auth checks, rate limit and request UUID
+  idempotency behavior remain intact. No migration change is needed.
+- Added the exact approved documents to the Portal registration view with
+  three independent unchecked consent controls. Live mode collects no email,
+  password, identity or profile information while enrollment is gated. The
+  existing confirmed Auth continuation remains the live path; the mock path
+  retains its explicitly fictional credential fields and records the approved
+  policy versions. The registration request UUID is retained for an identical
+  retry and cleared when any payload field changes; a focused test covers
+  both cases. CNIC/passport and both
+  phone fields are validated against the current server contract; live phone
+  must use E.164 and match confirmed Auth.
+- Investigated Ayesha's two patient test failures. Both were caused by the
+  fixed 16–18 December fictional reports crossing the correct seven-day
+  expiry boundary on 23 December. Mock expiry was not weakened; the two tests
+  now freeze time at the fixture date. The patient suite passes 114/114.
+- Verification on isolated branch `feature/patient-consent-v3`: strict
+  TypeScript passed; full Vitest passed 482/482 across 70 files; Portal and
+  Administration builds passed; production isolation passed 4/4; the focused
+  Module B Chrome browser suite passed 2/2 using prestarted servers on 5187
+  and 5188; changed-file ESLint and `git diff --check` passed.
+- Full `npm.cmd run lint` reports six existing unrelated errors: five in
+  `scripts/promote-hosted-migrations.mjs` and one in
+  `scripts/rehearse-phase37.mjs`. ESLint passes on every changed source and
+  test file. The separate Deno check is unavailable because Deno is not
+  installed.
+- The disposable promoted migration rehearsal passed: 48 deployable
+  migrations applied from 55 source inputs, with 37 SQL, Edge, and RLS groups
+  passing. The rehearsal ran against local disposable PostgreSQL only. Hosted
+  report lifecycle tests await Zayan's patient Auth/profile provisioning.
+  Live enrollment, AI and all hosted writes remain disabled.
+
+### Review and activation gates
+
+Zayan must review A-owned continuation and Edge changes in the coordinated
+PR. Keep live enrollment closed until formal acceptance and disposable SQL
+verification. The corrected client/Edge tests cover stale/malformed versions
+and B SQL rejection after the Edge snapshot. Ayesha's Main Admin publication
+remains confirmed and audited; no hosted policy or enrollment changes are made.
+
 ## Phase 3.9B | Adult transaction and emergency reads | 2026-12-22
 
 - Started `feature/phase39-b` from approved combined baseline
