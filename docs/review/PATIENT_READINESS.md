@@ -6,9 +6,12 @@ live form and Edge gate disabled during preparation.
 
 ## Outstanding decisions and dependencies
 
-1. Review the [three patient documents and manifest](https://github.com/zainabikram002/Carelink/tree/4af00dc/docs/review/fictional-consent-v2).
-   Confirm the private contact and the proposed post-demo cleanup process.
-   Use terms v2, privacy v2 and emergency v1. The report decision window
+1. Review the [three patient documents and manifest](https://github.com/zainabikram002/Carelink/tree/e2a08d8feab18d9dee6259583ddc50bd212bbff9/docs/review/fictional-consent-v3).
+   Zayan (Module A) takes requests privately in person at the demo and
+   through the same private channel used to invite each tester. Test the
+   contact and closure process. No deletion deadline is fixed. Seven days
+   after the demo remains a proposal. Audit retention is separate.
+   Use terms v2, privacy v3 and emergency v1. The report decision window
    runs from submission and is independent of the proposed deletion target.
    After fresh approval, a Main Admin prepares and reauthenticates each
    policy operation in patient-publication.json with enrollment disabled,
