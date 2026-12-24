@@ -33,9 +33,16 @@ describe('Patient enrollment continuation', () => {
       expect(options).toEqual({ method: 'POST', headers: { 'Idempotency-Key': requestId }, body: input })
     }
   })
-  it('rejects unconfirmed contacts and mismatched phone before invoking the Edge', async () => {
+  it('allows the configured email-only identity through to the Edge while rejecting an unconfirmed email and mismatched phone', async () => {
+    const emailOnly = fixture()
+    emailOnly.getUser.mockResolvedValueOnce({ data: { user: { ...emailOnly.user, phone: null, phone_confirmed_at: null } }, error: null })
+    expect(await emailOnly.call(requestId, input)).toEqual(result)
+    expect(emailOnly.invoke).toHaveBeenCalledExactlyOnceWith('a-patient-enrollment', {
+      method: 'POST', headers: { 'Idempotency-Key': requestId }, body: input,
+    })
+
     const { call, getUser, invoke, user } = fixture()
-    getUser.mockResolvedValueOnce({ data: { user: { ...user, phone_confirmed_at: null } }, error: null })
+    getUser.mockResolvedValueOnce({ data: { user: { ...user, email_confirmed_at: null, phone_confirmed_at: null } }, error: null })
     expect(await call(requestId, input)).toEqual({ code: 'REGISTRATION_NOT_CONFIRMED' })
     expect(await call(requestId, { ...input, phone: '+923000000099' })).toEqual({ code: 'REGISTRATION_NOT_CONFIRMED' })
     expect(invoke).not.toHaveBeenCalled()

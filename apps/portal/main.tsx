@@ -6,6 +6,7 @@ import { portalRoutes, type PortalScreens } from '../../src/areas/shared/PortalR
 import { Landing } from '../../src/areas/public/Landing'
 import { Gallery } from '../../src/ui/Gallery'
 import { ToastProvider } from '../../src/ui/components'
+import { PreEnrollmentPhoneVerification } from '../../src/auth/PreEnrollmentPhoneVerification'
 
 const PatientRegistration = lazy(() =>
   import('../../src/areas/patient/PatientRegistration').then((module) => ({
@@ -62,6 +63,7 @@ mountSite(
   'portal',
   <>
     <Route path="/" element={<Landing />} />
+    <Route path="/verify-phone" element={<AuthFrame><PreEnrollmentPhoneVerification /></AuthFrame>} />
     {import.meta.env.DEV && (
       <Route
         path="/ui/gallery"

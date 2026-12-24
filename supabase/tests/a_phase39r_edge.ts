@@ -43,7 +43,7 @@ Deno.test('patient service requires enabled gate and seven server arguments',asy
     consentVersions:{terms:'1',privacy:'3',emergency:'2'}}
   for(const enabled of [false,true]){
     let called=false
-    const handler=patientEnrollment({enabled,portal,hmacKey:'fixture',allowedUserIds:new Set([id])},{
+    const handler=patientEnrollment({enabled,portal,hmacKey:'fixture',allowedUserIds:new Set([id]),emailOnlyUserIds:new Set()},{
       authenticate:async()=>user,checkRate:async()=>true,
       policyVersions:async()=>({terms:'1',emergency:'2',privacy:'3'}),
       register:async input=>{
@@ -65,6 +65,31 @@ Deno.test('patient service requires enabled gate and seven server arguments',asy
     assert.equal((await handler(post(input))).status,enabled?201:403)
     assert.equal(called,enabled)
   }
+})
+
+Deno.test('email-only patient exception is exact-UUID scoped and does not confirm the phone',async()=>{
+  const emailOnlyUser={...user,id,email:'patient@carelink.invalid',phone:null,phone_confirmed_at:null}
+  const input={fullName:'Example Patient',dateOfBirth:'1990-01-01',gender:'Female',identityType:'cnic',
+    identityNumber:'12345-1234567-1',phone:'+923000000042',address:'Example address',
+    emergencyContact:{name:'Example Contact',relation:'Sibling',phone:'+923000000043'},
+    consents:{terms:true,privacy:true,emergency:true},consentVersions:{terms:'1',privacy:'3',emergency:'2'}}
+  let registered=false
+  const handler=patientEnrollment({enabled:true,portal,hmacKey:'fixture',allowedUserIds:new Set([id]),
+    emailOnlyUserIds:new Set([id])},{
+    authenticate:async()=>emailOnlyUser,checkRate:async()=>true,
+    policyVersions:async()=>({terms:'1',emergency:'2',privacy:'3'}),
+    register:async()=>{registered=true;return {patientId:id,carelinkId:'CL-TEST-AAAA'}},
+  })
+  assert.equal((await handler(post(input))).status,201)
+  assert.equal(registered,true)
+  const denied=patientEnrollment({enabled:true,portal,hmacKey:'fixture',allowedUserIds:new Set([id]),
+    emailOnlyUserIds:new Set()},{
+    authenticate:async()=>emailOnlyUser,checkRate:async()=>true,
+    policyVersions:async()=>({terms:'1',emergency:'2',privacy:'3'}),
+    register:async()=>{throw Error('must not reach registration')},
+  })
+  assert.equal((await denied(post(input))).status,403)
+  assert.equal(emailOnlyUser.phone_confirmed_at,null)
 })
 
 Deno.test('confirmed doctor context, preflight and same-session completion',async()=>{

@@ -17,14 +17,15 @@ export type AdultPatientEnrollment = {
 
 // This is a UI admission check for the single fictional account. The Edge
 // function still authenticates and verifies the confirmed Auth identity.
-export function patientEnrollmentIdentity(client: GetClient, site: Site) {
+export function patientEnrollmentIdentity(client: GetClient, site: Site, emailOnlyUserId?: string) {
   return async (): Promise<string | null> => {
     if (site !== 'portal') return null
     try {
       const { data, error } = await client().auth.getUser()
       const user = data.user
-      if (error || !user || user.is_anonymous || !user.email || !user.email_confirmed_at || !user.phone ||
-          !user.phone_confirmed_at) return null
+      const scopedEmailOnly = Boolean(emailOnlyUserId && user?.id.toLowerCase() === emailOnlyUserId.toLowerCase())
+      if (error || !user || user.is_anonymous || !user.email || !user.email_confirmed_at || (!user.phone && !scopedEmailOnly) ||
+          (!user.phone_confirmed_at && !scopedEmailOnly)) return null
       return user.id
     } catch { return null }
   }
@@ -57,8 +58,10 @@ export function patientContinuation(client: GetClient, site: Site, allowedUserId
       const auth = await supabase.auth.getUser()
       const user = auth.data.user
       if (auth.error || !user) return { code: 'UNAUTHENTICATED' }
-      if (user.is_anonymous || !user.email_confirmed_at || !user.phone_confirmed_at ||
-          !user.email || user.phone !== input.phone) return { code: 'REGISTRATION_NOT_CONFIRMED' }
+      const scopedEmailOnly = user.id.toLowerCase() === (allowedUserId ?? '').toLowerCase()
+      if (user.is_anonymous || !user.email_confirmed_at || (!user.phone_confirmed_at && !scopedEmailOnly) ||
+          !user.email || (user.phone_confirmed_at ? user.phone !== input.phone : Boolean(user.phone && user.phone !== input.phone)))
+        return { code: 'REGISTRATION_NOT_CONFIRMED' }
       if (!z.string().uuid().safeParse(allowedUserId).success ||
           user.id.toLowerCase() !== allowedUserId!.toLowerCase()) return unavailable
       const consentVersions = consentVersionsSchema.safeParse(input.consentVersions)

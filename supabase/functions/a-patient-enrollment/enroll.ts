@@ -6,7 +6,8 @@ const errorCodes = new Set(['VALIDATION_FAILED','UNAUTHENTICATED','REGISTRATION_
   'ADULT_ENROLLMENT_REQUIRED','CONSENT_POLICY_UNAVAILABLE','CONSENT_POLICY_CHANGED',
   'RATE_LIMITED','REGISTRATION_UNAVAILABLE','IDEMPOTENCY_CONFLICT'])
 
-type Config = { portal: string; enabled: boolean; hmacKey: string; allowedUserIds: ReadonlySet<string> }
+type Config = { portal: string; enabled: boolean; hmacKey: string; allowedUserIds: ReadonlySet<string>;
+  emailOnlyUserIds?: ReadonlySet<string> }
 type User = { id: string; email: string; email_confirmed_at: string | null; phone: string | null;
   phone_confirmed_at: string | null; is_anonymous?: boolean }
 type Registration = {
@@ -132,8 +133,11 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
       if (!config.allowedUserIds.has(user.id.toLowerCase())) {
         return reply(origin, 403, { code: 'REGISTRATION_NOT_CONFIRMED' })
       }
-      if (!user.email_confirmed_at || !user.phone_confirmed_at || user.is_anonymous ||
-          typeof user.email!=='string' || !user.email.trim() || user.phone!==body.phone) {
+      const emailOnly = config.emailOnlyUserIds?.has(user.id.toLowerCase()) === true
+      if (!user.email_confirmed_at || (!user.phone_confirmed_at && !emailOnly) || user.is_anonymous ||
+          typeof user.email!=='string' || !user.email.trim() ||
+          (user.phone_confirmed_at && user.phone !== body.phone) ||
+          (!user.phone_confirmed_at && user.phone !== null && user.phone !== body.phone)) {
         return reply(origin, 403, { code: 'REGISTRATION_NOT_CONFIRMED' })
       }
       if (!await deps.checkRate(user.id, requestId)) return reply(origin, 429, { code: 'RATE_LIMITED' })
@@ -148,7 +152,7 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
         `carelink:patient-identity:v1:${body.identityType}:${normalized}`)
       const registration: Registration = {
         fullName: body.fullName.trim(), dateOfBirth: body.dateOfBirth, gender: body.gender.trim().toLowerCase(),
-        identityType: body.identityType as Registration['identityType'], phone: user.phone!,
+        identityType: body.identityType as Registration['identityType'], phone: body.phone,
         email: user.email.trim().toLowerCase(), address: body.address.trim(),
         emergencyContact: { name: emergency.name.trim(), relation: emergency.relation.trim(), phone: emergency.phone },
       }

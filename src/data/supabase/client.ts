@@ -33,3 +33,17 @@ export function clientFor(site: Site, url?: string, anonKey?: string): GetClient
     return client
   }
 }
+
+// The no-role contact verification screen must not share the normal portal
+// session. Its in-memory session can authenticate only Supabase Auth requests;
+// the app's role/session guard never sees it and no data API uses this client.
+export function preEnrollmentAuthClientFor(url?: string, anonKey?: string): GetClient {
+  let client: SupabaseClient | undefined
+  return () => {
+    if (!url || !anonKey) throw new Error('Supabase configuration is incomplete.')
+    client ??= createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    })
+    return client
+  }
+}
