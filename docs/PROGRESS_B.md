@@ -3,7 +3,9 @@
 ## General public patient signup | 2026-12-24
 
 - Isolated work on `feature/public-patient-signup` from `integration/team` at
-  `efd1ecaf0451da52966c6ac841b171ff1a6561f4`. Kept scanner-only PR #23 separate.
+  `efd1ecaf0451da52966c6ac841b171ff1a6561f4`, then rebased onto Zayan's
+  merged PR #22 at `feeb7aa17a6de2a02091192a8dd140e75c7b859b`. Kept
+  scanner-only PR #23 separate and preserved the doctor recovery adapter.
 - Replaced the one-UUID Portal/Edge admission restriction with a general adult
   Auth signup continuation. The server Edge gate remains default-off; a
   separate Portal build gate is also default-off.
