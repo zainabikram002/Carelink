@@ -1,4 +1,5 @@
 import { CalendarCheck, Clock, FileText, KeyRound, LockKeyhole, ShieldCheck } from 'lucide-react';
+import copy from '../../i18n/en.json';
 import { Brand, DemoTag } from '../../ui/components';
 
 const steps = [
@@ -25,6 +26,18 @@ export function Landing({ signInHref = '/signin' }: { signInHref?: string }) {
             <h1 className="text-4xl sm:text-5xl font-extrabold leading-[1.05] tracking-tight md:text-6xl">One medical history. <span className="text-teal-dark">Every provider.</span></h1>
             <p className="mt-5 max-w-md text-[17px] text-muted">CareLink brings your records together across participating hospitals and verified clinics, and keeps access in your hands.</p>
             <div className="mt-7 flex flex-wrap gap-3"><a href={signInHref} className="rounded-control bg-navy px-5 py-3 font-semibold text-white hover:bg-ink">Get started</a><a href="#how" className="rounded-control border border-line bg-white px-5 py-3 font-semibold text-navy hover:bg-ice">See how it works</a></div>
+            <nav aria-label="Sign in by role" className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm font-semibold">
+              <span className="text-muted">Sign in as</span>
+              {(['patient', 'doctor', 'lab_staff'] as const).map(role => (
+                <a key={role} href={`${signInHref}?role=${role}`} className="py-2 text-teal-dark underline underline-offset-4">
+                  {copy.roles[role]}
+                </a>
+              ))}
+              <a href="https://carelink-administration.netlify.app/signin" referrerPolicy="no-referrer"
+                className="inline-flex items-center gap-2 rounded-control border border-line bg-white px-4 py-2.5 text-navy hover:bg-ice">
+                <ShieldCheck size={16} aria-hidden /> Administration Access
+              </a>
+            </nav>
             <p className="mt-6 max-w-md text-[13px] text-muted">CareLink organises and shares records written by clinicians. It does not diagnose or recommend treatment.</p>
           </div>
           <div aria-label="Illustration of a care timeline" className="rounded-card border border-line bg-white p-6 shadow-sm">

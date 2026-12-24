@@ -19,6 +19,12 @@ export function AuthFrame({ children }: { children: ReactNode }) {
           <Plus aria-hidden className="size-[34px] rounded-[10px] bg-navy p-1.5 text-ice" strokeWidth={4} />
           {site === 'admin' ? copy.admin : 'CareLink'}
         </Link>
+        {site === 'admin' && (
+          <a href="https://carelink-portal.netlify.app/" referrerPolicy="no-referrer"
+            className="py-2 text-sm font-semibold text-teal-dark underline underline-offset-4">
+            Return to CareLink
+          </a>
+        )}
         {import.meta.env.DEV && demo && <span className="text-xs font-medium text-slate-600">{copy.demo}</span>}
       </header>
       {children}
