@@ -1,18 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { parsePatientEnrollmentAllowlist, patientEnrollment, registrationArguments } from './enroll.ts'
+import { patientEnrollment, registrationArguments } from './enroll.ts'
 
 const url = Deno.env.get('SUPABASE_URL') ?? ''
 const publicKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 const portal = Deno.env.get('CARELINK_PORTAL_ORIGIN') ?? ''
 const enabled = Deno.env.get('CARELINK_PATIENT_ENROLLMENT_ENABLED') === 'true'
-const allowedUserIds = parsePatientEnrollmentAllowlist(
-  Deno.env.get('CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST'),
-)
-// Empty by default. An exception ID must also appear in the main allowlist.
-const emailOnlyUserIds = parsePatientEnrollmentAllowlist(
-  Deno.env.get('CARELINK_PATIENT_ENROLLMENT_EMAIL_ONLY_USER_ALLOWLIST'),
-)
 const hmacKey = Deno.env.get('CARELINK_IDENTITY_HMAC_KEY') ?? ''
 
 async function rpc(name: string, args: Record<string, unknown>) {
@@ -32,7 +25,7 @@ async function rpc(name: string, args: Record<string, unknown>) {
   return body
 }
 
-Deno.serve(patientEnrollment({ portal, enabled, hmacKey, allowedUserIds, emailOnlyUserIds }, {
+Deno.serve(patientEnrollment({ portal, enabled, hmacKey }, {
   async authenticate(token) {
     if (!url || !publicKey) return null
     const client = createClient(url, publicKey, { auth: { persistSession: false, autoRefreshToken: false } })

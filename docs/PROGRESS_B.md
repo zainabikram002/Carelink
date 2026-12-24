@@ -1,5 +1,30 @@
 # Module B progress
 
+## General public patient signup | 2026-12-24
+
+- Isolated work on `feature/public-patient-signup` from `integration/team` at
+  `efd1ecaf0451da52966c6ac841b171ff1a6561f4`. Kept scanner-only PR #23 separate.
+- Replaced the one-UUID Portal/Edge admission restriction with a general adult
+  Auth signup continuation. The server Edge gate remains default-off; a
+  separate Portal build gate is also default-off.
+- Added email/password signup with a required native email-confirmation link,
+  confirmed-phone OTP, current consent capture and the existing atomic B
+  enrollment transaction. No patient role is assigned during Auth signup or
+  contact verification; password never enters the enrollment payload.
+- Updated Edge/adapter/UI regression tests for new confirmed identities,
+  wrong/unconfirmed contacts, callbacks, OTP failure, gate-off behavior,
+  consent and enrollment handoff.
+- Verification on this branch: focused enrollment/continuation/UI tests passed
+  42/42; full Vitest passed 510/510; Deno Edge tests passed 6/6; TypeScript,
+  changed-file ESLint, `git diff --check`, and both builds passed. The build
+  retained the existing Tailwind content-pattern warning.
+- Manual hosted acceptance still requires authorized Supabase email/phone
+  provider configuration and real delivery tests. See
+  `docs/PUBLIC_PATIENT_SIGNUP_HANDOFF.md` for exact settings and scanner
+  infrastructure requirements. No hosted settings or deployment changed.
+- Zayan was asked in PR #22 to coordinate the shared A enrollment boundary;
+  response pending at the time of this progress update.
+
 ## Isolated review: obsolete registration overload | 2026-12-24
 
 - On local branch `review/remove-obsolete-registration-overload`, prepared an

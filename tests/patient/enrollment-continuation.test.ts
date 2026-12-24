@@ -18,7 +18,7 @@ function fixture(site: 'portal' | 'admin' = 'portal') {
   const getUser = vi.fn().mockResolvedValue({ data: { user }, error: null })
   const invoke = vi.fn().mockResolvedValue({ data: result, error: null })
   const client = (() => ({ auth: { getUser }, functions: { invoke } })) as unknown as GetClient
-  return { call: patientContinuation(client, site, user.id), user, getUser, invoke }
+  return { call: patientContinuation(client, site), user, getUser, invoke }
 }
 
 describe('Patient enrollment continuation', () => {
@@ -33,13 +33,11 @@ describe('Patient enrollment continuation', () => {
       expect(options).toEqual({ method: 'POST', headers: { 'Idempotency-Key': requestId }, body: input })
     }
   })
-  it('allows the configured email-only identity through to the Edge while rejecting an unconfirmed email and mismatched phone', async () => {
+  it('requires confirmed email and phone before forwarding to the Edge', async () => {
     const emailOnly = fixture()
     emailOnly.getUser.mockResolvedValueOnce({ data: { user: { ...emailOnly.user, phone: null, phone_confirmed_at: null } }, error: null })
-    expect(await emailOnly.call(requestId, input)).toEqual(result)
-    expect(emailOnly.invoke).toHaveBeenCalledExactlyOnceWith('a-patient-enrollment', {
-      method: 'POST', headers: { 'Idempotency-Key': requestId }, body: input,
-    })
+    expect(await emailOnly.call(requestId, input)).toEqual({ code: 'REGISTRATION_NOT_CONFIRMED' })
+    expect(emailOnly.invoke).not.toHaveBeenCalled()
 
     const { call, getUser, invoke, user } = fixture()
     getUser.mockResolvedValueOnce({ data: { user: { ...user, email_confirmed_at: null, phone_confirmed_at: null } }, error: null })
@@ -71,17 +69,5 @@ describe('Patient enrollment continuation', () => {
       .toBeNull()
     expect(await patientEnrollmentIdentity((() => ({ auth: { getUser: portal.getUser } })) as unknown as GetClient, 'admin')())
       .toBeNull()
-  })
-  it('keeps the continuation restricted to the configured fictional Auth UUID', async () => {
-    const allowed = fixture()
-    expect(await allowed.call(requestId, input)).toEqual(result)
-    const denied = fixture()
-    const restricted = patientContinuation((() => ({ auth: { getUser: denied.getUser }, functions: { invoke: denied.invoke } })) as unknown as GetClient,
-      'portal', '00000000-0000-4000-8000-000400000099')
-    expect(await restricted(requestId, input)).toEqual({ code: 'REGISTRATION_UNAVAILABLE' })
-    expect(denied.invoke).not.toHaveBeenCalled()
-    const unconfigured = patientContinuation((() => ({ auth: { getUser: denied.getUser }, functions: { invoke: denied.invoke } })) as unknown as GetClient,
-      'portal')
-    expect(await unconfigured(requestId, input)).toEqual({ code: 'REGISTRATION_UNAVAILABLE' })
   })
 })

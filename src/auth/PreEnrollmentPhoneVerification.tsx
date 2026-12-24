@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { preEnrollmentPhoneAuth } from '../data'
-import { PreEnrollmentPhoneAuthError } from '../data/supabase/pre-enrollment-phone'
+import { preEnrollmentPhoneAuth, PreEnrollmentPhoneAuthError } from '../data'
 
 type Step = 'sign-in' | 'phone' | 'code' | 'complete'
 
@@ -156,7 +155,7 @@ export function PreEnrollmentPhoneVerification() {
 
         {step === 'complete' && <div>
           <p className="rounded-control bg-ice p-3 text-sm" role="status">{status}</p>
-          <p className="mt-3 text-sm text-slate-600">Enrollment remains subject to its separate server gate and allowlist.</p>
+          <p className="mt-3 text-sm text-slate-600">Enrollment remains subject to its separate server gate and consent checks.</p>
           <button type="button" className="mt-4 text-sm font-semibold underline" onClick={() => void exitVerification()}>
             Finish and sign out
           </button>
