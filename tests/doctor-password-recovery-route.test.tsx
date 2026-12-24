@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { DoctorPasswordRecoveryPage } from '../src/areas/doctor/DoctorPasswordRecovery'
 
@@ -28,8 +29,9 @@ describe('doctor recovery route', () => {
 
   it('removes the recovery fragment before accepting a new password', async () => {
     window.history.replaceState(null, '', '/recover/doctor#access_token=opaque&refresh_token=opaque&type=recovery')
-    render(<MemoryRouter><DoctorPasswordRecoveryPage /></MemoryRouter>)
+    render(<StrictMode><MemoryRouter><DoctorPasswordRecoveryPage /></MemoryRouter></StrictMode>)
     expect(await screen.findByLabelText('New password')).toBeTruthy()
+    expect(recovery.resume).toHaveBeenCalledTimes(1)
     expect(window.location.hash).toBe('')
     fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'A-unique-password-2026' } })
     fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'A-unique-password-2026' } })
