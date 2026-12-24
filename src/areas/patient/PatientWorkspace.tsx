@@ -58,7 +58,18 @@ function Overview() {
   const query = useQuery({ queryKey: ['b', 'patient-overview'], queryFn: patientService.overview, retry: false })
   const activity = useQuery({ queryKey: ['b','activity'], queryFn: patientService.activity, retry: false })
   const data = query.data
-  if (!data) return <StateMessage loading={query.isLoading} error={query.error} retry={() => void query.refetch()} />
+  // An optional overview dependency may be unavailable. Keep the independently
+  // authorized profile and CareLink ID usable without inventing missing counts.
+  const profileFallback = useQuery({
+    queryKey: ['b', 'profile'], queryFn: patientService.profile,
+    enabled: query.isError && !data, retry: false,
+  })
+  if (!data && profileFallback.data) return <>
+    <PageTitle title={`Welcome back, ${profileFallback.data.fullName.split(' ')[0]}`} subtitle="Your health information, all in one place." />
+    <Card className="mb-5 flex items-center justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted">CareLink ID</p><p className="mt-1 font-display text-lg font-bold text-navy">{profileFallback.data.carelinkId}</p></div><button className="b-icon-button" aria-label="Copy CareLink ID" onClick={() => void navigator.clipboard?.writeText(profileFallback.data!.carelinkId)}><Copy size={17} /></button></Card>
+    <Card><p role="alert">Some overview information could not be loaded. Open the individual sections to view your available information.</p><div className="mt-3 flex flex-wrap gap-3"><button className="b-link" onClick={() => void query.refetch()}>Retry overview</button><Link className="b-link" to={`${root}/records`}>Medical records</Link><Link className="b-link" to={`${root}/incoming`}>Incoming lab reports</Link><Link className="b-link" to={`${root}/health-profile`}>Health profile</Link></div></Card>
+  </>
+  if (!data) return <StateMessage loading={query.isLoading || profileFallback.isLoading} error={query.error} retry={() => void query.refetch()} />
   return <>
     <PageTitle title={`Welcome back, ${data.profile.fullName.split(' ')[0]}`} subtitle="Your health information, all in one place." />
     <div className="mb-5 flex flex-wrap items-center gap-3"><Card className="flex min-w-[230px] flex-1 items-center justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted">CareLink ID</p><p className="mt-1 font-display text-lg font-bold text-navy">{data.profile.carelinkId}</p></div><button className="b-icon-button" aria-label="Copy CareLink ID" onClick={() => void navigator.clipboard?.writeText(data.profile.carelinkId)}><Copy size={17} /></button></Card><Card className="min-w-[180px] flex-1"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Blood group</p><p className="mt-1 font-display text-lg font-bold text-navy">{data.bloodGroup}</p></Card><Card className="min-w-[180px] flex-1"><p className="text-xs font-semibold uppercase tracking-wide text-muted">Reports to review</p><p className="mt-1 font-display text-lg font-bold text-navy">{data.pendingReports}</p></Card></div>
