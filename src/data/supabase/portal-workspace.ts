@@ -5,7 +5,8 @@ import { supabaseA } from './a'
 import { readPatientAccessActivity } from './a-patient-activity'
 import { supabaseDoctorEnrollment } from './a-enrollment'
 import { readChartRevision, watchChartSignals } from './chart-signals'
-import { clientFor, watchLoginRemoval } from './client'
+import { clientFor, preEnrollmentAuthClientFor, watchLoginRemoval } from './client'
+import { supabasePreEnrollmentPhoneAuth } from './pre-enrollment-phone'
 import { supabaseB } from './b'
 import { createSupabaseBEmergencyReads } from './b-emergency'
 import { clinicalTransport, supabaseC } from './c'
@@ -23,6 +24,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
   return {
     ...core,
     api,
+    preEnrollmentPhoneAuth: supabasePreEnrollmentPhoneAuth(preEnrollmentAuthClientFor(url, anonKey)),
     doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
     continuePatientEnrollment: patientContinuation(client, site, import.meta.env.VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID),
     getPatientEnrollmentIdentity: patientEnrollmentIdentity(client, site),
