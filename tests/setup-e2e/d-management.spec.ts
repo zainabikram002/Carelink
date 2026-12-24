@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import reviewedPolicies from '../../docs/review/fictional-consent-v3/patient-publication.json' with { type: 'json' }
 
 test('main admin verification, organization provisioning and account confirmation use scoped RPCs', async ({
   page,
@@ -17,6 +18,7 @@ test('main admin verification, organization provisioning and account confirmatio
     session,
   )
   const calls: string[] = []
+  let policiesAvailable = false
   let reviewed = false
   let confirmed = false
   let status = 'active'
@@ -33,6 +35,12 @@ test('main admin verification, organization provisioning and account confirmatio
         roles: ['main_admin'],
         expiresAt: new Date(Date.now() + 900000).toISOString(),
       }
+    } else if (name === 'a_admin_get_operation_policies') {
+      json = policiesAvailable
+        ? reviewedPolicies.map(({ policyType, version, contentSha256 }) => ({
+            policyType, version, contentSha256, createdAt: '2026-12-01T00:00:00Z',
+          }))
+        : {}
     } else if (name === 'd_dashboard') {
       json =
         body.section !== 'queue'
@@ -110,7 +118,14 @@ test('main admin verification, organization provisioning and account confirmatio
   await page.getByRole('button', { name: 'Reactivate' }).click()
   await expect(page.getByRole('button', { name: 'Suspend' })).toBeVisible()
   await page.getByRole('link', { name: 'Policies' }).click()
-  await expect(page.getByText('Policy editing unavailable')).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('Settings unavailable.')
+  await expect(page.locator('main form')).toHaveCount(0)
+  policiesAvailable = true
+  await page.getByRole('button', { name: 'Retry' }).click()
+  for (const { policyType, version } of reviewedPolicies) {
+    await expect(page.getByRole('heading', { name: policyType + ' · ' + version })).toBeVisible()
+  }
+  await expect(page.getByText('All three reviewed versions match.')).toBeVisible()
   await expect(page.getByText('2 hours maximum')).toBeVisible()
   await expect(page.getByText('10 MB per file')).toBeVisible()
   await expect(page.getByRole('spinbutton')).toHaveCount(0)
