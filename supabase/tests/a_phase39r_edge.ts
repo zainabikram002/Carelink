@@ -10,7 +10,7 @@ import { cleanupEvidence } from '../functions/a-doctor-evidence-cleanup/cleanup.
 
 const portal='https://portal.invalid', admin='https://admin.invalid', url='https://db.invalid'
 const config={url,portal,admin,publicKey:'fixture',serviceKey:'fixture-service',enabled:true,
-  consentRevision:'v7',common:new Set<string>()}
+  consentRevision:'v7',emailOnlyEnabled:true,common:new Set<string>()}
 const id=crypto.randomUUID(), login=crypto.randomUUID(), fresh=crypto.randomUUID()
 const token=(session_id:string)=>'h.'+btoa(JSON.stringify({session_id}))+'.sig'
 const user={id,email:'doctor@carelink.invalid',phone:'+923000000042',
@@ -95,7 +95,7 @@ Deno.test('public patient enrollment accepts any confirmed Auth identity and req
 })
 
 Deno.test('confirmed doctor context, preflight and same-session completion',async()=>{
-  const handler=doctorEnrollmentContext({...config,consentVersion:'v7'},{
+  const handler=doctorEnrollmentContext({...config,consentVersion:'v7',emailOnlyEnabled:true},{
     authenticate:async()=>({user,sessionId:login}),
     listHospitals:async(owner,sid)=>owner===id && sid===login ? [] : null,
   })
