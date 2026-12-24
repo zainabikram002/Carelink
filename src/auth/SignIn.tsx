@@ -157,6 +157,10 @@ function Panel({ role, signup }: { role: UserRole; signup: boolean }) {
         </div>}
         {signup ? <p role="status" className="mt-5">{t.registrationPending}</p> :
           <LoginForm role={role} recover={setRecovery} success={success} />}
+        {site === 'portal' && (role === 'patient' || role === 'doctor') && !signup && recovery === null &&
+          <Link className="mt-5 block text-sm font-semibold underline" to="/verify-phone">
+            Verify phone before enrollment
+          </Link>}
       </>}
     {demo && <p className="mt-4 text-center text-xs text-slate-600">{t.demoOnly}</p>}
   </section>

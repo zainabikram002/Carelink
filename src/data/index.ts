@@ -32,6 +32,9 @@ export async function inviteStaff(orgType: OrgType, orgId: string, email: string
   await live.inviteStaff(orgType, orgId, email)
 }
 export const api: Api = workspace?.api ?? live!.api
+export const preEnrollmentPhoneAuth = site === 'portal' && data.mode === 'supabase' && data.configured
+  ? live?.preEnrollmentPhoneAuth
+  : undefined
 export const watchLoginRemoval = live?.watchLoginRemoval
 // Login activity never renews a doctor's separate patient-access session.
 export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()

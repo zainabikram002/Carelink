@@ -4,7 +4,8 @@ import { supabaseA } from './a'
 import { readPatientAccessActivity } from './a-patient-activity'
 import { supabaseDoctorEnrollment } from './a-enrollment'
 import { readChartRevision, watchChartSignals } from './chart-signals'
-import { clientFor, watchLoginRemoval } from './client'
+import { clientFor, preEnrollmentAuthClientFor, watchLoginRemoval } from './client'
+import { supabasePreEnrollmentPhoneAuth } from './pre-enrollment-phone'
 import { supabaseB } from './b'
 import { clinicalTransport, supabaseC } from './c'
 import { supabaseD } from './d'
@@ -20,6 +21,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
   return {
     ...core,
     api,
+    preEnrollmentPhoneAuth: supabasePreEnrollmentPhoneAuth(preEnrollmentAuthClientFor(url, anonKey)),
     doctorEnrollment: supabaseDoctorEnrollment(client, site),
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),
