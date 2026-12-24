@@ -39,6 +39,13 @@ export const preEnrollmentPhoneAuth = site === 'portal' && data.mode === 'supaba
 export const createControlledPatientEnrollment = site === 'portal' && data.mode === 'supabase' && data.configured
   ? live?.createControlledPatientEnrollment
   : undefined
+const doctorRecoveryUserId = import.meta.env.VITE_C_DOCTOR_RECOVERY_USER_ID?.trim() ?? ''
+export const createDoctorPasswordRecovery = site === 'portal' && data.mode === 'supabase' && data.configured &&
+  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(doctorRecoveryUserId)
+  ? typeof live?.createDoctorPasswordRecovery === 'function'
+    ? () => live.createDoctorPasswordRecovery(doctorRecoveryUserId)
+    : undefined
+  : undefined
 export const watchLoginRemoval = live?.watchLoginRemoval
 // Login activity never renews a doctor's separate patient-access session.
 export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()

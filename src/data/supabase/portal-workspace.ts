@@ -8,13 +8,14 @@ import { supabaseA } from './a'
 import { readPatientAccessActivity } from './a-patient-activity'
 import { supabaseDoctorEnrollment } from './a-enrollment'
 import { readChartRevision, watchChartSignals } from './chart-signals'
-import { clientFor, controlledPatientAuthClientFor, preEnrollmentAuthClientFor, watchLoginRemoval } from './client'
+import { clientFor, controlledPatientAuthClientFor, doctorPasswordRecoveryClientFor, preEnrollmentAuthClientFor, watchLoginRemoval } from './client'
 import { supabasePreEnrollmentPhoneAuth } from './pre-enrollment-phone'
 import { supabaseB, type SupabaseBWithRecordAttachments } from './b'
 import { createSupabaseBEmergencyReads } from './b-emergency'
 import { clinicalTransport, supabaseC } from './c'
 import { supabaseD } from './d'
 import { createDoctorReportAttachmentTransport } from '../../areas/doctor/backend/report-file-transport'
+import { doctorPasswordRecovery } from './doctor-password-recovery'
 
 export function createPortalWorkspace(url?: string, anonKey?: string) {
   const site = 'portal' as const
@@ -31,6 +32,8 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     ...core,
     api,
     createControlledPatientEnrollment: (id: string) => controlledPatientEnrollment(controlledPatientAuthClientFor(url, anonKey), id),
+    createDoctorPasswordRecovery: (allowedUserId: string) => doctorPasswordRecovery(
+      doctorPasswordRecoveryClientFor(url, anonKey), allowedUserId),
     preEnrollmentPhoneAuth: supabasePreEnrollmentPhoneAuth(preEnrollmentAuthClientFor(url, anonKey)),
     doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
     continuePatientEnrollment: patientContinuation(client, site, import.meta.env.VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID),

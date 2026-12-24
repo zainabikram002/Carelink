@@ -7,6 +7,7 @@ import { Landing } from '../../src/areas/public/Landing'
 import { Gallery } from '../../src/ui/Gallery'
 import { ToastProvider } from '../../src/ui/components'
 import { PreEnrollmentPhoneVerification } from '../../src/auth/PreEnrollmentPhoneVerification'
+import { DoctorPasswordRecoveryPage } from '../../src/areas/doctor/DoctorPasswordRecovery'
 
 const PatientRegistration = lazy(() =>
   import('../../src/areas/patient/PatientRegistration').then((module) => ({
@@ -64,6 +65,7 @@ mountSite(
   <>
     <Route path="/" element={<Landing />} />
     <Route path="/verify-phone" element={<AuthFrame><PreEnrollmentPhoneVerification /></AuthFrame>} />
+    <Route path="/recover/doctor" element={<AuthFrame><DoctorPasswordRecoveryPage /></AuthFrame>} />
     {import.meta.env.DEV && (
       <Route
         path="/ui/gallery"
