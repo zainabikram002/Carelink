@@ -36,6 +36,7 @@ export const api: Api = workspace?.api ?? live!.api
 export const preEnrollmentPhoneAuth = site === 'portal' && data.mode === 'supabase' && data.configured
   ? live?.preEnrollmentPhoneAuth
   : undefined
+export { PreEnrollmentPhoneAuthError } from './supabase/pre-enrollment-phone'
 export const createControlledPatientEnrollment = site === 'portal' && data.mode === 'supabase' && data.configured
   ? live?.createControlledPatientEnrollment
   : undefined
