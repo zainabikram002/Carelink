@@ -32,7 +32,8 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     ...core,
     api,
     createControlledPatientEnrollment: (id: string) => controlledPatientEnrollment(controlledPatientAuthClientFor(url, anonKey), id),
-    createDoctorPasswordRecovery: () => doctorPasswordRecovery(doctorPasswordRecoveryClientFor(url, anonKey)),
+    createDoctorPasswordRecovery: (allowedUserId: string) => doctorPasswordRecovery(
+      doctorPasswordRecoveryClientFor(url, anonKey), allowedUserId),
     preEnrollmentPhoneAuth: supabasePreEnrollmentPhoneAuth(preEnrollmentAuthClientFor(url, anonKey)),
     doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
     continuePatientEnrollment: patientContinuation(client, site, import.meta.env.VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID),

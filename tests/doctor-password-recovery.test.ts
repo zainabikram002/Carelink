@@ -6,7 +6,7 @@ const user = { id: '46000000-0000-4000-8000-000000000001', email: 'doctor@exampl
   email_confirmed_at: '2026-12-24T00:00:00Z', is_anonymous: false }
 const fragment = '#access_token=access&refresh_token=refresh&type=recovery'
 
-function fixture() {
+function fixture(allowedUserId = user.id) {
   const auth = {
     resetPasswordForEmail: vi.fn(async () => ({ error: null })),
     setSession: vi.fn(async () => ({ error: null })),
@@ -17,7 +17,7 @@ function fixture() {
   }
   const rpc = vi.fn()
   const client = (() => ({ auth, rpc })) as unknown as GetClient
-  return { auth, rpc, recovery: doctorPasswordRecovery(client) }
+  return { auth, rpc, recovery: doctorPasswordRecovery(client, allowedUserId) }
 }
 
 describe('existing doctor identity password recovery', () => {
@@ -59,6 +59,20 @@ describe('existing doctor identity password recovery', () => {
     await expect(recovery.setPassword('Unique-doctor-password-2026')).rejects.toThrow()
     expect(auth.updateUser).not.toHaveBeenCalled()
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+  })
+
+  it('rejects a confirmed recovery identity that is not the configured doctor UUID', async () => {
+    const { auth, recovery } = fixture('46000000-0000-4000-8000-000000000099')
+    await expect(recovery.resume(fragment)).rejects.toThrow()
+    await expect(recovery.setPassword('Unique-doctor-password-2026')).rejects.toThrow()
+    expect(auth.updateUser).not.toHaveBeenCalled()
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+  })
+
+  it('does not send recovery when the exact doctor UUID is not configured', async () => {
+    const { auth, recovery } = fixture('')
+    await expect(recovery.request('doctor@example.invalid', 'https://portal.example')).rejects.toThrow()
+    expect(auth.resetPasswordForEmail).not.toHaveBeenCalled()
   })
 
   it('requires a ten-character password and closes a temporary session on route exit', async () => {

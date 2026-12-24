@@ -678,3 +678,25 @@ phone privately. Add `/recover/doctor` to the hosted Auth redirect allowlist,
 coordinate frontend rollout with Fatima, and verify email delivery and password
 sign-in against that exact identity. Keep doctor enrollment closed until the
 scanner endpoint and synthetic scanner checks pass. No commit, push or deploy.
+# Final backend pass | 2026-12-24
+
+Fetched `integration/team` at `efd1ecaf0451da52966c6ac841b171ff1a6561f4` and
+continued doctor recovery on `feature/doctor-password-recovery-final`. Tightened
+the PR #18-style native recovery flow to require the configured exact Auth UUID
+in `VITE_C_DOCTOR_RECOVERY_USER_ID`. Blank/malformed configuration disables the
+request and route; the recovered confirmed, non-anonymous identity must match
+before a password can change. No role or enrollment calls exist in this path.
+
+Added [final hosted backend runbook](review/FINAL_HOSTED_BACKEND_RUNBOOK.md)
+with scanner/phone gates, controlled Gemini activation, acceptance steps and
+rollback. The latest read found the hosted AI server gate unexpectedly true
+while acceptance was pending. Set it back to false and verified the readback;
+no Gemini key/model, phone, enrollment, scanner, patient data or quota setting
+was changed, and no AI request was made.
+
+Final UUID-bound adapter/route tests passed 10/10; changed-file
+ESLint, full TypeScript and Portal build passed using the repository dependency
+install through a temporary junction. Fatima's exact email and UUID are still
+required privately. Keep the doctor recovery ID environment blank until Fatima
+and the Portal rollout owner confirm them.
+

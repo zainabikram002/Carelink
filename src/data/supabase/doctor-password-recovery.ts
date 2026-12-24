@@ -4,7 +4,10 @@ import { recoverySessionFromFragment } from '../controlled-recovery-url'
 export type DoctorPasswordRecovery = ReturnType<typeof doctorPasswordRecovery>
 
 /** Password recovery only: never assigns a CareLink role or starts enrollment. */
-export function doctorPasswordRecovery(client: GetClient) {
+export function doctorPasswordRecovery(client: GetClient, allowedUserId: string) {
+  const allowedId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(allowedUserId)
+    ? allowedUserId.toLowerCase()
+    : undefined
   let closed = false
   let recoveringUserId: string | undefined
   let used = false
@@ -22,7 +25,7 @@ export function doctorPasswordRecovery(client: GetClient) {
   async function verifiedUser(expectedId?: string) {
     const { data, error } = await client().auth.getUser()
     const user = data.user
-    if (error || !user || user.is_anonymous || !user.email_confirmed_at ||
+    if (!allowedId || error || !user || user.id.toLowerCase() !== allowedId || user.is_anonymous || !user.email_confirmed_at ||
         (expectedId && user.id !== expectedId)) {
       await client().auth.signOut({ scope: 'local' })
       recoveringUserId = undefined
@@ -34,7 +37,7 @@ export function doctorPasswordRecovery(client: GetClient) {
   return {
     request(email: string, origin: string) {
       return run(async () => {
-        if (!email.trim()) throw new Error('Enter the existing account email.')
+        if (!allowedId || !email.trim()) throw new Error('Recovery is unavailable for this account.')
         const redirectTo = new URL('/recover/doctor', origin).href
         await client().auth.resetPasswordForEmail(email.trim(), { redirectTo })
       })
@@ -49,7 +52,7 @@ export function doctorPasswordRecovery(client: GetClient) {
           await client().auth.signOut({ scope: 'local' })
           throw new Error('Recovery link unavailable.')
         }
-        const user = await verifiedUser()
+        const user = await verifiedUser(allowedId)
         recoveringUserId = user.id
       })
     },
