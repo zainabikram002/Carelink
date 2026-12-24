@@ -28,7 +28,7 @@ export type DoctorProfile = {
   licenceStatus:LicenceStatus|null; accountActive:boolean; requests:WorkplaceRequest[];
 };
 export type ClinicApplication = { name:string; address:string; phone:string };
-export const MAX_DOCUMENT_BYTES=10*1024*1024;
+export const MAX_DOCUMENT_BYTES=3_500_000; // 3.5 MB
 export function acceptablePhoto(file:DocumentMeta|null|undefined) {
   return !!file && file.size>0 && file.size<=MAX_DOCUMENT_BYTES &&
     ["image/jpeg","image/png"].includes(file.type);
@@ -47,9 +47,9 @@ export function professionalRegistrationErrors(fields:RegistrationFields, docume
   for(const key of ["licence","degree"] as const){
     const file=documents[key];
     if(!file || !(acceptablePhoto(file) || (file.type==="application/pdf" && file.size>0 && file.size<=MAX_DOCUMENT_BYTES)))
-      errors.push("Upload "+key+" evidence (PDF, JPG or PNG up to 10 MB).");
+      errors.push("Upload "+key+" evidence (PDF, JPG or PNG up to 3.5 MB).");
   }
-  if(!acceptablePhoto(documents.photo))errors.push("Upload a professional photo (JPG or PNG; up to 10 MB).");
+  if(!acceptablePhoto(documents.photo))errors.push("Upload a professional photo (JPG or PNG; up to 3.5 MB).");
   if(!consent)errors.push("Confirm the details are accurate and agree to verification.");
   return errors;
 }

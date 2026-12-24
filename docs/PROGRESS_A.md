@@ -699,3 +699,13 @@ ESLint, full TypeScript and Portal build passed using the repository dependency
 install through a temporary junction. Fatima's exact email and UUID are still
 required privately. Keep the doctor recovery ID environment blank until Fatima
 and the Portal rollout owner confirm them.
+
+## Cloudmersive doctor evidence scanner, 2026-12-25
+
+Switched the internal `a-evidence-scan` function from the Windows worker URL to Cloudmersive's Virus Scan API. The service-role caller check, PDF/JPEG/PNG signature validation, local SHA-256 and fail-closed receipt rules remain. Public doctor evidence is capped at 3,500,000 bytes in UI and Edge code; migration `20261224120000_a_doctor_evidence_3_5mb.sql` applies the same private Storage limit. The Cloudmersive key is server-only as `CLOUDMERSIVE_API_KEY`.
+
+Cloudmersive secret presence was verified without reading its value. The live `CARELINK_SCAN_ENABLED` setting is false. After syncing to the integrated branch, the 20261224120000 A migration was applied and `a-evidence-scan` plus `a-doctor-enrollment` were deployed as active version 19 with JWT verification on. Scanner, doctor enrollment and evidence review gates remain false. A live unauthenticated scan request returned HTTP 401.
+
+Deno scan tests passed 4/4; Deno entrypoint check passed; doctor onboarding Node tests passed 16/16; `git diff --check` passed in the scanner worktree. Full npm typecheck/Vitest were unavailable because dependencies were absent; an `npm ci` attempt stalled and was stopped. Synthetic provider responses were used. No document bytes were sent to Cloudmersive.
+
+Added a Deno stage test proving a rejected scan returns unavailable before any evidence Storage write or enrollment RPC. A proposed temporary fixed-fixture live test route was stopped by automatic review before any command ran; no test token/function was created. Live clean/EICAR/oversize/provider-key checks remain incomplete because the production scanner requires a service-role bearer and enrollment is closed. Do not expose that bearer in chat/frontend or open enrollment as a shortcut. No file bytes were sent to Cloudmersive. Keep gates off until a staging or approved internal path can exercise the live provider and confirm no Storage write on failure. See [Cloudmersive rollout](review/CLOUDMERSIVE_EVIDENCE_SCANNER.md).

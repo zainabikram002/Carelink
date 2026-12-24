@@ -94,38 +94,30 @@ these hard caps. Invalid approved settings fail closed.
 | access_idle_minutes | 15 | Current clinical grants, checks, expiry projection and reaper. Shortening takes effect on the next check. Increases require all grants closed to prevent revival. |
 | emergency_minutes | 120 | Upper deadline fixed at open. Existing deadlines stay fixed. |
 | login_attempts | 5 | Begin and finish checks. Window and lock remain 15 minutes. Existing locks survive restoration. |
-| evidence_mib | 10 | Per file, 1 MiB = 1048576 bytes. Service-only a_doctor_evidence_limit_bytes() is checked before forwarding each file. |
+| evidence_mib | 10 | Legacy runtime-policy cap. Doctor evidence is now independently hard-capped at 3,500,000 bytes by the UI, enrollment Edge Function, scan Edge Function and private evidence bucket. |
 
 Patient/staff login idle stays 30/15 minutes. Keep clinical warning at minute
 13. Before activation agree warning timing for shorter durations, MB versus
 MiB, permitted keys and effects with D and the clinical UI owners. Review the
 migration's guarded definition substitutions again if upstream functions change.
 
-## Trusted scanner and hosted prerequisites
+## Cloudmersive scanner and hosted prerequisites
 
-a-evidence-scan accepts a service bearer and POSTed PDF, JPEG or PNG bytes
-with exact length. It verifies type, size and digest and forwards only the
-bytes, MIME and separate worker credential over HTTPS. The loopback worker
-uses Windows x64 AMSI after checking Defender service, antivirus, real-time
-protection and signature age at most two days. It requires successful native
-calls and only [Microsoft AMSI results 0 or 1](https://learn.microsoft.com/en-us/windows/win32/api/amsi/ne-amsi-amsi_result).
-The gateway and staging function each check the SHA-256 response. All three
-files must pass before any Storage write. A scan cannot establish document
-authenticity. Reviewers still verify the evidence.
+`a-evidence-scan` sends validated synthetic or user evidence directly to
+Cloudmersive Virus Scan API from the Supabase Edge Function. It keeps the
+service-role bearer check, validates exact size, MIME and file signature,
+computes SHA-256 locally, and accepts only HTTP-successful JSON with
+`CleanResult: true`. Each doctor file is capped at 3,500,000 bytes. The API
+key is `CLOUDMERSIVE_API_KEY` in Supabase secrets only. Provider errors,
+timeouts, rate limits and malformed responses fail closed. There is no
+Windows worker, tunnel, Render service or local fallback. A clean scan does
+not verify licence authenticity; reviewers still verify the evidence.
 
-- Provision a managed Windows x64 host with current Defender, Deno, approved
-  privacy and sample submission controls, no request body logs, no Supabase
-  secrets and a restricted service account. Pin the trusted provider on host.
-  scripts/evidence/worker.ts listens on 127.0.0.1 port 8765. Use restricted
-  TLS ingress with no caching, redirects or body transformations. Preserve
-  Content-Length. Worker permissions are loopback listen, the two scanner
-  environment variables, FFI only for System32/amsi.dll and run only for
-  System32/WindowsPowerShell/v1.0/powershell.exe under C:/Windows.
-- Configure CARELINK_SCAN_HTTPS_URL at Edge and a distinct random
-  CARELINK_SCAN_WORKER_TOKEN of at least 32 characters at both ends.
-  CARELINK_SCAN_ENABLED defaults off at both. Before live use verify TLS,
-  provider detection with an approved harmless test artifact, outage, limits,
-  rotation, no retained bodies, private Storage and retry cleanup end to end.
+Keep `CARELINK_SCAN_ENABLED` and doctor enrollment/evidence review gates off
+until a Cloudmersive key is provisioned and clean, EICAR, oversized, wrong
+provider key, timeout and no-upload-on-failure tests pass with synthetic
+files. Cloudmersive's free tier has a 600-calls/month limit and reduced
+availability. See [Cloudmersive rollout](review/CLOUDMERSIVE_EVIDENCE_SCANNER.md).
 - Verify hosted Auth confirmation and phone representation, PostgREST grants,
   Portal origin, identity HMAC secret, approved patient policies and doctor
   consent revision. Verify reaper and cleanup schedules. Preserve disabled

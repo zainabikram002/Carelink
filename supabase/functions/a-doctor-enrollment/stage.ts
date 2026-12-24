@@ -1,6 +1,6 @@
 import { sessionId } from '../a-shared/verified-session.ts'
 
-const maxFileBytes = 10 * 1024 * 1024
+const maxFileBytes = 3_500_000 // 3.5 MB; keep aligned with a-evidence-scan
 const maxRequestBytes = 3 * maxFileBytes + 64 * 1024
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const evidenceKinds = ['licence', 'degree', 'photo'] as const
@@ -180,7 +180,8 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
         const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
         const hex = Array.from(digest, b => b.toString(16).padStart(2,'0')).join('')
         const scan = await send(base + '/functions/v1/a-evidence-scan', {
-          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000),
+          // The managed scan provider is called by the Edge Function directly.
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45_000),
           headers: { ...trusted, 'Content-Type': files[kind].mime }, body: bytes,
         })
         const verdict = scan.ok ? await scan.json() : null

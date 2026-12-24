@@ -21,6 +21,8 @@ test("registration requires professional details, a photo and both documents, an
 test("photo upload rejects oversized, unsupported and empty pictures",()=>{
   assert.equal(acceptablePhoto({...photo,size:MAX_DOCUMENT_BYTES}),true);
   assert.equal(acceptablePhoto({...photo,size:MAX_DOCUMENT_BYTES+1}),false);
+  assert.ok(validate(fields,{...docs,licence:{...pdf,size:MAX_DOCUMENT_BYTES+1}}).length);
+  assert.ok(validate(fields,{...docs,degree:{...pdf,size:MAX_DOCUMENT_BYTES+1}}).length);
   assert.equal(acceptablePhoto({...pdf,type:"application/octet-stream"}),false);
   assert.equal(acceptablePhoto(pdf),false);
   assert.equal(acceptablePhoto({...photo,size:0}),false);

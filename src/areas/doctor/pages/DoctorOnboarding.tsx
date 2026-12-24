@@ -82,9 +82,9 @@ function DoctorRegistrationForm(props:Props){
         <div className="grid gap-3 sm:grid-cols-2">{inputs.map(([k,label,type])=><label key={k} className="block text-sm font-semibold">{label}<input type={type} min={type==="number"?0:undefined} max={type==="number"?80:undefined} className={field} required readOnly={mode==="supabase"&&(k==="email"||k==="phone")} value={fields[k]} onChange={e=>change(k,e.target.value as RegistrationFields[typeof k])}/></label>)}</div>
         <h2 className="font-bold">Profile picture</h2>
         <label className="block text-sm font-semibold">Upload picture<input className={field} type="file" required accept="image/jpeg,image/png" onChange={e=>setDocs({...docs,photo:e.target.files?.[0]})}/></label>
-        <p className="text-xs text-[#64748B]">JPG or PNG, up to 10 MB.</p>
+        <p className="text-xs text-[#64748B]">JPG or PNG, up to 3.5 MB.</p>
         <h2 className="font-bold">Verification documents</h2>
-        {(["licence","degree"] as const).map(key=><label key={key} className="block text-sm font-semibold">{key==="licence"?"Licence evidence":"Degree evidence"} (PDF, JPG or PNG up to 10 MB)<input className={field} type="file" required accept="application/pdf,image/jpeg,image/png" onChange={e=>setDocs({...docs,[key]:e.target.files?.[0]})}/></label>)}
+        {(["licence","degree"] as const).map(key=><label key={key} className="block text-sm font-semibold">{key==="licence"?"Licence evidence":"Degree evidence"} (PDF, JPG or PNG up to 3.5 MB)<input className={field} type="file" required accept="application/pdf,image/jpeg,image/png" onChange={e=>setDocs({...docs,[key]:e.target.files?.[0]})}/></label>)}
         <h2 className="font-bold">First workplace</h2>
         <p className="text-sm text-[#64748B]">Choose a hospital if you have one. You can add a workplace later; registering a private clinic is never required.</p>
         <label className="block text-sm font-semibold">Workplace type<select className={field} value={fields.workplace} onChange={e=>{change("workplace",e.target.value==="hospital"?"hospital":"independent");change("hospitalId","");change("department","");}}><option value="independent">No workplace yet / independent</option><option value="hospital">Hospital affiliation</option></select></label>
