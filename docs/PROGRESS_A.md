@@ -1,4 +1,4 @@
-﻿# Zayan · Module A · Integration review
+# Zayan · Module A · Integration review
 
 ## Phase 3.8R-A | P0 security continuation | 2026-12-22
 
@@ -657,3 +657,24 @@ feature gate, secrets, or deployment changed. No shared branch merged.
 - Treat only null and the empty string as absent for an unconfirmed Auth phone. The confirmed-email requirement, both UUID allowlists, matching of any nonempty Auth phone, confirmed-phone matching, rate limits, consent validation, and transactional registration remain unchanged.
 - Added a focused regression that reproduced the prior 403 and passed after the fix, including denial of unconfirmed email, mismatched phones, anonymous users and missing email-only exception.
 - No frontend, migration, global gate or hosted deployment changes. Live confirmation remains pending.
+# Doctor Auth password recovery | 2026-12-24
+
+Started `feature/doctor-password-recovery` from current `integration/team` at
+`46bad82` in a clean worktree. Added a doctor sign-in recovery link and a
+separate non-persistent Auth client. The native, expiring email recovery
+session must prove a confirmed non-anonymous identity before password update;
+the route signs out afterward and never assigns a role or calls enrollment.
+Doctor enrollment, evidence review, scanner and phone gates were not changed.
+
+Verification: focused Auth adapter and route tests 8/8 and ESLint on changed files passed.
+`git diff --check` passed. Full TypeScript is blocked by the installed
+dependency tree lacking `lucide-react` declarations; no diagnostics point to
+this change. Portal build is blocked by missing `core-js/internals` files in
+the shared dependency tree. A clean `npm ci` did not complete in this worktree,
+so no production build is claimed. Hosted recovery delivery is unverified.
+
+Remaining: Fatima must provide her exact existing Auth email/UUID and controlled
+phone privately. Add `/recover/doctor` to the hosted Auth redirect allowlist,
+coordinate frontend rollout with Fatima, and verify email delivery and password
+sign-in against that exact identity. Keep doctor enrollment closed until the
+scanner endpoint and synthetic scanner checks pass. No commit, push or deploy.

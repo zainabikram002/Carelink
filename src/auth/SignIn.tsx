@@ -157,6 +157,8 @@ function Panel({ role, signup }: { role: UserRole; signup: boolean }) {
         </div>}
         {signup ? <p role="status" className="mt-5">{t.registrationPending}</p> :
           <LoginForm role={role} recover={setRecovery} success={success} />}
+        {!signup && site === 'portal' && role === 'doctor' && !demo && data.mode === 'supabase' && data.configured &&
+          <Link className="mt-4 block text-sm font-semibold underline" to="/recover/doctor">Set or recover doctor password</Link>}
         {site === 'portal' && (role === 'patient' || role === 'doctor') && !signup && recovery === null &&
           <Link className="mt-5 block text-sm font-semibold underline" to="/verify-phone">
             Verify phone before enrollment

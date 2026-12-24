@@ -39,6 +39,9 @@ export const preEnrollmentPhoneAuth = site === 'portal' && data.mode === 'supaba
 export const createControlledPatientEnrollment = site === 'portal' && data.mode === 'supabase' && data.configured
   ? live?.createControlledPatientEnrollment
   : undefined
+export const createDoctorPasswordRecovery = site === 'portal' && data.mode === 'supabase' && data.configured
+  ? live?.createDoctorPasswordRecovery
+  : undefined
 export const watchLoginRemoval = live?.watchLoginRemoval
 // Login activity never renews a doctor's separate patient-access session.
 export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()

@@ -65,3 +65,21 @@ export function controlledPatientAuthClientFor(url?: string, anonKey?: string): 
     return client
   }
 }
+
+// Doctor password recovery proves ownership through Supabase's native,
+// expiring email recovery link. Keep its temporary Auth session out of the
+// ordinary Portal session and disable implicit URL handling in the client.
+export function doctorPasswordRecoveryClientFor(url?: string, anonKey?: string): GetClient {
+  let client: SupabaseClient | undefined
+  return () => {
+    if (!url || !anonKey) throw new Error('Supabase configuration is incomplete.')
+    client ??= createClient(url, anonKey, {
+      auth: {
+        storageKey: 'carelink-doctor-password-recovery',
+        persistSession: false, autoRefreshToken: false, detectSessionInUrl: false,
+        flowType: 'implicit',
+      },
+    })
+    return client
+  }
+}
