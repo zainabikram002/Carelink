@@ -154,8 +154,4 @@ revoke all on function public.b_complete_patient_registration(uuid,uuid,bytea,te
   from public,anon,authenticated,service_role;
 grant execute on function public.b_complete_patient_registration(uuid,uuid,bytea,text,bytea,jsonb,jsonb)
   to service_role;
--- Retire the obsolete, non-idempotent four-argument entry point.
-revoke all on function public.b_complete_patient_registration(uuid,bytea,jsonb,jsonb)
-  from public,anon,authenticated,service_role;
-
 commit;
