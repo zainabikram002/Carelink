@@ -699,4 +699,3 @@ ESLint, full TypeScript and Portal build passed using the repository dependency
 install through a temporary junction. Fatima's exact email and UUID are still
 required privately. Keep the doctor recovery ID environment blank until Fatima
 and the Portal rollout owner confirm them.
-
