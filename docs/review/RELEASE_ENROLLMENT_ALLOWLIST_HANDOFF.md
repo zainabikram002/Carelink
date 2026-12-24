@@ -1,5 +1,7 @@
 # Controlled patient enrollment release review — 23 December 2026
 
+> Historical review. PR #27 superseded the activation instructions. See [current controlled enrollment requirements](EMAIL_VERIFIED_CONTROLLED_PATIENT_ENROLLMENT.md).
+
 ## Scope and provenance
 
 Isolated local candidate `review/release-enrollment-allowlists` prepared from the supplied `CareLink-Release-Inputs.bundle`. Verified bundle refs (not a fresh remote query):
@@ -32,13 +34,6 @@ Node 24.24.0 / npm 11.21.3. Fresh lockfile install: `npm ci --prefer-offline --n
 
 An initial SQL invocation omitted the documented `--promoted-deployment` flag and stopped at duplicate relation creation. The corrected, documented invocation exercised the actual promotion ledger without reapplying migrations, including Edge-to-named-SQL registration, rollback, idempotency and policy publication. The Windows cleanup error remains an environment/runner issue, not a passing process exit. No published migration or rehearsal script has been edited.
 
-## Remaining review and live acceptance
+## Current handoff
 
-This is a local review candidate, not authorization to deploy. Before approving or promoting:
-
-1. Codex/coordination: fetch current remote refs and PR #15, verify exact baseline and ancestry, confirm no newer changes, rerun the focused Playwright booking test, release checks and native Deno checks. Resolve or explicitly coordinate the existing six lint errors with the shared-script owner. Run the documented disposable SQL command on the supported Windows environment if clean process-exit evidence is required.
-2. Zayan: compare the actual deployed patient enrollment Edge source with this candidate. A's reported deployment of the exact `513fb593` source is not identical to the reconciled handler: it predates the displayed consent-version checks and shared wire mapping. Verify the reconciled source, and arrange a separately authorized Edge promotion before enabling enrollment. Do not deploy the older source over the candidate. Verify both gate and allowlist states; no assumptions about hosted state from the bundle.
-3. Zainab: privately provide the controlled test email and phone to Zayan, and complete actual email and phone confirmation only via the authorized Auth process. No credentials, OTPs, phone numbers, real identifiers or medical information in Git or handoffs. Do not fabricate verified Auth status or manually create a patient row/role.
-4. Fatima/Zayan: after approval, coordinate the matching confirmed Auth UUID in the server `CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST` and frontend `VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID`, keep `CARELINK_PATIENT_ENROLLMENT_ENABLED` false until an explicitly authorized controlled window. Verify blank/mismatched identities fail closed, current consent versions match, and use fictional clinical data only. Follow the existing controlled enrollment and staging checklist. Scanner provisioning and doctor enrollment remain separately gated.
-
-No shared branch push, PR merge, hosted migration, account creation, hosted configuration change, deployment or gate activation was performed by this review. Existing team refs and user worktrees remain untouched.
+Use the [public signup handoff](../PUBLIC_PATIENT_SIGNUP_HANDOFF.md) for current prerequisites. Controlled UUID checks are server-only. Both email and matching phone must be confirmed for new patients. Keep registration closed while SMS is unavailable. The historical test counts above describe the earlier candidate.
