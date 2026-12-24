@@ -8,8 +8,13 @@ import type { ControlledPatientEnrollment } from '../../src/data/supabase/contro
 
 function fixture() {
   const enrollment = {
+    signUp: vi.fn(async () => ({ confirmationRequired: true as const })),
+    resumeEmailConfirmation: vi.fn(async () => ({ phoneConfirmed: false })),
+    requestPhoneChange: vi.fn(async () => 'code_sent' as const),
+    verifyPhoneChange: vi.fn(async () => undefined),
     requestRecovery: vi.fn(async () => undefined), resumeRecovery: vi.fn(async () => undefined),
-    setPassword: vi.fn(async () => undefined), signIn: vi.fn(async () => undefined),
+    setPassword: vi.fn(async () => undefined), signIn: vi.fn(async () => ({ phoneConfirmed: true })),
+    getIdentity: vi.fn(async () => '39000000-0000-4000-8000-000000000001'),
     close: vi.fn(async () => undefined),
   }
   const view = render(<StrictMode><MemoryRouter><ControlledEnrollmentAccess enrollment={enrollment as unknown as ControlledPatientEnrollment}>
@@ -35,12 +40,13 @@ it('consumes recovery callback only once, removes credentials from URL, retains 
   view.unmount()
   await waitFor(() => expect(enrollment.close).toHaveBeenCalledTimes(1))
 })
-it('offers email recovery without any password or role, with generic status', async () => {
+it('offers email recovery without any role, with generic status', async () => {
   const { enrollment } = fixture()
-  await waitFor(() => expect(screen.getByLabelText('Existing account email')).toBeTruthy())
-  fireEvent.change(screen.getByLabelText('Existing account email'), { target: { value: 'fictional@example.invalid' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Set or recover password by email' }))
+  await waitFor(() => expect(screen.getByLabelText('Email address')).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: 'Already have an account? Sign in' }))
+  fireEvent.change(screen.getByLabelText('Account email'), { target: { value: 'fictional@example.invalid' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Recover password by email' }))
   await waitFor(() => expect(enrollment.requestRecovery).toHaveBeenCalled())
-  expect(await screen.findByText('If recovery is available, a link will be sent to the account email. Open it in CareLink.')).toBeTruthy()
+  expect(await screen.findByText('If recovery is available, a link will be sent to the account email.')).toBeTruthy()
   expect(screen.queryByText('Authorized registration form')).toBeNull()
 })

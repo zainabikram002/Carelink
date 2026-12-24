@@ -64,7 +64,7 @@ mountSite(
   'portal',
   <>
     <Route path="/" element={<Landing />} />
-    <Route path="/verify-phone" element={<AuthFrame><PreEnrollmentPhoneVerification /></AuthFrame>} />
+    {import.meta.env.VITE_PATIENT_SMS_READY === 'true' && <Route path="/verify-phone" element={<AuthFrame><PreEnrollmentPhoneVerification /></AuthFrame>} />}
     <Route path="/recover/doctor" element={<AuthFrame><DoctorPasswordRecoveryPage /></AuthFrame>} />
     {import.meta.env.DEV && (
       <Route

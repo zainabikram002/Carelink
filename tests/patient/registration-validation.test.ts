@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  assertGuardianRegistrationAvailable, enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isControlledPatientEnrollmentUser, isMinorOn, patientRegistrationFailureMessage, resetPatientConsentsAfterStalePolicy, validatePatientRegistration,
+  assertGuardianRegistrationAvailable, enrollmentRequestIdAfterPayloadChange, GuardianRegistrationUnavailableError, isMinorOn, patientRegistrationFailureMessage, resetPatientConsentsAfterStalePolicy, validatePatientRegistration,
 } from '../../src/areas/patient/registration-validation'
 
 const validInput = {
@@ -89,15 +89,6 @@ describe('patient registration validation', () => {
     expect(enrollmentRequestIdAfterPayloadChange(requestId, first, { ...first })).toBe(requestId)
     expect(enrollmentRequestIdAfterPayloadChange(requestId, first, { ...first, name: 'Updated Patient' })).toBeNull()
     expect(enrollmentRequestIdAfterPayloadChange(null, first, first)).toBeNull()
-  })
-
-  it('admits only the exact configured confirmed fictional Auth UUID', () => {
-    const allowed = '00000000-0000-4000-8000-000400000001'
-    expect(isControlledPatientEnrollmentUser(allowed, allowed)).toBe(true)
-    expect(isControlledPatientEnrollmentUser('', allowed)).toBe(false)
-    expect(isControlledPatientEnrollmentUser(allowed, '00000000-0000-4000-8000-000400000002')).toBe(false)
-    expect(isControlledPatientEnrollmentUser(allowed, null)).toBe(false)
-    expect(isControlledPatientEnrollmentUser('amina@example.test', allowed)).toBe(false)
   })
 
   it('clears each consent after stale policy rejection while preserving registration fields', () => {

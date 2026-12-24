@@ -2,6 +2,11 @@ import { z } from 'zod'
 import type { Site } from '../../contract/enums'
 import type { GetClient } from './client'
 
+// Auth can store the same international number without the leading plus.
+export function matchesPatientPhone(stored: string | null | undefined, submitted: string) {
+  return /^\+[1-9]\d{7,14}$/.test(submitted) && (stored === submitted || stored === submitted.slice(1))
+}
+
 export type AdultPatientEnrollment = {
   fullName: string
   dateOfBirth: string
@@ -15,17 +20,16 @@ export type AdultPatientEnrollment = {
   consentVersions: { terms: string; privacy: string; emergency: string }
 }
 
-// This is a UI admission check for the single fictional account. The Edge
-// function still authenticates and verifies the confirmed Auth identity.
-export function patientEnrollmentIdentity(client: GetClient, site: Site, emailOnlyUserId?: string) {
+// This is a UI admission check for an Auth identity with both contacts confirmed.
+// The Edge function independently authenticates and rechecks both confirmations.
+export function patientEnrollmentIdentity(client: GetClient, site: Site) {
   return async (): Promise<string | null> => {
     if (site !== 'portal') return null
     try {
       const { data, error } = await client().auth.getUser()
       const user = data.user
-      const scopedEmailOnly = Boolean(emailOnlyUserId && user?.id.toLowerCase() === emailOnlyUserId.toLowerCase())
-      if (error || !user || user.is_anonymous || !user.email || !user.email_confirmed_at || (!user.phone && !scopedEmailOnly) ||
-          (!user.phone_confirmed_at && !scopedEmailOnly)) return null
+      if (error || !user || user.is_anonymous || !user.email || !user.email_confirmed_at || !user.phone ||
+          !user.phone_confirmed_at) return null
       return user.id
     } catch { return null }
   }
@@ -48,7 +52,7 @@ const consentVersionsSchema = z.object({
 }).strict()
 
 // B owns the form and stable request UUID. Never cache identity or retry automatically.
-export function patientContinuation(client: GetClient, site: Site, allowedUserId?: string) {
+export function patientContinuation(client: GetClient, site: Site, expectedOwner?: () => string | null) {
   return async (requestId: string, input: AdultPatientEnrollment):
     Promise<z.infer<typeof receipt> | z.infer<typeof denial>> => {
     if (site !== 'portal') return unavailable
@@ -58,12 +62,9 @@ export function patientContinuation(client: GetClient, site: Site, allowedUserId
       const auth = await supabase.auth.getUser()
       const user = auth.data.user
       if (auth.error || !user) return { code: 'UNAUTHENTICATED' }
-      const scopedEmailOnly = user.id.toLowerCase() === (allowedUserId ?? '').toLowerCase()
-      if (user.is_anonymous || !user.email_confirmed_at || (!user.phone_confirmed_at && !scopedEmailOnly) ||
-          !user.email || (user.phone_confirmed_at ? user.phone !== input.phone : Boolean(user.phone && user.phone !== input.phone)))
+      if (user.is_anonymous || !user.email_confirmed_at || !user.phone_confirmed_at ||
+          !user.email || (expectedOwner && expectedOwner() !== user.id) || !matchesPatientPhone(user.phone, input.phone))
         return { code: 'REGISTRATION_NOT_CONFIRMED' }
-      if (!z.string().uuid().safeParse(allowedUserId).success ||
-          user.id.toLowerCase() !== allowedUserId!.toLowerCase()) return unavailable
       const consentVersions = consentVersionsSchema.safeParse(input.consentVersions)
       if (!consentVersions.success) return { code: 'VALIDATION_FAILED' }
       const { fullName,dateOfBirth,gender,identityType,identityNumber,phone,address,
