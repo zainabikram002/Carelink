@@ -22,9 +22,10 @@ enrollment.
    UUID. It is intentionally blank in `.env.example`; blank or malformed values
    hide the recovery link and deny recovery. Do not add Fatima's email or UUID to
    source control, logs, screenshots, or a public issue.
-3. Add the exact Portal URL `https://<portal-origin>/recover/doctor` to Supabase
-   Auth's allowed redirect URLs. Use the actual approved Portal origin and keep
-   the route path exact. Do not enable doctor enrollment as part of this change.
+3. Add the exact Portal URL
+   `https://carelink-portal.netlify.app/recover/doctor` to Supabase Auth's
+   allowed redirect URLs. This uses the team's documented Portal origin and
+   exact callback route. Do not enable doctor enrollment as part of this change.
 4. Coordinate the Portal build with Fatima. Fatima requests a link using her
    existing email and opens it herself. The recovery page accepts only that
    configured UUID. Fatima enters and confirms her own new password.
