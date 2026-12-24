@@ -6,6 +6,7 @@ export type ConfirmedEnrollmentContext = {
   identity: ConfirmedDoctorIdentity
   hospitals: HospitalChoice[]
   consentVersion: string
+  emailOnlyEnabled: true
 }
 export type ConfirmedEnrollmentService = EnrollmentService & {
   getContext(): Promise<ConfirmedEnrollmentContext>
@@ -16,7 +17,7 @@ const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 function checked(context: ConfirmedEnrollmentContext): ConfirmedEnrollmentContext {
   if (!context || !context.identity || !validConfirmedDoctorIdentity(context.identity) ||
       !uuid.test(context.identity.loginId) || typeof context.consentVersion !== 'string' ||
-      !context.consentVersion.trim() || context.consentVersion.length > 64 ||
+      !context.consentVersion.trim() || context.consentVersion.length > 64 || context.emailOnlyEnabled !== true ||
       !Array.isArray(context.hospitals) || context.hospitals.some(h => !h ||
         typeof h.id !== 'string' || !uuid.test(h.id) || typeof h.name !== 'string' ||
         !h.name.trim() || h.name.length > 150) ||
@@ -24,7 +25,7 @@ function checked(context: ConfirmedEnrollmentContext): ConfirmedEnrollmentContex
     throw new Error('REGISTRATION_CONTEXT_UNAVAILABLE')
   }
   return {identity:{...context.identity},hospitals:context.hospitals.map(h=>({id:h.id,name:h.name})),
-    consentVersion:context.consentVersion}
+    consentVersion:context.consentVersion,emailOnlyEnabled:true}
 }
 
 // A's confirmed bearer, not the ordinary registered-user session, supplies
@@ -42,5 +43,5 @@ export async function prepareConfirmedDoctorEnrollment(service: ConfirmedEnrollm
     return current.identity
   },snapshot.hospitals)
   return {identity:{...snapshot.identity}, hospitals:snapshot.hospitals.map(h=>({...h})),
-    consentVersion:snapshot.consentVersion,register}
+    consentVersion:snapshot.consentVersion,emailOnlyEnabled:true,register}
 }

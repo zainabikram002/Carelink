@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { completeEnrollment } from '../supabase/functions/a-doctor-enrollment/complete'
 
-const config = { url: 'https://db.invalid', portal: 'https://portal.invalid', enabled: true,
+const config = { url: 'https://db.invalid', portal: 'https://portal.invalid', enabled: true, emailOnlyEnabled: true,
   publicKey: 'fictional-public', serviceKey: 'fictional-private' }
 const id = '00000000-0000-4000-8000-000000000001'
 const payload = { enrollmentId: '00000000-0000-4000-8000-000000000002', yearsExperience: 3,
@@ -22,8 +22,8 @@ test('rejects admin origin, disabled service, sensitive fields and forged approv
   expect(send).not.toHaveBeenCalled()
 })
 
-test('only verified Auth determines the owner and only pending receipts leave the service', async () => {
-  const send = vi.fn().mockResolvedValueOnce(Response.json({ id, email_confirmed_at: '2026-01-01', phone_confirmed_at:'2026-01-01' }))
+test('confirmed email alone determines the owner and only pending receipts leave the service', async () => {
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ id, email_confirmed_at: '2026-01-01', phone: null, phone_confirmed_at:null }))
     .mockResolvedValueOnce(Response.json({ licenceStatus: 'pending', affiliationStatus: 'not_requested', extra: 'private' }))
   const result = await completeEnrollment(config, send)(request(payload))
   expect(await result.json()).toEqual({ licenceStatus: 'pending', affiliationStatus: 'not_requested' })
@@ -33,7 +33,7 @@ test('only verified Auth determines the owner and only pending receipts leave th
 
 test('unverified identities and nonpending receipts fail closed', async () => {
   const send = vi.fn().mockResolvedValueOnce(Response.json({ id }))
-    .mockResolvedValueOnce(Response.json({ id, email_confirmed_at: '2026-01-01', phone_confirmed_at:'2026-01-01' }))
+    .mockResolvedValueOnce(Response.json({ id, email_confirmed_at: '2026-01-01', phone: null, phone_confirmed_at:null }))
     .mockResolvedValueOnce(Response.json({ licenceStatus: 'approved' }))
   const handler = completeEnrollment(config, send)
   expect((await handler(request(payload))).status).toBe(403)

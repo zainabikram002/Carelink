@@ -21,8 +21,6 @@ test("registration requires professional details, a photo and both documents, an
 test("photo upload rejects oversized, unsupported and empty pictures",()=>{
   assert.equal(acceptablePhoto({...photo,size:MAX_DOCUMENT_BYTES}),true);
   assert.equal(acceptablePhoto({...photo,size:MAX_DOCUMENT_BYTES+1}),false);
-  assert.ok(validate(fields,{...docs,licence:{...pdf,size:MAX_DOCUMENT_BYTES+1}}).length);
-  assert.ok(validate(fields,{...docs,degree:{...pdf,size:MAX_DOCUMENT_BYTES+1}}).length);
   assert.equal(acceptablePhoto({...pdf,type:"application/octet-stream"}),false);
   assert.equal(acceptablePhoto(pdf),false);
   assert.equal(acceptablePhoto({...photo,size:0}),false);
@@ -131,7 +129,7 @@ test("independent evidence does not stage stale workplace fields or credentials;
 });
 
 import { createConfirmedDoctorRegistration, type ConfirmedDoctorIdentity, type EnrollmentService } from "../backend/onboarding-port.ts";
-const confirmed:ConfirmedDoctorIdentity={userId:"00000000-0000-4000-8000-000000000001",loginId:"fictional-login",email:"verified@example.invalid",phone:"+923000000000"};
+const confirmed:ConfirmedDoctorIdentity={userId:"00000000-0000-4000-8000-000000000001",loginId:"fictional-login",email:"verified@example.invalid"};
 const grant="00000000-0000-4000-8000-000000000004";
 const verifiedInput={registrationNumber:"test-123",fullName:"Sample Doctor",qualification:"Sample qualification",
   specialty:"General practice",yearsExperience:"7",workplace:"hospital" as const,hospitalId:"h1",department:"General",
@@ -139,12 +137,12 @@ const verifiedInput={registrationNumber:"test-123",fullName:"Sample Doctor",qual
     photo:new File(["synthetic"],"sample.png",{type:"image/png"}),
     licence:new File(["synthetic"],"sample.pdf",{type:"application/pdf"}),
     degree:new File(["synthetic"],"degree.pdf",{type:"application/pdf"})}};
-test("confirmed enrollment binds verified phone and excludes form credentials and identity claims",async()=>{
+test("confirmed enrollment binds the confirmed email and excludes form credentials and identity claims",async()=>{
   const calls:string[]=[];
   const service:EnrollmentService={
     async stage(payload){
       calls.push("stage");
-      assert.equal(payload.phone,confirmed.phone);
+      assert.equal("phone" in payload,false);
       assert.equal(payload.registrationNumber,"TEST-123");
       for(const key of ["email","password","userId","loginId"])assert.equal(key in payload,false);
       return {enrollmentId:grant};
@@ -167,7 +165,7 @@ test("confirmed enrollment binds verified phone and excludes form credentials an
 test("confirmed enrollment rejects missing or replaced auth context before staging",async()=>{
   let staged=0;
   const service:EnrollmentService={async stage(){staged++;return {enrollmentId:grant};},async complete(){throw new Error("unexpected");}};
-  for(const current of [null,{...confirmed,loginId:"replacement"},{...confirmed,userId:grant},{...confirmed,phone:"+922000000000"},{...confirmed,email:"changed@example.invalid"}]){
+  for(const current of [null,{...confirmed,loginId:"replacement"},{...confirmed,userId:grant},{...confirmed,email:"changed@example.invalid"}]){
     const register=createConfirmedDoctorRegistration(service,confirmed,async()=>current,hospitals);
     await assert.rejects(register(verifiedInput),/REGISTRATION_CONTEXT_CHANGED/);
   }

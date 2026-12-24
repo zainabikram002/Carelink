@@ -8,7 +8,7 @@ import { supabaseA } from './a'
 import { readPatientAccessActivity } from './a-patient-activity'
 import { supabaseDoctorEnrollment } from './a-enrollment'
 import { readChartRevision, watchChartSignals } from './chart-signals'
-import { clientFor, controlledPatientAuthClientFor, doctorPasswordRecoveryClientFor, preEnrollmentAuthClientFor, watchLoginRemoval } from './client'
+import { clientFor, controlledPatientAuthClientFor, doctorEnrollmentAuthClientFor, doctorPasswordRecoveryClientFor, preEnrollmentAuthClientFor, watchLoginRemoval } from './client'
 import { supabasePreEnrollmentPhoneAuth } from './pre-enrollment-phone'
 import { supabaseB, type SupabaseBWithRecordAttachments } from './b'
 import { createSupabaseBEmergencyReads } from './b-emergency'
@@ -27,7 +27,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
   api.patient.getAccessActivity = readPatientAccessActivity(client)
   const incoming = (b.patient as SupabaseBWithRecordAttachments['patient']).listIncomingReports
   if (incoming) api.patient.getOverview = createPatientOverview(api, incoming, createBookingBackend(core.bookingRpc))
-  const enrollment = supabaseDoctorEnrollment(client, site)
+  const enrollment = supabaseDoctorEnrollment(doctorEnrollmentAuthClientFor(url, anonKey), site)
   return {
     ...core,
     api,

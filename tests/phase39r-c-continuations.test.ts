@@ -8,9 +8,9 @@ import type {DoctorProfessionalRegistrationInput} from '../src/areas/doctor/onbo
 
 const id=(n:number)=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0')
 const now=Date.parse('2026-12-22T10:00:00Z'),until=new Date(now+600000).toISOString()
-const identity={userId:id(1),loginId:id(2),email:'verified@example.invalid',phone:'+923000000000'}
+const identity={userId:id(1),loginId:id(2),email:'verified@example.invalid'}
 const hospital={id:id(3),name:'Fictional Hospital'}
-const context:ConfirmedEnrollmentContext={identity,hospitals:[hospital],consentVersion:'test-v1'}
+const context:ConfirmedEnrollmentContext={identity,hospitals:[hospital],consentVersion:'test-v1',emailOnlyEnabled:true}
 const registration:DoctorProfessionalRegistrationInput={
   registrationNumber:'test-123',fullName:'Fictional Doctor',qualification:'Test qualification',
   specialty:'General practice',yearsExperience:'7',workplace:'hospital',hospitalId:hospital.id,department:'General',
@@ -34,7 +34,8 @@ describe('confirmed enrollment continuation',()=>{
     expect(service.getContext).toHaveBeenCalledTimes(4)
     expect(service.stage).toHaveBeenCalledTimes(1)
     expect(service.complete).toHaveBeenCalledTimes(1)
-    expect(service.stage.mock.calls[0]?.[0]).toMatchObject({phone:identity.phone,hospitalId:hospital.id})
+    expect(service.stage.mock.calls[0]?.[0]).toMatchObject({hospitalId:hospital.id})
+    expect(service.stage.mock.calls[0]?.[0]).not.toHaveProperty('phone')
     expect(service.stage.mock.calls[0]?.[0]).not.toHaveProperty('email')
     expect(service.complete.mock.calls[0]?.[0]).not.toHaveProperty('documents')
   })

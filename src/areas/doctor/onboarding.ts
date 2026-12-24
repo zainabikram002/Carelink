@@ -28,18 +28,18 @@ export type DoctorProfile = {
   licenceStatus:LicenceStatus|null; accountActive:boolean; requests:WorkplaceRequest[];
 };
 export type ClinicApplication = { name:string; address:string; phone:string };
-export const MAX_DOCUMENT_BYTES=3_500_000; // 3.5 MB
+export const MAX_DOCUMENT_BYTES=3_500_000;
 export function acceptablePhoto(file:DocumentMeta|null|undefined) {
   return !!file && file.size>0 && file.size<=MAX_DOCUMENT_BYTES &&
     ["image/jpeg","image/png"].includes(file.type);
 }
-export function professionalRegistrationErrors(fields:RegistrationFields, documents:Partial<Record<keyof RegistrationDocuments,DocumentMeta>>, consent:boolean, hospitals:HospitalChoice[]): string[] {
+export function professionalRegistrationErrors(fields:RegistrationFields, documents:Partial<Record<keyof RegistrationDocuments,DocumentMeta>>, consent:boolean, hospitals:HospitalChoice[], requirePhone=true): string[] {
   const errors:string[]=[];
   for(const [value,label,max] of [[fields.fullName,"Full name",150],[fields.qualification,"Qualification",150],[fields.specialty,"Specialty",100]] as const){
     if(!value.trim()||value.trim().length>max)errors.push(label+" is required and must be within "+max+" characters.");
   }
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.trim())||fields.email.length>254) errors.push("Enter a valid professional email.");
-  if(!/^\+?[0-9 ()-]{7,24}$/.test(fields.phone.trim())||fields.phone.replace(/\D/g,"").length<7)errors.push("Enter a valid phone number.");
+  if(requirePhone&&(!/^\+?[0-9 ()-]{7,24}$/.test(fields.phone.trim())||fields.phone.replace(/\D/g,"").length<7))errors.push("Enter a valid phone number.");
   if(!/^\d{1,3}$/.test(fields.yearsExperience)||Number(fields.yearsExperience)>80)errors.push("Enter years of experience from 0 to 80.");
   if(fields.workplace!=="hospital"&&fields.workplace!=="independent")errors.push("Choose a workplace type.");
   if(fields.workplace==="hospital"&&(!hospitals.some(h=>h.id===fields.hospitalId)||!fields.department.trim()||fields.department.length>120))errors.push("Choose a hospital and enter its department.");

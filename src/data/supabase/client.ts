@@ -66,6 +66,20 @@ export function controlledPatientAuthClientFor(url?: string, anonKey?: string): 
   }
 }
 
+// Doctor enrollment uses a confirmed email identity before any CareLink role
+// exists. Keep this temporary Auth session away from the normal role client.
+export function doctorEnrollmentAuthClientFor(url?: string, anonKey?: string): GetClient {
+  let client: SupabaseClient | undefined
+  return () => {
+    if (!url || !anonKey) throw new Error('Supabase configuration is incomplete.')
+    client ??= createClient(url, anonKey, {
+      auth: { storageKey: 'carelink-doctor-enrollment', persistSession: false,
+        autoRefreshToken: false, detectSessionInUrl: false, flowType: 'implicit' },
+    })
+    return client
+  }
+}
+
 // Doctor password recovery proves ownership through Supabase's native,
 // expiring email recovery link. Keep its temporary Auth session out of the
 // ordinary Portal session and disable implicit URL handling in the client.

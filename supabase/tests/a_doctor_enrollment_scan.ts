@@ -5,19 +5,18 @@ function assertEqual(actual: unknown, expected: unknown) {
 }
 
 const config = {
-  url:'https://db.invalid', portal:'https://portal.invalid', enabled:true,
+  url:'https://db.invalid', portal:'https://portal.invalid', enabled:true, emailOnlyEnabled:true,
   publicKey:'public-test', serviceKey:'service-test', consentRevision:'doctor-verification-v6',
 }
 const owner = '00000000-0000-4000-8000-000000000001'
-const user = { id:owner, email:'doctor@carelink.invalid', email_confirmed_at:'2026-12-01T00:00:00Z',
-  phone:'+923001234567', phone_confirmed_at:'2026-12-01T00:00:00Z' }
+const user = { id:owner, email:'doctor@carelink.invalid', email_confirmed_at:'2026-12-01T00:00:00Z' }
 const png = new Uint8Array([137,80,78,71,13,10,26,10,1])
 const pdf = new Uint8Array([37,80,68,70,45,1])
 
 function request() {
   const body = new FormData()
   const fields: Record<string, string> = {
-    professionalNumber:'PMDC/1234', professionalName:'Synthetic Doctor', phone:user.phone,
+    professionalNumber:'PMDC/1234', professionalName:'Synthetic Doctor',
     qualification:'Synthetic degree', specialty:'Synthetic specialty', yearsExperience:'1',
     expectedLoginId:owner, consentVersion:config.consentRevision, verificationConsent:'true',
     workplace:'independent', hospitalId:'', department:'',

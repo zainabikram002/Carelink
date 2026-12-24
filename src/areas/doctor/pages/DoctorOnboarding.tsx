@@ -17,13 +17,13 @@ const initial:RegistrationFields={registrationNumber:"",fullName:"",email:"",pho
 export function DoctorOnboarding(props:Props){
   // Never preserve evidence or passwords across identity/mode switches.
   if(props.mode==="supabase"&&!validConfirmedDoctorIdentity(props.identity))
-    return <section role="alert" className={panel}>Confirm your account and phone before registration. <button className={button} onClick={props.onSignIn}>Return to sign in</button></section>;
-  const key=props.mode==="mock"?"mock":JSON.stringify([props.identity.userId,props.identity.loginId,props.identity.email,props.identity.phone]);
+    return <section role="alert" className={panel}>Confirm your email before registration. <button className={button} onClick={props.onSignIn}>Return to sign in</button></section>;
+  const key=props.mode==="mock"?"mock":JSON.stringify([props.identity.userId,props.identity.loginId,props.identity.email]);
   return <DoctorRegistrationForm key={key} {...props}/>;
 }
 function DoctorRegistrationForm(props:Props){
   const {hospitals,directoryState,reloadDirectory,onSignIn,mode}=props;
-  const [fields,setFields]=React.useState(()=>props.mode==="supabase"?{...initial,email:props.identity.email,phone:props.identity.phone}:initial);
+  const [fields,setFields]=React.useState(()=>props.mode==="supabase"?{...initial,email:props.identity.email}:initial);
   const [docs,setDocs]=React.useState<Partial<RegistrationDocuments>>({});
   const [password,setPassword]=React.useState("");
   const [confirmation,setConfirmation]=React.useState("");
@@ -39,7 +39,7 @@ function DoctorRegistrationForm(props:Props){
   async function submit(e:React.FormEvent){
     e.preventDefault();
     if(lock.current||uncertain)return;
-    const validation=mode==="mock"?registrationErrors(fields,docs,password,confirmation,consent,hospitals):professionalRegistrationErrors(fields,docs,consent,hospitals);
+    const validation=mode==="mock"?registrationErrors(fields,docs,password,confirmation,consent,hospitals):professionalRegistrationErrors(fields,docs,consent,hospitals,false);
     if(fields.workplace==="hospital"&&directoryState!=="ready")validation.push("Wait for the hospital directory.");
     setErrors(validation);
     if(validation.length||!docs.photo||!docs.licence||!docs.degree)return;
@@ -71,7 +71,7 @@ function DoctorRegistrationForm(props:Props){
     <p className="text-sm">Licence approval and workplace approval are independent. You can request a hospital affiliation later. A private clinic is optional.</p>
     <button className={primary} onClick={onSignIn}>Continue to sign in</button>
   </section>;
-  const inputs:Array<[keyof RegistrationFields,string,string]>=[["fullName","Full legal name","text"],["registrationNumber","Professional registration number (PMDC)","text"],["qualification","Qualification","text"],["specialty","Specialisation","text"],["yearsExperience","Years of experience","number"],["email","Professional email","email"],["phone","Phone","tel"]];
+  const inputs:Array<[keyof RegistrationFields,string,string]>=[["fullName","Full legal name","text"],["registrationNumber","Professional registration number (PMDC)","text"],["qualification","Qualification","text"],["specialty","Specialisation","text"],["yearsExperience","Years of experience","number"],["email","Professional email","email"],...(mode==="mock"?[["phone","Phone","tel"] as [keyof RegistrationFields,string,string]]:[])];
   return <section className={panel+" text-[#142C40]"}>
     <h1 className="text-2xl font-bold text-[#0F2744]">Doctor registration</h1>
     <p className="my-2 text-sm text-[#64748B]">Your profile is manually reviewed before clinical access is enabled.</p>
@@ -94,7 +94,7 @@ function DoctorRegistrationForm(props:Props){
           {directoryState==="loading"&&<p role="status">Loading hospitals…</p>}{directoryState==="error"&&<p role="alert">Hospital directory unavailable. <button type="button" className={button} onClick={reloadDirectory}>Retry</button></p>}
           {directoryState==="ready"&&!hospitals.length&&<p>No participating hospitals available.</p>}
         </div>}
-        {mode==="supabase"?<p className="text-sm text-[#64748B]">Your email and phone have already been confirmed. They cannot be edited here.</p>:<>
+        {mode==="supabase"?<p className="text-sm text-[#64748B]">Your confirmed email is used for this application. Phone verification is not required; your application still needs manual professional review.</p>:<>
         <h2 className="font-bold">Account security</h2>
         <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Create password<input className={field} type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><label className="block text-sm font-semibold">Confirm password<input className={field} type="password" autoComplete="new-password" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label></div></>}
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I confirm that the professional details provided are accurate and agree to verification.</label>
