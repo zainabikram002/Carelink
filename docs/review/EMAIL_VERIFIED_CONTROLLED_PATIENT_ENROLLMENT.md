@@ -1,25 +1,15 @@
-﻿# Email-confirmed controlled patient enrollment review
+# Controlled patient enrollment after PR #27
 
-Status: code prepared for team review; no hosted migration, function deployment, or gate change has been made.
+The email-only exception from migration 20261224000200 is superseded by 20261224000300 for new registrations. The old email-only allowlist no longer grants access. Existing records remain intact. An identical previously committed receipt can still be returned by the database without creating another patient.
 
-## SMS availability check
+## Controlled access
 
-The current hosted Supabase Auth settings report `external.phone=false`, `phone_autoconfirm=false`, and `sms_provider=twilio`. Supabase Phone Auth is disabled, so the configured provider name does not currently enable OTP delivery. No authenticated Vonage trial account or credentials are connected in this workspace. SMS delivery to the controlled Pakistan test number could not be attempted. Do not enable a paid provider or top-ups under the approved $0 limit.
+Keep `CARELINK_PATIENT_ENROLLMENT_ENABLED=false` and `CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST` empty outside an explicitly approved test window. With public enrollment off, the Edge Function requires the controlled flag and an exact authenticated UUID in that server allowlist. Never put an account UUID in the Portal build.
 
-## Proposed exception
+New registrations require a non-anonymous identity, confirmed Auth email and confirmed matching Auth phone. The submitted international number includes the leading plus. Auth may store the same digits without it. The server validates adulthood, current consent versions and identity uniqueness. Only the service role can call the enrollment transaction. Profile, patient, consent, role, receipt and audit writes succeed or roll back together.
 
-The Edge Function recognizes a separate, empty-by-default `CARELINK_PATIENT_ENROLLMENT_EMAIL_ONLY_USER_ALLOWLIST`. An account must still appear in the existing `CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST`; the exact Auth UUID must match, the Auth email must be confirmed, and the user must not be anonymous. If an Auth phone is already attached, the submitted phone must match it; if none is attached, the registration phone is stored as unverified contact data. Only the phone confirmation prerequisite is relaxed for this exact UUID. The global feature flag remains mandatory.
+## Public access remains closed
 
-The transactional RPC still binds to the supplied `p_owner_id`, locks the Auth row, requires confirmed email, validates the submitted phone format and matches any Auth phone already attached, validates current consent versions, prevents duplicate owner/identity registration, creates profile/patient/consents/role atomically, and records the verified-phone state in the existing audit event. Its existing service-role-only execute grant is preserved. It does not change Auth phone confirmation.
+Keep `CARELINK_PUBLIC_PATIENT_ENROLLMENT_ENABLED=false`, `CARELINK_PATIENT_SMS_READY=false`, `VITE_B_PUBLIC_PATIENT_REGISTRATION_ENABLED=false` and `VITE_PATIENT_SMS_READY=false`. The controlled switch alone cannot open the public form. A public server gate with SMS readiness admits eligible identities independently of the controlled list, so keep it off for restricted tests.
 
-Emergency identity matching still requires `auth.users.phone_confirmed_at IS NOT NULL`; doctor enrollment continues to require phone verification and its existing scanner prerequisites.
-
-## Activation prerequisites
-
-- Zainab and Fatima review this cross-module registration and migration correction.
-- Integrate the migration and Edge Function with the approved candidate; apply migration before deploying the function.
-- Confirm Amina's exact Auth UUID and confirmed email from the hosted Auth record, then put that UUID in both allowlists. Leave all other identities out.
-- Only after explicit approval, turn on the global patient gate for the controlled window. Keep phone-based emergency and all doctor/scanner gates disabled.
-- Verify a successful controlled registration, the created patient/role/consent/audit rows, and denial for an unlisted or unconfirmed-email identity. Then close the gate.
-
-No test account UUID is included here, and no hosted values have been changed.
+SMS is unavailable. Do not bypass verification or use email confirmation alone. Follow the [signup handoff](../PUBLIC_PATIENT_SIGNUP_HANDOFF.md) for staging prerequisites and rollback. This describes repository behavior and makes no claim about hosted migration or flag state.
