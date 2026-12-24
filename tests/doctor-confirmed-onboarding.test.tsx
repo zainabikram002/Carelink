@@ -3,18 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, test, vi } from 'vitest'
 import { DoctorOnboarding } from '../src/areas/doctor/pages/DoctorOnboarding'
 const identity = { userId: '00000000-0000-4000-8000-000000000001', loginId: 'fictional-login',
-  email: 'doctor@example.invalid', phone: '+923000000000' }
+  email: 'doctor@example.invalid' }
 const props = { hospitals: [], directoryState: 'ready' as const, reloadDirectory: vi.fn(), onSignIn: vi.fn() }
 afterEach(cleanup)
 test('confirmed continuation sends only professional details and evidence, with no password input', async () => {
   const register = vi.fn().mockResolvedValue({ licenceStatus: 'pending', affiliationStatus: 'not_requested' })
   render(<DoctorOnboarding {...props} mode="supabase" identity={identity} register={register} />)
   const email = screen.getByLabelText('Professional email') as HTMLInputElement
-  const phone = screen.getByLabelText('Phone') as HTMLInputElement
   expect(email.readOnly).toBe(true)
   expect(email.value).toBe(identity.email)
-  expect(phone.readOnly).toBe(true)
-  expect(phone.value).toBe(identity.phone)
+  expect(screen.queryByLabelText('Phone')).toBeNull()
   expect(screen.queryByLabelText('Create password')).toBeNull()
   for (const [label, value] of [['Full legal name', 'Sample Doctor'], ['Professional registration number (PMDC)', 'TEST-123'],
     ['Qualification', 'Sample degree'], ['Specialisation', 'General'], ['Years of experience', '5']] as const) {
@@ -44,7 +42,7 @@ test('login replacement clears entered details and evidence; invalid identity ca
   rerender(<DoctorOnboarding {...props} mode="supabase" identity={{ ...identity, loginId: 'new-login' }} register={register} />)
   expect(name().value).toBe('')
   expect(screen.getByLabelText('Upload picture')).not.toBe(photo)
-  rerender(<DoctorOnboarding {...props} mode="supabase" identity={{ ...identity, phone: '' }} register={register} />)
+  rerender(<DoctorOnboarding {...props} mode="supabase" identity={{ ...identity, email: '' }} register={register} />)
   expect(screen.queryByRole('button', { name: 'Submit registration' })).toBeNull()
   expect(register).not.toHaveBeenCalled()
 })

@@ -49,3 +49,15 @@ npm run test:e2e
 - Branch from the **reviewed shared base**. Zayan uses `feature/core-security`, Zainab `feature/patient-lab`, Fatima `feature/doctor-appointments` and Ayesha `feature/admin-portals`. Use focused reviewed PRs. Never push directly to main.
 
 See [Module A progress](docs/PROGRESS_A.md), [security results](docs/SECURITY_TESTS.md) and [demo scope](docs/DEMO.md).
+
+## Doctor evidence scanning
+
+Professional evidence is scanned inside the `a-evidence-scan` Supabase Edge Function using Cloudmersive Virus Scan API. The function accepts only PDF, JPEG, and PNG bytes with matching signatures, caps each file at 3.5 MB, and requires the internal Supabase service-role bearer. It sends the file as multipart `inputFile` with the server-only `Apikey` credential. It returns a clean receipt only for an HTTP-successful JSON response with `CleanResult: true`, bound to the locally calculated SHA-256. Provider errors, timeouts, rate limits, and malformed responses fail closed.
+
+Configure `CLOUDMERSIVE_API_KEY` and keep `CARELINK_SCAN_ENABLED=false` until the deployed function has passed synthetic clean, EICAR-detection, oversized-file, and provider-credential failure checks. The Cloudmersive free tier currently allows 600 API calls/month and a maximum 3.5 MB file, with lower availability. Never put the Cloudmersive key in Vite variables, frontend code, or Git. A clean malware scan only means the provider found no malware; it does not authenticate a medical licence or grant doctor access. Doctor evidence review and enrollment gates remain separate. See the [deployment and verification checklist](docs/review/CLOUDMERSIVE_EVIDENCE_SCANNER.md).
+
+Cloudmersive receives the uploaded file bytes for scanning. Use fictional/synthetic evidence during demo validation and confirm your team is allowed to send real evidence to this external processor before handling it.
+
+## Doctor email enrollment
+
+The Portal can create a doctor Auth identity using email confirmation only; no phone number or SMS code is collected. Auth confirmation creates no CareLink role. A submitted application stays pending manual licence review, and hospital affiliation remains separately pending. The `VITE_C_DOCTOR_EMAIL_ONLY_ENROLLMENT_ENABLED` UI switch and three `CARELINK_DOCTOR_*` server gates stay false until the database migration, Edge functions and scanner are deployed together. The scanner's `CARELINK_SCAN_ENABLED` gate is separate. Review the hosted `/signup/doctor` email redirect in Supabase Auth URL Configuration before enabling the UI.

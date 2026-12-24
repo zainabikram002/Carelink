@@ -29,18 +29,25 @@ try {
   const bytes=await readFile(row[4])
   if(createHash('sha256').update(bytes).digest('hex')!==row[5]) throw Error('digest mismatch '+row[4])
  }
+ const promotion = (await readFile('docs/HOSTED_MIGRATION_PROMOTION.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('\",\"'))
+ if(promotion.length!==60)throw Error('Expected 60 source inputs in hosted promotion manifest, found '+promotion.length)
+ for(const row of promotion){
+  const bytes=await readFile(row[4])
+  if(createHash('sha256').update(bytes).digest('hex')!==row[5])throw Error('Hosted source manifest digest mismatch '+row[4])
+ }
  const deployed = (await readdir('supabase/migrations')).filter(name=>name.endsWith('.sql')).sort()
- const expectedDeployable = 51
- if(deployed.length!==expectedDeployable)throw Error(`Expected ${expectedDeployable} deployable migration files, found ${deployed.length}`)
+ const deployManifest = (await readFile('docs/HOSTED_DEPLOYABLE_MIGRATIONS.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('\",\"'))
+ if(deployed.length!==53||deployManifest.length!==deployed.length)throw Error(`Expected 53 deployable migration files and manifest rows, found ${deployed.length}/${deployManifest.length}`)
+ for(const [index,name] of deployed.entries()){
+  const bytes=await readFile('supabase/migrations/'+name)
+  if(deployManifest[index][1]!==name||createHash('sha256').update(bytes).digest('hex')!==deployManifest[index][2])throw Error('Deployable manifest mismatch '+name)
+ }
  for(const name of deployed){
   await query('supabase/migrations/'+name);console.log('APPLIED DEPLOYABLE',name)
   if(name==='000_core.sql') await check('supabase/tests/000_core.sql')
   if(name==='20261223100000_b_ai_presentation_budget.sql') await check('supabase/tests/a_ai_intermediate_permissions.sql')
  }
- // The original promotion combined 55 sources into 48 files. The three
- // subsequent enrollment migrations each add one source and one file.
- inputs = 55 + 3
- console.log(`APPLIED ${deployed.length} deployable files from ${inputs} source inputs; atomic report cutover is the checked-in composite migration`)
+ inputs=promotion.length; console.log(`APPLIED ${deployed.length} deployable files from ${inputs} source inputs; atomic report cutover is the checked-in composite migration`)
  await query('supabase/jobs/a_session_reaper.sql'); await query('supabase/jobs/a_session_reaper.sql')
  // The two pre-Phase-3.9 enrollment fixtures intentionally insert unconfirmed
  // requests and are run at their historical boundary by the source rehearsal.

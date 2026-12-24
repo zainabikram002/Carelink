@@ -11,10 +11,13 @@ begin
   assert not has_function_privilege('authenticated','public.c_prepare_doctor_registration(jsonb)','execute');
   assert not has_function_privilege('service_role','public.c_bookable_providers()','execute');
   assert not has_table_privilege('authenticated','carelink_private.doctor_enrollments','insert');
+  assert (select is_nullable='YES' from information_schema.columns
+    where table_schema='carelink_private' and table_name='doctor_enrollments' and column_name='phone'),
+    'Email-only enrollment must not persist an unverified phone as verified data';
   insert into auth.users(id,email,email_confirmed_at) values(uid,'enroll@carelink.invalid',now());
   insert into carelink_private.doctor_enrollments(id,user_id,email,full_name,phone,registration_number,
     licence_path,degree_path,photo_path,qualification,specialty,years_experience,consent_version,expires_at)
-    values(token,uid,'enroll@carelink.invalid','Fictional doctor','+923000000001','TEST-A2',
+    values(token,uid,'enroll@carelink.invalid','Fictional doctor',null,'TEST-A2',
     uid||'/licence.pdf',uid||'/degree.pdf',uid||'/photo.png','Test','Test',2,'test',now()-interval '1 minute');
   begin
     perform public.c_prepare_doctor_registration(data);

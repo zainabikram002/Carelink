@@ -11,7 +11,7 @@ Do not create a new Auth system or approval engine.
   hospital directory (active participating hospital UUIDs and names), not
   arbitrary user-entered organization IDs; register callback from A's trusted
   signup workflow; route back to sign-in after successful registration.
-- Local screen validation is convenience only. Uses a 10 MB cap per file: JPG/PNG profile photo and PDF/JPG/PNG licence and degree evidence. Server must inspect magic bytes,
+- Local screen validation is convenience only. Uses a 3.5 MB cap per file: JPG/PNG profile photo and PDF/JPG/PNG licence and degree evidence. Server must inspect magic bytes,
   verify file size, scan/quarantine, enforce ownership and avoid public storage. Use fictional samples only during mock testing.
 - DoctorProfessionalProfile at /app/doctor/profile, with view="clinic" at
   /app/doctor/clinic, in the existing doctor shell, including pending doctors
@@ -87,25 +87,29 @@ write doctor privileges.
 
 `createDoctorRegistration` now supplies an explicit `DoctorEvidenceInput` to
 A's evidence staging port, matching the reviewed A adapter shape. The staging
-payload contains normalized registration number, professional name/phone,
+payload contains normalized registration number and professional name,
 qualification, specialty, numeric experience, consent, workplace/department
 when applicable, and the three evidence files. It never includes email or
 password. Completion receives the opaque enrollment ID and the same bounded
 professional fields only; no files or credentials. An independent doctor does
 not send stale hospital/department fields. A verifies confirmed Auth ownership
-and phone and consumes the grant; C requires the correct pending receipt.
+and email and consumes the grant; C requires the correct pending receipt.
 
-Live registration is still disabled in `PortalEntry`. Do not mount this service
-as a public signup substitute. A must first finish the confirmed Auth flow,
-private evidence checks, rate limiting, scanning/quarantine and cleanup; D must
-confirm review and the approved provider directory. C's mock remains mock-only.
+The Portal route supports email account creation when the explicit Vite UI gate
+and all three server enrollment gates are enabled. Supabase must require email
+confirmation. The confirmation link returns to `/signup/doctor`; only a
+confirmed, non-anonymous Auth identity can continue. The route never asks for a
+phone number or SMS code. Auth account creation alone creates no CareLink role.
+Evidence remains private, scanned, rate limited and bound to the same Auth user,
+login and consent revision. Completion creates only a pending licence review;
+hospital affiliation remains separately pending.
 
 ## Phase 3.8RC — confirmed identity continuation
 
 The exported `DoctorOnboarding` component now supports a separate confirmed
 identity mode instead of asking a confirmed Auth user to enter credentials
 again. The caller must supply A's verified identity (user ID, stable opaque
-login ID, confirmed email and canonical E.164 phone), the approved hospital
+login ID and confirmed email), the approved hospital
 directory, and `createConfirmedDoctorRegistration(service, identity,
 getConfirmedIdentity, hospitals)`. Do not supply a token as the login ID.
 The getter must freshly establish the same confirmed Auth/login context;
@@ -113,18 +117,16 @@ return null on sign-out, unconfirmed identity or denial. A owns this source
 and its authorization. The new C-local type is proposed for owner review,
 not a frozen shared contract.
 
-The confirmed form renders email/phone read-only, does not render password
+The confirmed form renders email read-only, no phone field and no password
 fields, clears form and selected files on identity or login replacement, and
-sends only professional data and evidence. The adapter derives the phone
-from confirmed identity, validates the directory selection, and checks the
-identity before staging, before completion and before publishing the pending
-receipt. No user ID, login ID, email, password or raw token is forwarded in
-the staging/completion payloads. A's authenticated server-side authorization
-and one-use enrollment grant remain authoritative; a client recheck cannot
-undo a completion that already committed.
+sends only professional data and evidence. The adapter checks the confirmed
+email identity before staging, before completion and before publishing the
+pending receipt. No user ID, login ID, email, password or raw token is forwarded
+in the evidence staging/completion payloads. A's authenticated server-side
+authorization and one-use enrollment grant remain authoritative; a client
+recheck cannot undo a completion that already committed.
 
-Public live registration remains gated in PortalEntry; no route or server
-flag changed. A still needs to supply confirmed identity, a safe directory
-and enabled enrollment service only after its security checks (including
-rate limits, scanning and orphan cleanup); D owns approval. Do not activate
-live registration just because the component is available.
+Keep the Vite and three Edge gates false until the database migration and
+functions are deployed together and the hosted scanner is reachable. Set all
+four gates true as one controlled rollout. Never infer licence approval from
+email confirmation; the application remains pending until admin review.

@@ -7,6 +7,7 @@ const config = {
   serviceKey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
   portal: Deno.env.get('CARELINK_PORTAL_ORIGIN') ?? '',
   enabled: Deno.env.get('CARELINK_DOCTOR_ENROLLMENT_ENABLED') === 'true',
+  emailOnlyEnabled: Deno.env.get('CARELINK_DOCTOR_EMAIL_ONLY_ENABLED') === 'true',
   consentRevision: Deno.env.get('CARELINK_DOCTOR_CONSENT_VERSION') ?? '',
 }
 const complete = completeEnrollment(config)

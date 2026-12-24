@@ -9,6 +9,7 @@ const manifests = [
   'docs/PHASE38_MIGRATION_REHEARSAL.csv',
   'docs/PHASE39_MIGRATION_REHEARSAL.csv',
   'docs/AI_QUOTA_MIGRATION_SOURCE.csv',
+  'docs/POST_PHASE39_MIGRATION_SOURCE.csv',
 ]
 const cutoverVersions = [
   '20261219122700', '20261219123000', '20261219124000', '20261219125000',
@@ -37,7 +38,7 @@ for (const file of manifests) {
     baseline, order: Number(order), filename, state, source, sha256: sha256.toLowerCase(), manifest: file,
   })))
 }
-if (rows.length !== 55) throw new Error(`Expected 55 source inputs, found ${rows.length}`)
+if (rows.length !== 60) throw new Error(`Expected 60 source inputs, found ${rows.length}`)
 
 const cutover = rows.filter(row => cutoverVersions.some(version => row.filename.startsWith(version + '_')))
 if (cutover.length !== 8 || cutover.map(row => row.filename.slice(0, 14)).join(',') !== cutoverVersions.join(',')) {
@@ -102,7 +103,7 @@ for (const row of rows) {
 
 const deployable = (await readdir(join(root, migrationDir)))
   .filter(file => file.endsWith('.sql')).sort()
-if (deployable.length !== 48) throw new Error(`Expected 48 deployable migrations after grouping, found ${deployable.length}`)
+if (deployable.length !== 53) throw new Error(`Expected 53 deployable migrations after grouping, found ${deployable.length}`)
 const mappedDeployable = [...new Set([...sourceToDeploy.values()].map(mapping => mapping.promotedFile))].sort()
 if (mappedDeployable.length !== deployable.length || mappedDeployable.some((file, index) => file !== deployable[index])) {
   throw new Error('Deployable SQL directory does not match the unique promoted-source mapping')

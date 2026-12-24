@@ -1,16 +1,16 @@
 import { sessionId } from '../a-shared/verified-session.ts'
 
-const maxFileBytes = 10 * 1024 * 1024
+const maxFileBytes = 3_500_000
 const maxRequestBytes = 3 * maxFileBytes + 64 * 1024
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const evidenceKinds = ['licence', 'degree', 'photo'] as const
 type EvidenceKind = typeof evidenceKinds[number]
 type Config = {
   url: string; publicKey: string; serviceKey: string; portal: string; enabled: boolean
-  consentRevision: string
+  consentRevision: string; emailOnlyEnabled?: boolean
 }
 type EvidenceFile = { bytes: Uint8Array; mime: string; extension: 'pdf' | 'jpg' | 'png' }
-const textFields = new Set(['professionalNumber', 'professionalName', 'phone', 'qualification',
+const textFields = new Set(['professionalNumber', 'professionalName', 'qualification',
   'specialty', 'yearsExperience', 'consentVersion', 'expectedLoginId', 'verificationConsent', 'workplace', 'hospitalId', 'department'])
 
 function bodyBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -84,7 +84,7 @@ export async function removeObjects(config: Pick<Config, 'url' | 'serviceKey'>, 
 export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
   return async (request: Request): Promise<Response> => {
     const origin = request.headers.get('origin')
-    if (!config.enabled || !config.serviceKey || !config.publicKey || !config.consentRevision ||
+    if (!config.enabled || config.emailOnlyEnabled !== true || !config.serviceKey || !config.publicKey || !config.consentRevision ||
         !config.portal || !config.url.startsWith('https://') || origin !== config.portal) {
       return new Response(null, { status: 403 })
     }
@@ -116,7 +116,6 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
     const value = (key: string) => String(form.get(key) ?? '')
     const professionalNumber = value('professionalNumber').trim().toUpperCase()
     const professionalName = value('professionalName').trim()
-    const phone = value('phone').trim()
     const qualification = value('qualification').trim()
     const specialty = value('specialty').trim()
     const workplace = value('workplace')
@@ -124,7 +123,7 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
     const hospitalId = value('hospitalId')
     const department = value('department').trim()
     if (!/^[A-Z0-9][A-Z0-9/-]{0,63}$/.test(professionalNumber) ||
-        !professionalName || professionalName.length > 150 || !/^\+[1-9]\d{7,14}$/.test(phone) ||
+        !professionalName || professionalName.length > 150 ||
         !qualification || qualification.length > 150 || !specialty || specialty.length > 100 ||
         !Number.isInteger(yearsExperience) || yearsExperience < 0 || yearsExperience > 80 ||
         value('consentVersion') !== config.consentRevision || value('verificationConsent') !== 'true' ||
@@ -153,8 +152,8 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
       })
       if (!authResponse.ok) return json({ code: 'UNAUTHENTICATED' }, 401, origin)
       const user = await authResponse.json()
-      if (!uuid.test(user?.id) || !user?.email_confirmed_at || !user?.phone_confirmed_at ||
-          typeof user?.email !== 'string' || user?.phone !== phone || user?.is_anonymous) {
+      if (!uuid.test(user?.id) || !user?.email_confirmed_at ||
+          typeof user?.email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.email) || user?.is_anonymous) {
         return json({ code: 'REGISTRATION_NOT_CONFIRMED' }, 403, origin)
       }
 
@@ -169,7 +168,7 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: { ...trusted, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_owner: user.id, p_login: login, p_revision: config.consentRevision,
-          p_paths: evidenceKinds.map(kind => paths[kind]) }),
+          p_paths: evidenceKinds.map(kind => paths[kind]), p_email_only: true }),
       })
       if (!reservation.ok) return json({ code: 'REGISTRATION_NOT_CONFIRMED' }, 409, origin)
       if (await reservation.json() !== true) return json({ code: 'RATE_LIMITED' }, 429, origin)
@@ -209,7 +208,8 @@ export function stageEnrollment(config: Config, send: typeof fetch = fetch) {
       const staged = await send(`${base}/rest/v1/rpc/a_stage_doctor_enrollment`, {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ owner_id: user.id, verified_email: user.email.toLowerCase(), verified_phone: phone,
+        body: JSON.stringify({ owner_id: user.id, verified_email: user.email.toLowerCase(),
+          verified_phone: null,
           professional_name: professionalName, professional_number: professionalNumber,
           licence_key: paths.licence, degree_key: paths.degree, photo_key: paths.photo,
           consent_revision: config.consentRevision, details }),

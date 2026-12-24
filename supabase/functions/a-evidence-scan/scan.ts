@@ -1,8 +1,8 @@
-// Binary only. Both the Edge and the private engine check independent credentials,
-// size, type and the SHA-256 of the exact bytes. No file names or user metadata.
-export type ScanConfig = { enabled: boolean; token: string }
+// Binary-only evidence scan. The Supabase service-role bearer protects this
+// internal function; Cloudmersive credentials never leave the Edge Function.
+export type ScanConfig = { enabled: boolean; token: string; apiKey: string }
 export type Evidence = { bytes: ArrayBuffer; mime: string; sha256: string }
-const limit = 10 * 1024 * 1024
+export const MAX_EVIDENCE_BYTES = 3_500_000 // 3.5 MB; matches the provider's free-tier cap
 const signatures = new Map([
   ['application/pdf', [37,80,68,70,45]],
   ['image/jpeg', [255,216,255]],
@@ -13,7 +13,7 @@ async function evidence(request: Request): Promise<Evidence | null> {
   const mime = request.headers.get('content-type') ?? ''
   const signature = signatures.get(mime)
   const size = Number(request.headers.get('content-length'))
-  if (!signature || !Number.isSafeInteger(size) || size < 1 || size > limit ||
+  if (!signature || !Number.isSafeInteger(size) || size < 1 || size > MAX_EVIDENCE_BYTES ||
       request.headers.has('content-encoding') || !request.body) return null
   const reader = request.body.getReader()
   const buffer = new Uint8Array(size)
@@ -32,6 +32,23 @@ async function evidence(request: Request): Promise<Evidence | null> {
   return { bytes:buffer.buffer, mime, sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('') }
 }
 
+export async function scanWithCloudmersive(file: Evidence, apiKey: string, send = fetch): Promise<boolean> {
+  if (!apiKey.trim()) throw new Error('Cloudmersive API key unavailable')
+  const extension = file.mime === 'application/pdf' ? 'pdf' : file.mime === 'image/jpeg' ? 'jpg' : 'png'
+  const form = new FormData()
+  form.set('inputFile', new File([file.bytes], `evidence.${extension}`, { type:file.mime }))
+  const response = await send('https://api.cloudmersive.com/virus/scan/file', {
+    method:'POST', redirect:'error', signal:AbortSignal.timeout(30_000),
+    headers:{ Apikey:apiKey.trim() }, body:form,
+  })
+  const contentType = response.headers.get('content-type')?.split(';',1)[0].trim().toLowerCase()
+  if (!response.ok || contentType !== 'application/json')
+    throw new Error('Cloudmersive scan request failed')
+  const verdict = await response.json()
+  if (typeof verdict?.CleanResult !== 'boolean') throw new Error('Unexpected Cloudmersive response')
+  return verdict.CleanResult === true
+}
+
 export function scanner(config: ScanConfig, inspect: (file: Evidence) => Promise<boolean>) {
   return async (request: Request) => {
     const reject = (status: number) => new Response(null, { status, headers:{'Cache-Control':'no-store'} })
@@ -46,20 +63,6 @@ export function scanner(config: ScanConfig, inspect: (file: Evidence) => Promise
   }
 }
 
-export function scanGateway(config: ScanConfig & { endpoint: string; workerToken: string; limitBytes: () => Promise<number> }, send = fetch) {
-  return scanner(config, async file => {
-    const endpoint = new URL(config.endpoint)
-    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search ||
-        endpoint.hash || config.workerToken.length < 32 || config.workerToken === config.token) return false
-    const maximum = await config.limitBytes()
-    if (!Number.isSafeInteger(maximum) || maximum > limit || maximum < file.bytes.byteLength) return false
-    const response = await send(endpoint, {
-      method:'POST', redirect:'error', signal:AbortSignal.timeout(15000),
-      headers:{ authorization:'Bearer ' + config.workerToken, 'Content-Type':file.mime },
-      body:file.bytes,
-    })
-    if (response.status !== 200 || !response.headers.get('content-type')?.startsWith('application/json')) return false
-    const verdict = await response.json()
-    return verdict?.clean === true && verdict.sha256 === file.sha256
-  })
+export function scanGateway(config: ScanConfig, send = fetch) {
+  return scanner(config, file => scanWithCloudmersive(file, config.apiKey, send))
 }

@@ -39,7 +39,7 @@ export function createDoctorProfilePort(reads:Pick<DoctorProfilePort,"getProfile
 }
 
 
-export type DoctorEvidenceInput = Pick<DoctorRegistrationInput, "registrationNumber"|"fullName"|"phone"|"qualification"|"specialty"|"verificationConsent"|"workplace"|"documents"> & {
+export type DoctorEvidenceInput = Pick<DoctorRegistrationInput, "registrationNumber"|"fullName"|"qualification"|"specialty"|"verificationConsent"|"workplace"|"documents"> & {
   yearsExperience:number;
   hospitalId?:string;
   department?:string;
@@ -59,7 +59,7 @@ export interface EnrollmentService {
   complete(payload:EnrollmentPayload):Promise<RegistrationReceipt>;
 }
 
-function enrollmentRegistration(service:EnrollmentService, checkIdentity?:()=>Promise<void>):(input:DoctorProfessionalRegistrationInput & {phone:string})=>Promise<RegistrationReceipt> {
+function enrollmentRegistration(service:EnrollmentService, checkIdentity?:()=>Promise<void>):(input:DoctorProfessionalRegistrationInput & {phone?:string})=>Promise<RegistrationReceipt> {
   return async input=>{
     const {workplace,qualification,specialty,yearsExperience,verificationConsent}=input;
     if(verificationConsent!==true || !input.registrationNumber.trim() || !input.fullName.trim() ||
@@ -78,7 +78,7 @@ function enrollmentRegistration(service:EnrollmentService, checkIdentity?:()=>Pr
     if(checkIdentity)await checkIdentity();
     const {enrollmentId}=await service.stage({
       ...professional, registrationNumber:input.registrationNumber.trim().toUpperCase(),
-      fullName:input.fullName.trim(), phone:input.phone.trim(),
+      fullName:input.fullName.trim(),
       documents:{photo:input.documents.photo,licence:input.documents.licence,degree:input.documents.degree}
     });
     if(!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(enrollmentId))
@@ -101,13 +101,12 @@ export function createDoctorRegistration(service:EnrollmentService):RegisterDoct
 // A must derive these values from a freshly confirmed Auth identity and its
 // login context. No token, password or client-supplied identity proof is accepted.
 // This is a frontend stale-context guard, not a replacement for server authorization.
-export type ConfirmedDoctorIdentity = Readonly<{ userId:string; loginId:string; email:string; phone:string }>;
+export type ConfirmedDoctorIdentity = Readonly<{ userId:string; loginId:string; email:string }>;
 export type RegisterConfirmedDoctor = (input:DoctorProfessionalRegistrationInput)=>Promise<RegistrationReceipt>;
 export function validConfirmedDoctorIdentity(identity:ConfirmedDoctorIdentity){
   return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(identity.userId) &&
     typeof identity.loginId==="string" && !!identity.loginId.trim() &&
-    typeof identity.email==="string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.email) && identity.email.length<=254 &&
-    /^\+[1-9]\d{7,14}$/.test(identity.phone);
+    typeof identity.email==="string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.email) && identity.email.length<=254;
 }
 export function createConfirmedDoctorRegistration(service:EnrollmentService,
   expected:ConfirmedDoctorIdentity, getConfirmedIdentity:()=>Promise<ConfirmedDoctorIdentity|null>, hospitals:HospitalChoice[]):RegisterConfirmedDoctor {
@@ -117,14 +116,13 @@ export function createConfirmedDoctorRegistration(service:EnrollmentService,
     const current=await getConfirmedIdentity();
     if(!validConfirmedDoctorIdentity(identity)||!current||!validConfirmedDoctorIdentity(current)||
       current.userId!==identity.userId||current.loginId!==identity.loginId||
-      current.email!==identity.email||current.phone!==identity.phone)throw new Error("REGISTRATION_CONTEXT_CHANGED");
+      current.email!==identity.email)throw new Error("REGISTRATION_CONTEXT_CHANGED");
   }
   const register=enrollmentRegistration(service,checkIdentity);
   return async input=>{
-    // The read-only verified phone is injected, not taken from form data.
-    const full={...input,email:identity.email,phone:identity.phone};
+    const full={...input,email:identity.email,phone:""};
     // This verified directory snapshot is for input validation only; A rechecks eligibility server-side.
-    if(professionalRegistrationErrors(full,input.documents,input.verificationConsent,directory).length)
+    if(professionalRegistrationErrors(full,input.documents,input.verificationConsent,directory,false).length)
       throw new Error("VALIDATION_FAILED");
     return register(full);
   };

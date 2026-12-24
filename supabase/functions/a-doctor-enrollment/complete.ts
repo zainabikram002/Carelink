@@ -1,6 +1,6 @@
 import { sessionId } from '../a-shared/verified-session.ts'
 import { readBoundedJson } from '../a-shared/bounded-json.ts'
-type Config = { url: string; publicKey: string; serviceKey: string; portal: string; enabled: boolean }
+type Config = { url: string; publicKey: string; serviceKey: string; portal: string; enabled: boolean; emailOnlyEnabled?: boolean }
 const fields = new Set(['enrollmentId', 'qualification', 'specialty', 'yearsExperience',
   'verificationConsent', 'workplace', 'hospitalId', 'department'])
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -8,7 +8,7 @@ const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 // Completion only. Never accept grant-issuance data on this public boundary.
 export function completeEnrollment(config: Config, send: typeof fetch = fetch) {
   return async (request: Request) => {
-    if (!config.enabled || !config.serviceKey || !config.publicKey || !config.portal ||
+    if (!config.enabled || config.emailOnlyEnabled !== true || !config.serviceKey || !config.publicKey || !config.portal ||
         !config.url.startsWith('https://') || request.headers.get('origin') !== config.portal) {
       return new Response(null, { status: 403 })
     }
@@ -41,7 +41,7 @@ export function completeEnrollment(config: Config, send: typeof fetch = fetch) {
       })
       if (!auth.ok) return reject(401)
       const user = await auth.json()
-      if (typeof user?.id !== 'string' || !uuid.test(user.id) || !user.email_confirmed_at || !user.phone_confirmed_at || user.is_anonymous) return reject(403)
+      if (typeof user?.id !== 'string' || !uuid.test(user.id) || !user.email_confirmed_at || user.is_anonymous) return reject(403)
       const login = sessionId(authorization.slice(7))
       if (!uuid.test(login)) return reject(401)
       const result = await send(config.url + '/rest/v1/rpc/a_complete_doctor_enrollment', {

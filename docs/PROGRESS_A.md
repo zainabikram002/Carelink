@@ -699,3 +699,39 @@ ESLint, full TypeScript and Portal build passed using the repository dependency
 install through a temporary junction. Fatima's exact email and UUID are still
 required privately. Keep the doctor recovery ID environment blank until Fatima
 and the Portal rollout owner confirm them.
+
+## Cloudmersive doctor evidence scanner, 2026-12-25
+
+Switched the internal `a-evidence-scan` function from the Windows worker URL to Cloudmersive's Virus Scan API. The service-role caller check, PDF/JPEG/PNG signature validation, local SHA-256 and fail-closed receipt rules remain. Public doctor evidence is capped at 3,500,000 bytes in UI and Edge code; migration `20261224120000_a_doctor_evidence_3_5mb.sql` applies the same private Storage limit. The Cloudmersive key is server-only as `CLOUDMERSIVE_API_KEY`.
+
+Cloudmersive secret presence was verified without reading its value. The live `CARELINK_SCAN_ENABLED` setting is false. After syncing to the integrated branch, the 20261224120000 A migration was applied and `a-evidence-scan` plus `a-doctor-enrollment` were deployed as active version 19 with JWT verification on. Scanner, doctor enrollment and evidence review gates remain false. A live unauthenticated scan request returned HTTP 401.
+
+Deno scan tests passed 4/4; Deno entrypoint check passed; doctor onboarding Node tests passed 16/16; `git diff --check` passed in the scanner worktree. Full npm typecheck/Vitest were unavailable because dependencies were absent; an `npm ci` attempt stalled and was stopped. Synthetic provider responses were used. No document bytes were sent to Cloudmersive.
+
+Added a Deno stage test proving a rejected scan returns unavailable before any evidence Storage write or enrollment RPC. A proposed temporary fixed-fixture live test route was stopped by automatic review before any command ran; no test token/function was created. Live clean/EICAR/oversize/provider-key checks remain incomplete because the production scanner requires a service-role bearer and enrollment is closed. Do not expose that bearer in chat/frontend or open enrollment as a shortcut. No file bytes were sent to Cloudmersive. Keep gates off until a staging or approved internal path can exercise the live provider and confirm no Storage write on failure. See [Cloudmersive rollout](review/CLOUDMERSIVE_EVIDENCE_SCANNER.md).
+
+## Email-only doctor enrollment | 2026-12-25
+
+Added a Portal Auth signup start that sends a Supabase email confirmation and resumes only the native signup session at `/signup/doctor` using an isolated non-persistent Auth client. Existing accounts can continue with confirmed email/password. No phone is collected, submitted or stored. Server context, stage and completion require the email-only gate, confirmed non-anonymous email and the same Auth/session-bound one-use evidence grant. SQL rejects an existing profile to prevent re-enrollment. Licence review and optional affiliation approval remain separate; email confirmation does not grant clinical privileges.
+
+Synced this flow onto the current `feature/core-security` branch with its Cloudmersive scanner contract. The scanner remains capped at 3,500,000 bytes in UI, Edge and Storage. Added migration `20261224000400_a_doctor_email_only_enrollment.sql`; migration `20261224120000_a_doctor_evidence_3_5mb.sql` is already in the integrated branch. Existing phone-required context/reservation overloads are revoked from `service_role` after the new email-only overloads replace their call sites.
+
+Verification: 38/38 focused Vitest tests passed, TypeScript passed, changed-file ESLint passed, Portal production build passed, and Deno scanner/enrollment-stage tests passed 5/5. `git diff --check` passed. Applied migration `20261224000400_a_doctor_email_only_enrollment.sql` to CareLink production with explicit approval. Deployed `a-doctor-enrollment-context` v19 and `a-doctor-enrollment` v20 with JWT verification enabled. The remote migration ledger confirms 20261224000400 is applied; unauthenticated calls to both functions return 401. Existing scan, enrollment and context gates remain false; no secret values were read or changed. The Netlify Portal bundle and Vite UI flag have not been deployed. Before opening enrollment, verify Auth email confirmation and `/signup/doctor` redirect settings, then complete the clean/EICAR/oversize/wrong-key synthetic scanner checks. Keep enrollment closed until those pass.
+
+## Doctor scope handoff | 2026-12-25
+
+Submitted the formal approval on PR #30 at the reviewed head: https://github.com/zainabikram002/Carelink/pull/30#pullrequestreview-6501064064. PR #32 carries the doctor email-only enrollment and Cloudmersive scanner changes; current branch head is `7ef77ba` (`test(doctor): assert email-only enrollment payload`), pushed to `feature/core-security`: https://github.com/zainabikram002/Carelink/pull/32. Doctor tests were corrected to assert the no-phone payload and passed 125/125; TypeScript and Portal production build passed in the synchronized worktree.
+
+Doctor code in this branch includes email-confirmed signup without phone collection, guarded doctor sign-in/session-role checks, doctor dashboard route shells and active-workplace checks, affiliation requests that remain pending until approval, private evidence upload and admin review wiring, fail-closed Cloudmersive scan handling (3.5 MB PDF/JPEG/PNG with signature/hash checks), and source-linked doctor AI history organization restricted to active appointment access. The AI feature organizes already-authorized facts; it does not create diagnoses. Patient AI/Gemini code was not changed.
+
+Production remains closed: scan, doctor enrollment, enrollment context and evidence-review gates read false. Cloudmersive secret presence is configured, but live synthetic provider checks have not been completed. Netlify CLI/credentials were unavailable here, so the Portal bundle and production Vite email-only flag are not deployed or confirmed. No doctor account was created, and no evidence was marked verified. Phone-dependent workflows remain gated. `CARELINK_AI_HOSTED_ENABLED` is a shared server flag already set true; do not change it for a doctor-only release without checking its impact on patient AI.
+
+## Migration release reconciliation | 2026-12-25
+
+Reconciled the release cut after the five migrations added after Phase 3.9. The source ledger now covers 60 inputs (55 previously recorded plus three patient and two doctor migrations); the grouped deployment manifest contains 53 SQL files. `scripts/promote-hosted-migrations.mjs` and the promoted rehearsal enforce those counts. The rehearsal now verifies every source and deployable manifest digest against its file before applying the set.
+
+Updated `a_doctor_continuation.sql` to exercise the email-confirmed doctor enrollment overload and assert that service_role cannot execute the legacy phone-dependent overload. Disposable PostgreSQL 19 rehearsal passed with 53 migrations applied, 37 SQL groups passed, 0 failed, and RLS enabled on 41/41 public tables. No hosted migration, enrollment gate, scanner gate, or Netlify deployment changed.
+
+## PR #32 integration conflict resolution | 2026-12-25
+
+Merged the latest `integration/team` update containing PR #30 and resolved the only content conflict in `scripts/rehearse-promoted-migrations.mjs`. The runner retains the 60-source validation and verifies all 53 deployable entries and their hashes against `HOSTED_DEPLOYABLE_MIGRATIONS.csv`; it does not revert to PR #30's intermediate 51-file count. Re-ran the full disposable PostgreSQL 19 rehearsal after the merge: 53 migrations, 37 SQL groups passed, 0 failed, RLS 41/41. No hosted changes.
