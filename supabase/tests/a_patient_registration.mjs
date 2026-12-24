@@ -16,7 +16,8 @@ export async function checkPatientRegistration(db) {
     consentVersions: { terms: 'v1', privacy: 'v1', emergency: 'v1' } }
   const scalar = async (sql, params) => (await db.query(sql, params)).rows[0].result
   let failure
-  const handle = patientEnrollment({ enabled: true, portal, hmacKey: 'local-fixture' }, {
+  const handle = patientEnrollment({ controlledEnabled: true, publicEnabled: false,
+    allowedUserIds: new Set([owner.id]), portal, hmacKey: 'local-fixture' }, {
     authenticate: async () => owner,
     checkRate: (id, request) => scalar('select public.a_check_patient_enrollment_rate($1,$2) result', [id,request]),
     policyVersions: dob => scalar("select public.a_patient_enrollment_context($1)->'policyVersions' result", [dob]),

@@ -7,8 +7,15 @@
   merged PR #22 at `feeb7aa17a6de2a02091192a8dd140e75c7b859b`. Kept
   scanner-only PR #23 separate and preserved the doctor recovery adapter.
 - Replaced the one-UUID Portal/Edge admission restriction with a general adult
-  Auth signup continuation. The server Edge gate remains default-off; a
-  separate Portal build gate is also default-off.
+  Auth signup continuation. The public Edge gate and Portal build gate remain
+  default-off. Following Zayan's review, the controlled server gate now admits
+  only its explicit UUID allowlist, while a separate default-off public gate
+  is required for general identities.
+- Added a forward B migration requiring the submitted phone to match a
+  confirmed Auth phone within the registration transaction. Existing identical
+  request receipts remain retrievable. SQL regression coverage now asserts an
+  unconfirmed phone creates no profile, patient or patient role and retries
+  return the existing receipt.
 - Added email/password signup with a required native email-confirmation link,
   confirmed-phone OTP, current consent capture and the existing atomic B
   enrollment transaction. No patient role is assigned during Auth signup or

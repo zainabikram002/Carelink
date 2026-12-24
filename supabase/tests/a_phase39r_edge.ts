@@ -43,7 +43,8 @@ Deno.test('patient service requires enabled gate and seven server arguments',asy
     consentVersions:{terms:'1',privacy:'3',emergency:'2'}}
   for(const enabled of [false,true]){
     let called=false
-    const handler=patientEnrollment({enabled,portal,hmacKey:'fixture'},{
+    const handler=patientEnrollment({controlledEnabled:enabled,publicEnabled:false,
+      allowedUserIds:new Set([user.id]),portal,hmacKey:'fixture'},{
       authenticate:async()=>user,checkRate:async()=>true,
       policyVersions:async()=>({terms:'1',emergency:'2',privacy:'3'}),
       register:async input=>{
@@ -74,7 +75,8 @@ Deno.test('public patient enrollment accepts any confirmed Auth identity and req
     emergencyContact:{name:'Example Contact',relation:'Sibling',phone:'+923000000043'},
     consents:{terms:true,privacy:true,emergency:true},consentVersions:{terms:'1',privacy:'3',emergency:'2'}}
   let registered=false
-  const handler=patientEnrollment({enabled:true,portal,hmacKey:'fixture'},{
+  const handler=patientEnrollment({controlledEnabled:false,publicEnabled:true,
+    allowedUserIds:new Set(),portal,hmacKey:'fixture'},{
     authenticate:async()=>publicUser,checkRate:async()=>true,
     policyVersions:async()=>({terms:'1',emergency:'2',privacy:'3'}),
     register:async()=>{registered=true;return {patientId:id,carelinkId:'CL-TEST-AAAA'}},
@@ -82,7 +84,8 @@ Deno.test('public patient enrollment accepts any confirmed Auth identity and req
   assert.equal((await handler(post(input))).status,201)
   assert.equal(registered,true)
   const unconfirmed={...publicUser,phone_confirmed_at:null}
-  const denied=patientEnrollment({enabled:true,portal,hmacKey:'fixture'},{
+  const denied=patientEnrollment({controlledEnabled:false,publicEnabled:true,
+    allowedUserIds:new Set(),portal,hmacKey:'fixture'},{
     authenticate:async()=>unconfirmed,checkRate:async()=>true,
     policyVersions:async()=>({terms:'1',emergency:'2',privacy:'3'}),
     register:async()=>{throw Error('must not reach registration')},

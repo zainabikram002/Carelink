@@ -6,7 +6,8 @@
 - The signup link returns to `/signup/patient`; the callback tokens are removed from browser history and held only in the route-scoped in-memory Auth client.
 - The user must confirm email, then request and verify a phone-change SMS OTP. The Auth user must report both contacts confirmed and the submitted phone must equal the confirmed Auth phone.
 - Consent documents and personal enrollment details are collected only after phone verification. The client sends no password to the enrollment Edge Function.
-- A's `a-patient-enrollment` function remains the only public entry point. It keeps its global `CARELINK_PATIENT_ENROLLMENT_ENABLED` gate; when enabled it accepts any confirmed, non-anonymous Auth identity and still applies rate limiting, current consent policy, identity HMAC, adulthood checks, idempotency and B's atomic `b_complete_patient_registration` transaction.
+- A's `a-patient-enrollment` function remains the only enrollment entry point. The controlled gate (`CARELINK_PATIENT_ENROLLMENT_ENABLED`) admits only UUIDs in `CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST`; the separate `CARELINK_PUBLIC_PATIENT_ENROLLMENT_ENABLED` gate admits any otherwise eligible confirmed, non-anonymous Auth identity. Both default off. Requests still pass rate limiting, current consent policy, identity HMAC and adulthood checks, then B's atomic `b_complete_patient_registration` transaction.
+- B's transaction now independently requires a confirmed Auth phone matching the submitted phone before creating profile, patient, consents or patient role. It checks an identical committed request receipt first, so the original result remains retrievable on retry.
 - No patient role is created during Auth signup, email confirmation or phone confirmation. Only B's existing server transaction creates the patient and active patient role.
 
 ## Public gates
@@ -14,9 +15,9 @@
 Keep these disabled until all acceptance checks pass:
 
 - Portal build environment: `VITE_B_PUBLIC_PATIENT_REGISTRATION_ENABLED=false` (default).
-- Supabase Edge Function secret: `CARELINK_PATIENT_ENROLLMENT_ENABLED=false` (default).
+- Supabase Edge Function secrets: `CARELINK_PATIENT_ENROLLMENT_ENABLED=false`, `CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST=` (empty), and `CARELINK_PUBLIC_PATIENT_ENROLLMENT_ENABLED=false` (default).
 
-The Portal flag controls whether the signup screen is mounted. The Edge flag controls whether any enrollment request can reach policy/rate/transaction work. Enable both only for an explicitly reviewed acceptance window; turn both off again if acceptance fails. Do not configure an Auth service-role key in the browser.
+The Portal flag controls whether the signup screen is mounted. The controlled Edge flag only allows listed UUIDs. The distinct public Edge flag is required to admit general public identities; enabling the controlled flag alone never opens signup to all users. Keep both server flags and the Portal flag off until an explicitly reviewed acceptance window. Do not configure an Auth service-role key in the browser.
 
 ## Supabase owner configuration
 
@@ -45,6 +46,6 @@ The Supabase project owner then configures Edge Function secrets `CARELINK_SCAN_
 1. Keep both public patient gates off while confirming redirect, SMTP, SMS provider and scanner settings.
 2. Use a new fictional adult account: confirm the email, receive and verify the real SMS, submit all current consent boxes and the adult registration form, then verify exactly one patient and one active patient role, one private enrollment receipt, three consent rows and one `patient.registered` audit event.
 3. Repeat idempotently and verify no duplicate profile, patient, role, consent, receipt or audit mutation. Check duplicate identity, stale consent, wrong phone, unconfirmed email, unconfirmed phone, expired/wrong OTP, rate limit and minor rejection.
-4. Keep the Portal public gate off until the reviewed deploy is approved. Enable the server gate only during the authorized test window. If any check fails, set the Edge gate false first and keep the Portal gate false.
+4. Keep the Portal public gate off until the reviewed deploy is approved. Enable only the public Edge flag during the authorized test window; the controlled allowlist gate is separate. If any check fails, set the public Edge gate false first and keep the Portal gate false.
 
 No hosted configuration or deployment was changed by this branch.

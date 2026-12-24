@@ -5,7 +5,12 @@ const url = Deno.env.get('SUPABASE_URL') ?? ''
 const publicKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 const portal = Deno.env.get('CARELINK_PORTAL_ORIGIN') ?? ''
-const enabled = Deno.env.get('CARELINK_PATIENT_ENROLLMENT_ENABLED') === 'true'
+const controlledEnabled = Deno.env.get('CARELINK_PATIENT_ENROLLMENT_ENABLED') === 'true'
+const publicEnabled = Deno.env.get('CARELINK_PUBLIC_PATIENT_ENROLLMENT_ENABLED') === 'true'
+const allowlistEntries = (Deno.env.get('CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST') ?? '')
+  .split(',').map(value => value.trim()).filter(Boolean)
+const validAllowlist = allowlistEntries.every(value => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value))
+const allowedUserIds = new Set(validAllowlist ? allowlistEntries.map(value => value.toLowerCase()) : [])
 const hmacKey = Deno.env.get('CARELINK_IDENTITY_HMAC_KEY') ?? ''
 
 async function rpc(name: string, args: Record<string, unknown>) {
@@ -25,7 +30,7 @@ async function rpc(name: string, args: Record<string, unknown>) {
   return body
 }
 
-Deno.serve(patientEnrollment({ portal, enabled, hmacKey }, {
+Deno.serve(patientEnrollment({ portal, controlledEnabled, publicEnabled, allowedUserIds, hmacKey }, {
   async authenticate(token) {
     if (!url || !publicKey) return null
     const client = createClient(url, publicKey, { auth: { persistSession: false, autoRefreshToken: false } })
