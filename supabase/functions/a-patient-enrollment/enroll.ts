@@ -6,8 +6,8 @@ const errorCodes = new Set(['VALIDATION_FAILED','UNAUTHENTICATED','REGISTRATION_
   'ADULT_ENROLLMENT_REQUIRED','CONSENT_POLICY_UNAVAILABLE','CONSENT_POLICY_CHANGED',
   'RATE_LIMITED','REGISTRATION_UNAVAILABLE','IDEMPOTENCY_CONFLICT'])
 
-type Config = { portal: string; enabled: boolean; hmacKey: string; allowedUserIds: ReadonlySet<string>;
-  emailOnlyUserIds?: ReadonlySet<string> }
+type Config = { portal: string; controlledEnabled: boolean; publicEnabled: boolean;
+  allowedUserIds: ReadonlySet<string>; hmacKey: string }
 type User = { id: string; email: string; email_confirmed_at: string | null; phone: string | null;
   phone_confirmed_at: string | null; is_anonymous?: boolean }
 type Registration = {
@@ -48,12 +48,6 @@ export function normalizePatientIdentity(type: string, value: string): string | 
   return null
 }
 
-export function parsePatientEnrollmentAllowlist(value: string | undefined): ReadonlySet<string> {
-  const entries = (value ?? '').split(',').map(entry => entry.trim()).filter(Boolean)
-  if (entries.length === 0 || entries.some(entry => !uuid.test(entry))) return new Set()
-  return new Set(entries.map(entry => entry.toLowerCase()))
-}
-
 async function hmac(keyText: string, value: string): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(keyText),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
@@ -90,7 +84,7 @@ function mapError(code: string): string { return errorCodes.has(code) ? code : '
 export function patientEnrollment(config: Config, deps: Dependencies) {
   return async (request: Request) => {
     const origin = request.headers.get('origin')
-    if (!config.enabled || config.allowedUserIds.size === 0 || !config.portal ||
+    if ((!config.controlledEnabled && !config.publicEnabled) || !config.portal ||
         origin !== config.portal || !config.hmacKey) {
       return new Response(null, { status: 403 })
     }
@@ -130,14 +124,11 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
       if (!normalized) return reply(origin, 400, { code: 'VALIDATION_FAILED' })
       const user = await deps.authenticate(token)
       if (!user || !uuid.test(user.id)) return reply(origin, 401, { code: 'UNAUTHENTICATED' })
-      if (!config.allowedUserIds.has(user.id.toLowerCase())) {
-        return reply(origin, 403, { code: 'REGISTRATION_NOT_CONFIRMED' })
-      }
-      const emailOnly = config.emailOnlyUserIds?.has(user.id.toLowerCase()) === true
-      if (!user.email_confirmed_at || (!user.phone_confirmed_at && !emailOnly) || user.is_anonymous ||
+      const controlledAllowed = config.controlledEnabled && config.allowedUserIds.has(user.id.toLowerCase())
+      if (!config.publicEnabled && !controlledAllowed) return reply(origin, 403, { code: 'REGISTRATION_NOT_CONFIRMED' })
+      if (!user.email_confirmed_at || !user.phone_confirmed_at || user.is_anonymous ||
           typeof user.email!=='string' || !user.email.trim() ||
-          (user.phone_confirmed_at && user.phone !== body.phone) ||
-          (!user.phone_confirmed_at && user.phone !== null && user.phone !== '' && user.phone !== body.phone)) {
+          !user.phone || user.phone !== body.phone) {
         return reply(origin, 403, { code: 'REGISTRATION_NOT_CONFIRMED' })
       }
       if (!await deps.checkRate(user.id, requestId)) return reply(origin, 429, { code: 'RATE_LIMITED' })

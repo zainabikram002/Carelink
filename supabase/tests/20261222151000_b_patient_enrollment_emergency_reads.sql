@@ -65,6 +65,13 @@ begin
   assert exists(select from public.audit_logs where action='patient.registered' and entity_id=v_patient_id);
   assert exists(select from public.role_assignments where user_id=owner_id and role='patient' and status='active');
 
+  -- A committed receipt remains available for an identical retry even if the
+  -- Auth phone confirmation later changes. New registrations still fail closed.
+  update auth.users set phone_confirmed_at=null where id=owner_id;
+  assert (public.b_complete_patient_registration(owner_id,request_id,hash,'v1',fingerprint,registration,versions)->>'patientId')::uuid=v_patient_id,
+    'committed receipt remains retrievable after phone confirmation changes';
+  update auth.users set phone_confirmed_at=now() where id=owner_id;
+
   -- A different account with the same digest receives only the generic failure.
   begin
     perform public.b_complete_patient_registration(other_id,gen_random_uuid(),hash,'v1',fingerprint,
@@ -73,6 +80,7 @@ begin
   exception when sqlstate '22023' then assert sqlerrm='REGISTRATION_UNAVAILABLE'; end;
   assert not exists(select from public.profiles where id=other_id);
   assert not exists(select from public.patients where user_id=other_id);
+  assert not exists(select from public.role_assignments where user_id=other_id and role='patient');
 
 -- Minor, extra raw identity, stale policy versions and unconfirmed phone are rejected.
   begin
@@ -95,8 +103,10 @@ begin
     perform public.b_complete_patient_registration(other_id,gen_random_uuid(),decode(repeat('b',64),'hex'),'v1',fingerprint,
       registration||jsonb_build_object('phone','+923000000044','email','phase39-other@carelink.invalid'),versions);
     raise exception 'unconfirmed Auth phone accepted';
-  exception when sqlstate '22023' then assert sqlerrm='REGISTRATION_UNAVAILABLE'; end;
+  exception when sqlstate '22023' then assert sqlerrm='REGISTRATION_NOT_CONFIRMED'; end;
   assert not exists(select from public.profiles where id=other_id), 'all rejected attempts roll back B writes';
+  assert not exists(select from public.patients where user_id=other_id);
+  assert not exists(select from public.role_assignments where user_id=other_id and role='patient');
   begin
     perform public.b_complete_patient_registration(atomic_id,gen_random_uuid(),decode(repeat('e',64),'hex'),'v1',
       fingerprint,registration||jsonb_build_object('phone','+923000000046','email','phase39-atomic@carelink.invalid'),versions);
