@@ -96,7 +96,7 @@ test("enrollment sends only scoped fields and an opaque grant to completion",asy
     documents:{photo:new File(["a"],"a.png"),licence:new File(["b"],"b.pdf"),degree:new File(["c"],"c.pdf")}};
   const register=createDoctorRegistration({
     async stage(request){
-      assert.deepEqual(request,{registrationNumber:fields.registrationNumber,fullName:fields.fullName,phone:fields.phone,
+      assert.deepEqual(request,{registrationNumber:fields.registrationNumber,fullName:fields.fullName,
         qualification:fields.qualification,specialty:fields.specialty,yearsExperience:5,verificationConsent:true,workplace:"hospital",
         hospitalId:"h1",department:fields.department,documents:input.documents});
       assert.equal("password" in request,false);assert.equal("email" in request,false);
