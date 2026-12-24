@@ -650,3 +650,10 @@ Verification: 42/42 focused Vitest checks (8 files), TypeScript and changed-file
 ESLint, both configured synthetic production builds, and 4/4 artifact checks
 passed. Tests simulate native Auth responses; no live email, hosted database,
 feature gate, secrets, or deployment changed. No shared branch merged.
+
+### Hosted controlled patient enrollment — absent Auth phone representation
+
+- The Auth API may expose an absent phone as an empty string rather than null. The original enrollment handler incorrectly denied that representation even when email was confirmed and the exact UUID was in both controlled allowlists.
+- Treat only null and the empty string as absent for an unconfirmed Auth phone. The confirmed-email requirement, both UUID allowlists, matching of any nonempty Auth phone, confirmed-phone matching, rate limits, consent validation, and transactional registration remain unchanged.
+- Added a focused regression that reproduced the prior 403 and passed after the fix, including denial of unconfirmed email, mismatched phones, anonymous users and missing email-only exception.
+- No frontend, migration, global gate or hosted deployment changes. Live confirmation remains pending.

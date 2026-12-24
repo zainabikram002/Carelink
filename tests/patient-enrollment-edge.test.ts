@@ -80,6 +80,27 @@ test('email-only exception requires its exact UUID and leaves Auth phone unconfi
   expect(otherIdentity.register).not.toHaveBeenCalled()
 })
 
+test('accepts the Auth API empty-string phone representation only for the scoped email-only identity',async()=>{
+  const config={portal,enabled:true,hmacKey:'fixture',allowedUserIds,emailOnlyUserIds:new Set([user.id])}
+  const emptyPhone={...user,phone:'',phone_confirmed_at:null}
+  const allowed=deps({authenticate:async()=>emptyPhone})
+  expect((await patientEnrollment(config,allowed)(request())).status).toBe(201)
+  expect(allowed.register).toHaveBeenCalledTimes(1)
+  for (const deniedUser of [
+    {...emptyPhone,email_confirmed_at:null},
+    {...emptyPhone,phone:'+923001111111'},
+    {...emptyPhone,phone_confirmed_at:user.phone_confirmed_at},
+    {...emptyPhone,is_anonymous:true},
+  ]) {
+    const denied=deps({authenticate:async()=>deniedUser})
+    expect((await patientEnrollment(config,denied)(request())).status).toBe(403)
+    expect(denied.register).not.toHaveBeenCalled()
+  }
+  const denied=deps({authenticate:async()=>emptyPhone})
+  expect((await patientEnrollment({...config,emailOnlyUserIds:new Set()},denied)(request())).status).toBe(403)
+  expect(denied.register).not.toHaveBeenCalled()
+})
+
 test('fails closed for unconfirmed Auth, mismatched phone, minor and missing policy',async()=>{
   const unconfirmed=deps({authenticate:vi.fn(async()=>({...user,phone_confirmed_at:null}))})
   expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},unconfirmed)(request())).status).toBe(403)
