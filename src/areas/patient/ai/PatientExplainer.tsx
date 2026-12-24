@@ -6,6 +6,7 @@ import { limitation, taskForRecord, type PatientInsight, type PatientTask, type 
 import type { LaboratoryExplanationRow } from './lab'
 import { friendlyComparison, type ResultTone } from './presentation'
 import { explainSelectedRecord } from './reader'
+import { PdfLabReview } from './PdfLabReview'
 import { organizationLabel } from '../../ai-insights/client'
 import './insights.css'
 
@@ -49,8 +50,10 @@ function OriginalLabValues({ rows }: { rows: LaboratoryExplanationRow[] }) {
   </article>)}</div>
 }
 
-function LabResultCard({ row }: { row: LaboratoryExplanationRow }) {
-  const comparison = friendlyComparison(row)
+function LabResultCard({ row, reviewedPdf = false }: { row: LaboratoryExplanationRow; reviewedPdf?: boolean }) {
+  const comparison = reviewedPdf && row.comparison === 'Cannot determine' && row.originalFlag !== 'Not supplied'
+    ? { label: 'Laboratory-reported flag', tone: 'unknown' as const, message: 'The flag is copied from the reviewed report. Its reference interval was not independently interpreted.' }
+    : friendlyComparison(row)
   const StatusIcon = resultIcons[comparison.tone]
   return <article className={`ai-result-card ai-result-${comparison.tone}`}>
     <div className="ai-result-top">
@@ -61,7 +64,7 @@ function LabResultCard({ row }: { row: LaboratoryExplanationRow }) {
     <div className="ai-result-description">
       {row.educational ? <><p>{row.educational.text}</p><a className="ai-learn-link" href={row.educational.url} target="_blank" rel="noreferrer" aria-label={`About ${row.test}`}>About this test <ArrowUpRight size={13} aria-hidden="true"/></a></> : <p>See your original laboratory report for more information about this test.</p>}
     </div>
-    <div className="ai-result-meaning"><h5>What your result says</h5><p>{comparison.message}</p></div>
+    <div className="ai-result-meaning"><h5>What your result says</h5>{reviewedPdf && row.originalFlag !== 'Not supplied' && <p>Flag copied from the reviewed report: {row.originalFlag}</p>}<p>{comparison.message}</p></div>
   </article>
 }
 
@@ -71,7 +74,7 @@ function testChoiceLabel(test: string) {
   return test
 }
 
-function LabExplanation({ result }: { result: Extract<PatientInsight, { task: 'patient_lab_explanation' }> }) {
+function LabExplanation({ result, reviewedPdf = false }: { result: Extract<PatientInsight, { task: 'patient_lab_explanation' }>; reviewedPdf?: boolean }) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const shouldFocus = useRef(false)
@@ -95,7 +98,7 @@ function LabExplanation({ result }: { result: Extract<PatientInsight, { task: 'p
       <h3 ref={heading} tabIndex={-1} className="ai-section-heading">{selected ? 'Your test, explained' : 'What would you like to understand?'}</h3>
       {selected ? <div key={selectedIndex}>
         <p className="ai-section-intro">Here’s what this test checks and what the recorded result means.</p>
-        <LabResultCard row={selected}/>
+        <LabResultCard row={selected} reviewedPdf={reviewedPdf}/>
         <div className="ai-interpretation-note"><Info size={18} aria-hidden="true"/><p>A result outside the lab’s range does not, by itself, tell you whether you have a health condition. Your clinician can interpret your report with the rest of your medical history.</p></div>
         <Disclosure title="View original report values" description="See only this test’s exact result, unit, range and flag.">
           <OriginalLabValues rows={[selected]}/>
@@ -162,8 +165,8 @@ function MedicationExplanation({ result }: { result: Extract<PatientInsight, { t
   </section>
 }
 
-function ExplanationBody({ result }: { result: PatientInsight }) {
-  if (result.task === 'patient_lab_explanation') return <LabExplanation result={result}/>
+function ExplanationBody({ result, reviewedPdf = false }: { result: PatientInsight; reviewedPdf?: boolean }) {
+  if (result.task === 'patient_lab_explanation') return <LabExplanation result={result} reviewedPdf={reviewedPdf}/>
   if (result.task === 'patient_consultation_explanation') return <ConsultationExplanation result={result}/>
   return <MedicationExplanation result={result}/>
 }
@@ -179,7 +182,7 @@ function SourceCard({ source }: { source: PatientInsight['source'] }) {
 /** Timeline action for a patient record in development mock mode. Loads an authorized record on demand. */
 export function PatientExplainer({ record, onViewOriginalRecord }: { record: Pick<TimelineItem, 'id' | 'title' | 'recordType' | 'recordSource'>; onViewOriginalRecord: () => void }) {
   const task = taskForRecord(record)
-  const [state, setState] = useState<{ status: 'closed' | 'loading' | 'error' } | { status: 'ready'; insight: Awaited<ReturnType<typeof explainSelectedRecord>> }>({ status: 'closed' })
+  const [state, setState] = useState<{ status: 'closed' | 'loading' | 'error' } | { status: 'ready'; insight: Awaited<ReturnType<typeof explainSelectedRecord>>; reviewedPdf?: boolean }>({ status: 'closed' })
   const generation = useRef(0)
   const recordDescriptionId = useId()
   const panelId = useId()
@@ -212,8 +215,13 @@ export function PatientExplainer({ record, onViewOriginalRecord }: { record: Pic
       <div className="ai-dialog-body" tabIndex={0} role="region" aria-label="Explanation content">
         {state.status === 'loading' && <div className="ai-loading" role="status"><span className="ai-spinner" aria-hidden="true"/><p>Checking your record and preparing the explanation…</p></div>}
         {state.status === 'error' && <div role="alert" className="ai-notice"><Info size={19} aria-hidden="true"/><div><p>This explanation is unavailable. Your original medical record is unchanged.</p><button type="button" className="b-button b-button-secondary mt-3" onClick={() => void open()}>Try again</button></div></div>}
-        {state.status === 'ready' && <><SourceCard source={state.insight.source}/><p className="ai-source-text" role="status">{organizationLabel(state.insight.organizationSource)}</p><ExplanationBody result={state.insight}/></>}
-        <p className="ai-limitation"><Info size={19} aria-hidden="true"/>{limitation}</p>
+        {state.status === 'ready' && <><SourceCard source={state.insight.source}/>
+          {state.reviewedPdf && <p role="status" className="ai-notice">Patient-confirmed PDF transcription for this explanation only. It is not a new laboratory-verified record.</p>}
+          <p className="ai-source-text" role="status">{state.insight.task === 'patient_lab_explanation' && state.insight.rows.length === 0 ? 'No structured test results were recorded.' : organizationLabel(state.insight.organizationSource)}</p>
+          <ExplanationBody result={state.insight} reviewedPdf={state.reviewedPdf}/>
+          {record.recordType === 'lab' && state.insight.task === 'patient_lab_explanation' && state.insight.rows.length === 0 && <PdfLabReview recordId={record.id} onReviewed={insight => setState({ status: 'ready', insight, reviewedPdf: true })}/>}
+        </>}
+        <p className="ai-limitation"><Info size={19} aria-hidden="true"/>{state.status === 'ready' && state.reviewedPdf ? 'This explanation uses your confirmed transcription of the report. It does not provide a diagnosis or replace your doctor’s instructions.' : limitation}</p>
       </div>
       <div className="ai-dialog-footer">
         <p>No medical records sent to the provider.</p>
