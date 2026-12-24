@@ -9,6 +9,7 @@ export type PreEnrollmentPhoneAuthErrorCode =
   | 'otp_invalid'
   | 'phone_not_confirmed'
   | 'not_signed_in'
+  | 'session_cleanup_failed'
 
 export class PreEnrollmentPhoneAuthError extends Error {
   constructor(readonly code: PreEnrollmentPhoneAuthErrorCode) {
@@ -21,6 +22,11 @@ export type PreEnrollmentPhoneAuth = ReturnType<typeof supabasePreEnrollmentPhon
 const e164 = /^\+[1-9]\d{7,14}$/
 
 export function supabasePreEnrollmentPhoneAuth(client: GetClient) {
+  async function clearTemporarySession(auth = client().auth) {
+    const { error } = await auth.signOut({ scope: 'local' })
+    if (error) throw new PreEnrollmentPhoneAuthError('session_cleanup_failed')
+  }
+
   async function signedInUser() {
     const { data, error } = await client().auth.getUser()
     if (error || !data.user || data.user.is_anonymous) {
@@ -35,26 +41,29 @@ export function supabasePreEnrollmentPhoneAuth(client: GetClient) {
   return {
     async signIn(email: string, password: string) {
       const auth = client().auth
-      await auth.signOut({ scope: 'local' })
+      await clearTemporarySession(auth)
       const { data, error } = await auth.signInWithPassword({ email: email.trim(), password })
       if (error || !data.user || data.user.is_anonymous) {
-        await auth.signOut({ scope: 'local' })
+        await clearTemporarySession(auth)
         throw new PreEnrollmentPhoneAuthError('sign_in_failed')
       }
       if (!data.user.email_confirmed_at) {
-        await auth.signOut({ scope: 'local' })
+        await clearTemporarySession(auth)
         throw new PreEnrollmentPhoneAuthError('email_unconfirmed')
       }
-      return {
-        phoneConfirmed: Boolean(data.user.phone && data.user.phone_confirmed_at),
-      }
+      const phoneConfirmed = Boolean(data.user.phone && data.user.phone_confirmed_at)
+      if (phoneConfirmed) await clearTemporarySession(auth)
+      return { phoneConfirmed }
     },
 
     async requestPhoneChange(phone: string) {
       const normalizedPhone = phone.trim()
       if (!e164.test(normalizedPhone)) throw new PreEnrollmentPhoneAuthError('phone_invalid')
       const user = await signedInUser()
-      if (user.phone === normalizedPhone && user.phone_confirmed_at) return 'already_verified' as const
+      if (user.phone === normalizedPhone && user.phone_confirmed_at) {
+        await clearTemporarySession()
+        return 'already_verified' as const
+      }
 
       const { data, error } = await client().auth.updateUser({ phone: normalizedPhone })
       if (error || !data.user) throw new PreEnrollmentPhoneAuthError('phone_send_failed')
@@ -62,7 +71,7 @@ export function supabasePreEnrollmentPhoneAuth(client: GetClient) {
       // With phone confirmations disabled, Supabase can apply a phone update
       // immediately. Never represent that result as OTP verification.
       if (data.user.phone === normalizedPhone && data.user.phone_confirmed_at) {
-        await client().auth.signOut({ scope: 'local' })
+        await clearTemporarySession()
         throw new PreEnrollmentPhoneAuthError('phone_confirmation_required')
       }
       return 'code_sent' as const
@@ -83,15 +92,15 @@ export function supabasePreEnrollmentPhoneAuth(client: GetClient) {
 
       const user = await signedInUser()
       if (user.phone !== normalizedPhone || !user.phone_confirmed_at) {
-        await client().auth.signOut({ scope: 'local' })
+        await clearTemporarySession()
         throw new PreEnrollmentPhoneAuthError('phone_not_confirmed')
       }
-      await client().auth.signOut({ scope: 'local' })
+      await clearTemporarySession()
       return true
     },
 
     async signOut() {
-      await client().auth.signOut({ scope: 'local' })
+      await clearTemporarySession()
     },
   }
 }

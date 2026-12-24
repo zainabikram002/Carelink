@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { preEnrollmentPhoneAuth } from '../data'
 import { PreEnrollmentPhoneAuthError } from '../data/supabase/pre-enrollment-phone'
 
@@ -16,10 +16,12 @@ function messageFor(error: unknown) {
     case 'phone_not_confirmed': return 'Supabase did not confirm this phone number. Do not continue to enrollment.'
     case 'not_signed_in': return 'Your temporary verification session ended. Sign in again.'
     case 'sign_in_failed': return 'Email or password is incorrect.'
+    case 'session_cleanup_failed': return 'The temporary verification session could not be cleared. Retry sign out before leaving this screen.'
   }
 }
 
 export function PreEnrollmentPhoneVerification() {
+  const navigate = useNavigate()
   const [step, setStep] = useState<Step>('sign-in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -28,6 +30,10 @@ export function PreEnrollmentPhoneVerification() {
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => () => {
+    if (preEnrollmentPhoneAuth) void preEnrollmentPhoneAuth.signOut().catch(() => undefined)
+  }, [])
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -84,6 +90,17 @@ export function PreEnrollmentPhoneVerification() {
     await preEnrollmentPhoneAuth?.signOut()
     setPassword(''); setCode(''); setError(''); setStatus('')
     setStep('sign-in')
+  }
+
+  async function returnToPortalSignIn() {
+    if (!preEnrollmentPhoneAuth) { navigate('/signin'); return }
+    setBusy(true); setError(''); setStatus('')
+    try {
+      await preEnrollmentPhoneAuth.signOut()
+      navigate('/signin')
+    } catch (cause) {
+      setError(messageFor(cause))
+    } finally { setBusy(false) }
   }
 
   return <main className="px-5 pb-10 pt-5 sm:pt-10">
@@ -149,7 +166,10 @@ export function PreEnrollmentPhoneVerification() {
       {error && <p className="mt-3 text-sm text-danger" role="alert">{error}</p>}
       {status && step !== 'complete' && <p className="mt-3 rounded-control bg-ice p-3 text-sm" role="status">{status}</p>}
       <p className="mt-5 border-t border-line pt-4 text-sm text-slate-600">
-        <Link className="font-semibold underline" to="/signin">Return to Portal sign in</Link>
+        <Link className="font-semibold underline" to="/signin" onClick={event => {
+          event.preventDefault()
+          void returnToPortalSignIn()
+        }}>Return to Portal sign in</Link>
       </p>
     </section>
   </main>
