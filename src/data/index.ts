@@ -36,6 +36,9 @@ export const api: Api = workspace?.api ?? live!.api
 export const preEnrollmentPhoneAuth = site === 'portal' && data.mode === 'supabase' && data.configured
   ? live?.preEnrollmentPhoneAuth
   : undefined
+export const createControlledPatientEnrollment = site === 'portal' && data.mode === 'supabase' && data.configured
+  ? live?.createControlledPatientEnrollment
+  : undefined
 export const watchLoginRemoval = live?.watchLoginRemoval
 // Login activity never renews a doctor's separate patient-access session.
 export const refreshLogin = async () => demo ? demo.touch() : live!.refreshLogin()
@@ -47,6 +50,7 @@ export const readChartRevision = live?.readChartRevision
 export const clinicalRpc = live?.clinicalRpc
 export const aiPresentationOrder = site === 'portal' && import.meta.env.VITE_CARELINK_AI_HOSTED_ENABLED === 'true' && data.configured ? live?.aiPresentationOrder : undefined
 export const doctorReportTransport = site === 'portal' ? live?.doctorReportTransport : undefined
+export type { ControlledPatientEnrollment } from './supabase/controlled-patient-enrollment'
 export type { GetClient } from './supabase/client'
 export const bookingRpc = live?.bookingRpc
 export const completeDoctorEnrollment = site === 'portal' ? live?.doctorEnrollment?.complete : undefined

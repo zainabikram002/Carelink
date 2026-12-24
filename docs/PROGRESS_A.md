@@ -628,3 +628,25 @@ needs the controlled Auth rehearsal. AI and doctor gates remain separate.
 - Amina's verified Auth UUID was not supplied in the reviewed materials. The allowlist remains empty by default. No hosted secrets or function were changed; hosted activation remains disabled.
 - Focused Edge tests: 8/8 passed. Changed-file ESLint passed. `tsc --noEmit` passed after reinstalling dependencies from the committed lockfile with lifecycle scripts disabled; the earlier `pdfjs-dist` errors came from the incomplete local install.
 - Deployed the restricted Edge handler to production as version 7 with JWT verification enabled. The global activation secret remains false and the server allowlist secret is unset, so the hosted handler denies all enrollment identities. An unauthenticated hosted request returned HTTP 401 at the JWT gateway. Amina's allowed-ID case has only local unit coverage until her verified Auth UUID is provided; no authenticated hosted allowlist case was run.
+
+## Hosted controlled patient recovery correction (review only)
+
+Based on integrated PR #17 commit 7af5f7c3937b3ec6b07325a61cc8b408d327143d.
+The Portal Create account route now offers native Supabase email recovery or
+independent password sign-in for the configured fictional patient identity.
+The isolated in-memory Auth client verifies the exact UUID and confirmed email,
+retains the enrollment session through consent and the existing Edge RPC, and
+clears it on completion or route exit. Normal role login, phone verification,
+Admin, the Edge Function, migrations, and all server gates are unchanged.
+
+Before hosted testing, authorize the exact recovery redirect
+https://carelink-portal.netlify.app/signup/patient in Supabase Auth URL
+Configuration, retain the existing production Portal settings, and deploy the
+reviewed Portal only. Use a newly sent native recovery link; the invite link is
+not reused. Email delivery and the live recovery/registration transaction must
+still be verified. Keep enrollment closed until the bounded approved test window.
+
+Verification: 42/42 focused Vitest checks (8 files), TypeScript and changed-file
+ESLint, both configured synthetic production builds, and 4/4 artifact checks
+passed. Tests simulate native Auth responses; no live email, hosted database,
+feature gate, secrets, or deployment changed. No shared branch merged.

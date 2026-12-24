@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import type { Contact, PatientRegistration } from '../../contract/types'
 import { ApiError } from '../../contract/errors'
 import { AdapterPendingError } from '../../data/pending'
-import { continuePatientEnrollment, getPatientEnrollmentIdentity, type AdultPatientEnrollment } from '../../data'
+import { createControlledPatientEnrollment, type AdultPatientEnrollment, type ControlledPatientEnrollment } from '../../data'
+import { hasAuthFragment } from '../../data/controlled-recovery-url'
+import { ControlledEnrollmentAccess } from './ControlledEnrollmentAccess'
 import { isPatientMockMode, patientService } from './service'
 import { localDateInputValue } from './validation'
 import { patientConsentDocuments, patientConsentVersions } from './consent-policy'
@@ -58,6 +60,22 @@ function ConsentDocuments({ values, onChange }: {
 }
 
 export function PatientRegistration() {
+  const mockMode = isPatientMockMode()
+  const [enrollment] = useState(() => !mockMode && controlledEnrollmentUserId &&
+    isControlledPatientEnrollmentUser(controlledEnrollmentUserId, controlledEnrollmentUserId)
+    ? createControlledPatientEnrollment?.(controlledEnrollmentUserId) : undefined)
+  useEffect(() => {
+    if (!enrollment && hasAuthFragment(window.location.hash)) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    }
+  }, [enrollment])
+  if (enrollment) return <ControlledEnrollmentAccess enrollment={enrollment}>
+    {verified => <PatientRegistrationForm enrollment={verified} />}
+  </ControlledEnrollmentAccess>
+  return <PatientRegistrationForm />
+}
+
+function PatientRegistrationForm({ enrollment }: { enrollment?: ControlledPatientEnrollment }) {
   const requestId = useRef<string | null>(null)
   const [values, setValues] = useState<PatientRegistrationValues>(initial)
   const [errors, setErrors] = useState<string[]>([])
@@ -65,18 +83,9 @@ export function PatientRegistration() {
   const [carelinkId, setCarelinkId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const mockMode = isPatientMockMode()
-  const [controlledUserAllowed, setControlledUserAllowed] = useState(false)
+  const [controlledUserAllowed, setControlledUserAllowed] = useState(Boolean(enrollment))
   const liveEnrollmentEnabled = mockMode || controlledUserAllowed
   const minor = isMinorOn(values.dateOfBirth)
-
-  useEffect(() => {
-    let active = true
-    if (mockMode || !controlledEnrollmentUserId || !getPatientEnrollmentIdentity) return () => { active = false }
-    void getPatientEnrollmentIdentity().then(userId => {
-      if (active) setControlledUserAllowed(isControlledPatientEnrollmentUser(controlledEnrollmentUserId, userId))
-    })
-    return () => { active = false }
-  }, [mockMode])
 
   function updateValue<K extends keyof PatientRegistrationValues>(key: K, value: PatientRegistrationValues[K]) {
     const next = { ...values, [key]: value }
@@ -112,7 +121,7 @@ export function PatientRegistration() {
     setSubmitting(true)
     try {
       if (!mockMode) {
-        const currentUserId = await getPatientEnrollmentIdentity?.() ?? null
+        const currentUserId = await enrollment?.getIdentity() ?? null
         if (!isControlledPatientEnrollmentUser(controlledEnrollmentUserId, currentUserId)) {
           setControlledUserAllowed(false)
           setFailure(enrollmentMessages.REGISTRATION_UNAVAILABLE)
@@ -129,7 +138,7 @@ export function PatientRegistration() {
       } else {
         const gender = genderValues[registrationFields.gender]
         const identityType = registrationFields.identityType
-        if (!gender || !continuePatientEnrollment) {
+        if (!gender || !enrollment) {
           setFailure(enrollmentMessages.REGISTRATION_UNAVAILABLE)
           return
         }
@@ -138,7 +147,7 @@ export function PatientRegistration() {
           return
         }
         requestId.current ??= crypto.randomUUID()
-        const created = await continuePatientEnrollment(requestId.current, {
+        const created = await enrollment.enroll(requestId.current, {
           ...registrationFields, gender, identityType, consentVersions: patientConsentVersions,
         })
         if ('code' in created) {

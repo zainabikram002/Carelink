@@ -14,6 +14,7 @@ export function createAdminWorkspace(url?: string, anonKey?: string) {
     ...core,
     api,
     preEnrollmentPhoneAuth: undefined,
+    createControlledPatientEnrollment: undefined,
     doctorEnrollment: undefined,
     continuePatientEnrollment: undefined,
     getPatientEnrollmentIdentity: undefined,
