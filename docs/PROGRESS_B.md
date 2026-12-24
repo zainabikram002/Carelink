@@ -468,3 +468,10 @@ All 40 public tables had RLS enabled. Supabase Auth and Storage metadata
 were simulated locally. No actual file transfer or hosted deployment.
 Ready for PR review. Require review of shared exports, migration history
 and C draft promotion before any shared deployment.
+
+### Hosted patient dashboard — connect existing read adapters
+
+- Fixed the production Overview route: `api.patient.getOverview` was still the pending implementation despite the protected profile, health, lab inbox, clinical medication, booking, activity and notification reads already being wired.
+- Composed the existing signed-in, patient-scoped endpoints without adding a migration, modifying permissions or using fictional fallback values. Upcoming appointments and pending reports are scoped to the returned patient ID.
+- An independently authorized profile read keeps the CareLink ID available if another overview dependency fails, while explicitly showing that the remaining data could not be loaded.
+- Focused adapter and service tests passed (30/30); hosted verification is pending after Portal-only deployment.

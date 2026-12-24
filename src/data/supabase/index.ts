@@ -1,10 +1,12 @@
+import { createPatientOverview } from './b-patient-overview'
+import { createBookingBackend } from '../../areas/booking/backend/rpc'
 import { readChartRevision, watchChartSignals } from './chart-signals'
 import { pendingD } from '../pending'
 import type { Api } from '../../contract/api'
 import type { Site } from '../../contract/enums'
 import { supabaseA } from './a'
 import { readPatientAccessActivity } from './a-patient-activity'
-import { supabaseB } from './b'
+import { supabaseB, type SupabaseBWithRecordAttachments } from './b'
 import { clinicalTransport, supabaseC } from './c'
 import { supabaseD, adminQueue, directory, watchEmergencies } from './d'
 import { clientFor, watchLoginRemoval } from './client'
@@ -14,10 +16,13 @@ import { clientFor, watchLoginRemoval } from './client'
 export function createSupabaseWorkspace(site: Site, url?: string, anonKey?: string) {
   const client = clientFor(site, url, anonKey)
   const core = supabaseA(client, site)
-  const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
+  const b = supabaseB(client)
+  const api: Api = { ...core.api, ...b, ...supabaseC(client), ...supabaseD(client) }
   if (site !== 'admin') {
     api.admin = { ...pendingD.admin }
     api.patient.getAccessActivity = readPatientAccessActivity(client)
+    const incoming = (b.patient as SupabaseBWithRecordAttachments['patient']).listIncomingReports
+    if (incoming) api.patient.getOverview = createPatientOverview(api, incoming, createBookingBackend(core.bookingRpc))
   }
   return { ...core, api, watchChartSignals: site === 'portal' ? watchChartSignals(client) : undefined,
     readChartRevision: site === 'portal' ? readChartRevision(client) : undefined,

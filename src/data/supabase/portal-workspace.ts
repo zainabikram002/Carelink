@@ -1,3 +1,5 @@
+import { createPatientOverview } from './b-patient-overview'
+import { createBookingBackend } from '../../areas/booking/backend/rpc'
 import { controlledPatientEnrollment } from './controlled-patient-enrollment'
 import { patientContinuation, patientEnrollmentIdentity } from './a-patient-continuation'
 import type { Api } from '../../contract/api'
@@ -8,7 +10,7 @@ import { supabaseDoctorEnrollment } from './a-enrollment'
 import { readChartRevision, watchChartSignals } from './chart-signals'
 import { clientFor, controlledPatientAuthClientFor, preEnrollmentAuthClientFor, watchLoginRemoval } from './client'
 import { supabasePreEnrollmentPhoneAuth } from './pre-enrollment-phone'
-import { supabaseB } from './b'
+import { supabaseB, type SupabaseBWithRecordAttachments } from './b'
 import { createSupabaseBEmergencyReads } from './b-emergency'
 import { clinicalTransport, supabaseC } from './c'
 import { supabaseD } from './d'
@@ -18,9 +20,12 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
   const site = 'portal' as const
   const client = clientFor(site, url, anonKey)
   const core = supabaseA(client, site)
-  const api: Api = { ...core.api, ...supabaseB(client), ...supabaseC(client), ...supabaseD(client) }
+  const b = supabaseB(client)
+  const api: Api = { ...core.api, ...b, ...supabaseC(client), ...supabaseD(client) }
   api.admin = { ...pendingD.admin }
   api.patient.getAccessActivity = readPatientAccessActivity(client)
+  const incoming = (b.patient as SupabaseBWithRecordAttachments['patient']).listIncomingReports
+  if (incoming) api.patient.getOverview = createPatientOverview(api, incoming, createBookingBackend(core.bookingRpc))
   const enrollment = supabaseDoctorEnrollment(client, site)
   return {
     ...core,
