@@ -27,7 +27,7 @@ export function createPortalWorkspace(url?: string, anonKey?: string) {
     preEnrollmentPhoneAuth: supabasePreEnrollmentPhoneAuth(preEnrollmentAuthClientFor(url, anonKey)),
     doctorEnrollment: { ...enrollment, getContext: enrollment.continueConfirmed },
     continuePatientEnrollment: patientContinuation(client, site, import.meta.env.VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID),
-    getPatientEnrollmentIdentity: patientEnrollmentIdentity(client, site),
+    getPatientEnrollmentIdentity: patientEnrollmentIdentity(client, site, import.meta.env.VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID),
     emergencyReads: createSupabaseBEmergencyReads(client),
     watchChartSignals: watchChartSignals(client),
     readChartRevision: readChartRevision(client),

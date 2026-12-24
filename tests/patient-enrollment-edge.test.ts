@@ -60,6 +60,26 @@ test('derives confirmed owner/email/phone, versions, hashes and returns only reg
   expect(response.headers.get('cache-control')).toBe('no-store')
 })
 
+test('email-only exception requires its exact UUID and leaves Auth phone unconfirmed',async()=>{
+  const emailOnlyUser={...user,phone_confirmed_at:null}
+  const d=deps({authenticate:vi.fn(async()=>emailOnlyUser)})
+  const allowlisted=patientEnrollment({portal,enabled:true,hmacKey:'fixture',allowedUserIds,
+    emailOnlyUserIds:new Set([user.id])},d)
+  expect((await allowlisted(request())).status).toBe(201)
+  expect(vi.mocked(d.register).mock.calls[0]![0].registration.phone).toBe(user.phone)
+  expect(emailOnlyUser.phone_confirmed_at).toBeNull()
+  const denied=deps({authenticate:vi.fn(async()=>emailOnlyUser)})
+  const noException=patientEnrollment({portal,enabled:true,hmacKey:'fixture',allowedUserIds,
+    emailOnlyUserIds:new Set()},denied)
+  expect((await noException(request())).status).toBe(403)
+  expect(denied.register).not.toHaveBeenCalled()
+  const otherIdentity=deps({authenticate:vi.fn(async()=>({...emailOnlyUser,id:'00000000-0000-4000-8000-000000000003'}))})
+  const wrongId=patientEnrollment({portal,enabled:true,hmacKey:'fixture',allowedUserIds:new Set([user.id,
+    '00000000-0000-4000-8000-000000000003']),emailOnlyUserIds:new Set([user.id])},otherIdentity)
+  expect((await wrongId(request())).status).toBe(403)
+  expect(otherIdentity.register).not.toHaveBeenCalled()
+})
+
 test('fails closed for unconfirmed Auth, mismatched phone, minor and missing policy',async()=>{
   const unconfirmed=deps({authenticate:vi.fn(async()=>({...user,phone_confirmed_at:null}))})
   expect((await patientEnrollment({portal,enabled:true,hmacKey:'secret',allowedUserIds},unconfirmed)(request())).status).toBe(403)

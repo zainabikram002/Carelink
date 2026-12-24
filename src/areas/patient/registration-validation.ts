@@ -18,7 +18,7 @@ export function patientRegistrationSchema(today = localDateInputValue(), require
     gender: z.string().min(1, 'Choose a gender option.'),
     identityType: z.enum(['cnic', 'b_form', 'passport']),
     identityNumber: z.string().trim().min(1, 'Enter your identity number.'),
-    phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, 'Enter the confirmed phone number in E.164 format.'),
+    phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, 'Enter the Auth phone in E.164 format. An unverified number will not enable phone-based features.'),
     email: requireCredentials ? z.email('Enter a valid email address.') : z.string().default(''),
     password: requireCredentials ? z.string().min(10, 'Password must contain at least 10 characters.') : z.string().default(''),
     address: z.string().trim().min(4, 'Enter your address.'),

@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { patientEnrollment, registrationArguments } from '../functions/a-patient-enrollment/enroll.ts'
 
 // Disposable bootstrap only. Exercise the production handler and bytea wire
-// mapping with named PostgreSQL parameters and a synthetic confirmed bearer.
+// mapping with a confirmed email and explicitly allowlisted unconfirmed phone.
 export async function checkPatientRegistration(db) {
   const portal = 'https://portal.invalid'
   const key = randomUUID()
   const owner = { id: randomUUID(), email: 'edge@carelink.invalid', phone: '+923000000057',
-    email_confirmed_at: '2026-12-22', phone_confirmed_at: '2026-12-22' }
+    email_confirmed_at: '2026-12-22', phone_confirmed_at: null }
   const body = { fullName: ' Example Adult ', gender: 'Female', dateOfBirth: '1990-01-01',
     identityType: 'cnic', identityNumber: '12345-1234567-1', phone: owner.phone, address: 'Example address',
     emergencyContact: { name: 'Example Contact', relation: 'Sibling', phone: '+923000000058' },
@@ -16,7 +16,8 @@ export async function checkPatientRegistration(db) {
     consentVersions: { terms: 'v1', privacy: 'v1', emergency: 'v1' } }
   const scalar = async (sql, params) => (await db.query(sql, params)).rows[0].result
   let failure
-  const handle = patientEnrollment({ enabled: true, portal, hmacKey: 'local-fixture', allowedUserIds: new Set([owner.id]) }, {
+  const emailOnlyUserIds = new Set([owner.id])
+  const handle = patientEnrollment({ enabled: true, portal, hmacKey: 'local-fixture', allowedUserIds: new Set([owner.id]), emailOnlyUserIds }, {
     authenticate: async () => owner,
     checkRate: (id, request) => scalar('select public.a_check_patient_enrollment_rate($1,$2) result', [id,request]),
     policyVersions: dob => scalar("select public.a_patient_enrollment_context($1)->'policyVersions' result", [dob]),
@@ -56,7 +57,7 @@ export async function checkPatientRegistration(db) {
     const publisher = randomUUID()
     await db.query("insert into auth.users(id,email) values($1,'policy@carelink.invalid')", [publisher])
     await db.query("insert into public.profiles(id,email,full_name) values($1,'policy@carelink.invalid','Publisher')", [publisher])
-    await db.query('insert into auth.users(id,email,phone,email_confirmed_at,phone_confirmed_at) values($1,$2,$3,now(),now())',
+    await db.query('insert into auth.users(id,email,phone,email_confirmed_at,phone_confirmed_at) values($1,$2,$3,now(),null)',
       [owner.id,owner.email,owner.phone])
     assert.deepEqual(await submit(), {code:'CONSENT_POLICY_UNAVAILABLE'})
     await db.query(`insert into carelink_private.a_enrollment_policy_versions(policy_type,version,content_sha256,created_by)
@@ -94,6 +95,9 @@ export async function checkPatientRegistration(db) {
     assert.equal(await scalar("select count(*)::int result from public.consents where user_id=$1 and version='v1'",[owner.id]),3)
     assert.equal(await scalar("select count(*)::int result from public.role_assignments where user_id=$1 and role='patient' and status='active'",[owner.id]),1)
     assert.equal(await scalar("select count(*)::int result from public.audit_logs where entity_id=$1 and action='patient.registered'",[receipt.patientId]),1)
+    assert.equal(await scalar("select exists(select from public.audit_logs where entity_id=$1 and action='patient.registered' and metadata->>'authPhoneConfirmed'='false') result",[receipt.patientId]),true)
+    emailOnlyUserIds.clear()
+    assert.deepEqual(await submit({},randomUUID()), {code:'REGISTRATION_NOT_CONFIRMED'})
     await db.query("update public.profiles set account_status='suspended' where id=$1",[owner.id])
     assert.deepEqual(await submit(), {code:'REGISTRATION_UNAVAILABLE'})
     const other = randomUUID()
