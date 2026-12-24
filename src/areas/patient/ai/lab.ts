@@ -54,7 +54,7 @@ const terms: ReadonlyArray<{ names: string[]; text: string; url: string }> = [
   { names: ['total cholesterol', 'cholesterol', 'hdl', 'hdl cholesterol', 'ldl', 'ldl cholesterol', 'triglycerides'], text: 'Checks the amount of this type of fat in your blood.', url: 'https://medlineplus.gov/lab-tests/cholesterol-levels/' },
   { names: ['bun', 'blood urea nitrogen'], text: 'Checks a waste substance called urea nitrogen in your blood.', url: 'https://medlineplus.gov/lab-tests/bun-blood-urea-nitrogen/' },
   { names: ['creatinine', 'serum creatinine'], text: 'Checks the amount of a waste substance called creatinine in the sample.', url: 'https://medlineplus.gov/lab-tests/creatinine-test/' },
-  { names: ['alt', 'alanine aminotransferase', 'ast', 'aspartate aminotransferase', 'alp', 'ggt'], text: 'Checks a substance measured as part of liver-related testing.', url: liver },
+  { names: ['alt', 'alt (sgpt)', 'sgpt', 'alanine aminotransferase', 'ast', 'ast (sgot)', 'sgot', 'aspartate aminotransferase', 'alp', 'alkaline phosphatase', 'ggt'], text: 'Checks a substance measured as part of liver-related testing.', url: liver },
   { names: ['albumin'], text: 'Checks a protein called albumin that your liver makes.', url: liver },
   { names: ['bilirubin', 'total bilirubin'], text: 'Checks a substance your body makes when red blood cells break down.', url: liver },
 ]
