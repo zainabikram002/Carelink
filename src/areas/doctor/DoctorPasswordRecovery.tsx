@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { hasAuthFragment } from '../../data/controlled-recovery-url'
 import { Link } from 'react-router-dom'
 import { createDoctorPasswordRecovery } from '../../data'
 
@@ -15,16 +16,18 @@ export function DoctorPasswordRecoveryPage() {
   const [error, setError] = useState('')
   const lifecycle = useRef({ generation: 0 })
 
+  const callback = useRef<Promise<void> | null>(null)
   useEffect(() => {
+    const fragment = window.location.hash
+    if (hasAuthFragment(fragment)) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+      if (recovery && !callback.current) callback.current = recovery.resume(fragment)
+    }
     if (!recovery) { setError('Live account recovery is unavailable in this build.'); setPhase('request'); return }
     const state = lifecycle.current
     const current = ++state.generation
-    const fragment = window.location.hash
-    const hasRecovery = new URLSearchParams(fragment.replace(/^#/, '')).get('type') === 'recovery'
-    if (hasRecovery) {
-      // Remove recovery credentials from browser history before using them.
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
-      void recovery.resume(fragment).then(() => {
+    if (callback.current) {
+      void callback.current.then(() => {
         if (state.generation === current) setPhase('password')
       }).catch(() => {
         if (state.generation !== current) return
@@ -72,7 +75,7 @@ export function DoctorPasswordRecoveryPage() {
         This restores access to an existing confirmed-email Auth identity. It does not assign a doctor role or open enrollment.
       </p>
       {phase === 'checking' && <p role="status">Checking the recovery link…</p>}
-      {phase === 'request' && <form className="auth-form" onSubmit={event => void request(event)}>
+      {recovery && phase === 'request' && <form className="auth-form" onSubmit={event => void request(event)}>
         <label htmlFor="doctor-recovery-email">Existing account email</label>
         <input id="doctor-recovery-email" type="email" required autoComplete="email" value={email}
           onChange={event => setEmail(event.target.value)} />
