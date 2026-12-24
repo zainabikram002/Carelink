@@ -19,7 +19,7 @@ it('uses the confirmed caller and same retry key, omitting extra fields',async()
     .mockResolvedValue({data:{patientId:id,carelinkId:'CL-DEMO-0042'}})
   const user = { id:other, phone, phone_confirmed_at:'confirmed',email_confirmed_at:'confirmed',email:'demo@example.invalid' }
   const get = (()=>({auth:{getUser:async()=>({data:{user}})},functions:{invoke}})) as unknown as GetClient
-  const submit=patientContinuation(get,'portal',other)
+  const submit=patientContinuation(get,'portal')
   const extra={...input,password:'never',ownerId:other,consents:{...input.consents,version:'never'}}
   expect(await submit(id,extra)).toEqual({code:'IDEMPOTENCY_CONFLICT'})
   expect(await submit(id,extra)).toEqual({patientId:id,carelinkId:'CL-DEMO-0042'})

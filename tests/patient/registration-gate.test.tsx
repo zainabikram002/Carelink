@@ -10,21 +10,15 @@ vi.mock('../../src/areas/patient/service', () => ({
 import { PatientRegistration } from '../../src/areas/patient/PatientRegistration'
 
 describe('Patient public registration gate', () => {
-  it('displays the exact approved policies without preselecting consent or collecting identity data while live enrollment is closed', () => {
+  it('keeps the public account and identity forms hidden while the public gate is closed', () => {
     mocks.isMock.mockReturnValue(false)
     const markup = renderToStaticMarkup(<MemoryRouter><PatientRegistration /></MemoryRouter>)
-    expect(markup).toContain('demo-terms-v2')
-    expect(markup).toContain('demo-privacy-v3')
-    expect(markup).toContain('demo-emergency-v1')
-    expect(markup).toContain('Participation is voluntary.')
-    expect(markup).toContain('CareLink privacy notice for adult testers')
-    expect(markup).toContain('Emergency access is time limited and audited.')
-    expect((markup.match(/type="checkbox"/g) ?? []).length).toBe(3)
-    expect(markup).not.toMatch(/type="checkbox" checked/)
+    expect(markup).toContain('Public registration is currently unavailable')
+    expect((markup.match(/type="checkbox"/g) ?? []).length).toBe(0)
     expect(markup).not.toContain('CNIC number')
     expect(markup).not.toContain('type="password"')
     expect(markup).toContain('Patient enrollment unavailable')
-    expect(markup).toContain('Controlled fictional enrollment is limited to the approved, confirmed Auth identity')
+    expect(markup).not.toContain('Create your patient account')
     expect(mocks.enroll).not.toHaveBeenCalled()
   })
   it('keeps the existing fictional registration form available', () => {
