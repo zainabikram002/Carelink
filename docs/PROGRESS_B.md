@@ -64,14 +64,8 @@
 
 ## Controlled fictional enrollment frontend preparation | 2026-12-23
 
-- Added a fail-closed Portal UI admission allowlist keyed to one confirmed Auth
-  UUID (`VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID`). It is blank by
-  default, requires both email and phone confirmation, and admits no other
-  account. The continuation adapter rechecks the same UUID against the
-  confirmed Auth identity before invoking the Edge function. This is only a
-  client restriction; it does not enable or replace
-  A's server-side gate. Do not configure the UUID until Zayan confirms the
-  restricted hosted prerequisites. The Edge flag remains disabled.
+- Historical implementation superseded by PR #27. The frontend UUID setting
+  was retired. Use the [current controlled enrollment requirements](review/EMAIL_VERIFIED_CONTROLLED_PATIENT_ENROLLMENT.md).
 - A `CONSENT_POLICY_CHANGED` response now clears all three consent selections
   and the stable request UUID, then tells the patient to refresh and review the
   currently published policies. No identity or registration fields are erased.

@@ -731,3 +731,7 @@ Production remains closed: scan, doctor enrollment, enrollment context and evide
 Reconciled the release cut after the five migrations added after Phase 3.9. The source ledger now covers 60 inputs (55 previously recorded plus three patient and two doctor migrations); the grouped deployment manifest contains 53 SQL files. `scripts/promote-hosted-migrations.mjs` and the promoted rehearsal enforce those counts. The rehearsal now verifies every source and deployable manifest digest against its file before applying the set.
 
 Updated `a_doctor_continuation.sql` to exercise the email-confirmed doctor enrollment overload and assert that service_role cannot execute the legacy phone-dependent overload. Disposable PostgreSQL 19 rehearsal passed with 53 migrations applied, 37 SQL groups passed, 0 failed, and RLS enabled on 41/41 public tables. No hosted migration, enrollment gate, scanner gate, or Netlify deployment changed.
+
+## PR #32 integration conflict resolution | 2026-12-25
+
+Merged the latest `integration/team` update containing PR #30 and resolved the only content conflict in `scripts/rehearse-promoted-migrations.mjs`. The runner retains the 60-source validation and verifies all 53 deployable entries and their hashes against `HOSTED_DEPLOYABLE_MIGRATIONS.csv`; it does not revert to PR #30's intermediate 51-file count. Re-ran the full disposable PostgreSQL 19 rehearsal after the merge: 53 migrations, 37 SQL groups passed, 0 failed, RLS 41/41. No hosted changes.
