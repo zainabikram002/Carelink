@@ -47,3 +47,21 @@ export function preEnrollmentAuthClientFor(url?: string, anonKey?: string): GetC
     return client
   }
 }
+
+// Each controlled enrollment screen gets a fresh in-memory client. Native
+// recovery fragments are consumed explicitly by that screen, not by the
+// ordinary role-protected client or the unrelated phone verification page.
+export function controlledPatientAuthClientFor(url?: string, anonKey?: string): GetClient {
+  let client: SupabaseClient | undefined
+  return () => {
+    if (!url || !anonKey) throw new Error('Supabase configuration is incomplete.')
+    client ??= createClient(url, anonKey, {
+      auth: {
+        storageKey: 'carelink-controlled-patient-enrollment',
+        persistSession: false, autoRefreshToken: false, detectSessionInUrl: false,
+        flowType: 'implicit',
+      },
+    })
+    return client
+  }
+}
