@@ -45,7 +45,7 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(p_owner_id::text,39156000));
   select * into auth_user from auth.users where id=p_owner_id for update;
   if not found or auth_user.deleted_at is not null or auth_user.email is null
-     or auth_user.email_confirmed_at is null or auth_user.phone is null
+     or auth_user.email_confirmed_at is null
      or jsonb_typeof(p_registration->'fullName') is distinct from 'string'
      or nullif(btrim(p_registration->>'fullName'),'') is null or length(p_registration->>'fullName')>150
      or jsonb_typeof(p_registration->'dateOfBirth') is distinct from 'string'
@@ -54,8 +54,9 @@ begin
      or jsonb_typeof(p_registration->'identityType') is distinct from 'string'
      or p_registration->>'identityType' not in ('cnic','passport')
      or jsonb_typeof(p_registration->'phone') is distinct from 'string'
-     or p_registration->>'phone' is distinct from auth_user.phone
-     or auth_user.phone !~ '^\+[1-9][0-9]{7,14}$'
+     or (auth_user.phone_confirmed_at is not null and auth_user.phone is null)
+     or (auth_user.phone is not null and p_registration->>'phone' is distinct from auth_user.phone)
+     or p_registration->>'phone' !~ '^\+[1-9][0-9]{7,14}$'
      or jsonb_typeof(p_registration->'email') is distinct from 'string'
      or lower(btrim(p_registration->>'email')) is distinct from lower(btrim(auth_user.email))
      or jsonb_typeof(p_registration->'address') is distinct from 'string'
@@ -120,7 +121,7 @@ begin
 
   begin
     insert into public.profiles(id,full_name,email,phone)
-      values(p_owner_id,btrim(p_registration->>'fullName'),lower(btrim(auth_user.email)),auth_user.phone);
+      values(p_owner_id,btrim(p_registration->>'fullName'),lower(btrim(auth_user.email)),p_registration->>'phone');
     carelink_id:=carelink_private.b_generate_carelink_id();
     insert into public.patients(user_id,carelink_id,identity_hash)
       values(p_owner_id,carelink_id,p_identity_hash) returning id, patients.carelink_id into patient_id, carelink_id;

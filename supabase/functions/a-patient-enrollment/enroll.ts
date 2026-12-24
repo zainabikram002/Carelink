@@ -135,7 +135,9 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
       }
       const emailOnly = config.emailOnlyUserIds?.has(user.id.toLowerCase()) === true
       if (!user.email_confirmed_at || (!user.phone_confirmed_at && !emailOnly) || user.is_anonymous ||
-          typeof user.email!=='string' || !user.email.trim() || user.phone!==body.phone) {
+          typeof user.email!=='string' || !user.email.trim() ||
+          (user.phone_confirmed_at && user.phone !== body.phone) ||
+          (!user.phone_confirmed_at && user.phone !== null && user.phone !== body.phone)) {
         return reply(origin, 403, { code: 'REGISTRATION_NOT_CONFIRMED' })
       }
       if (!await deps.checkRate(user.id, requestId)) return reply(origin, 429, { code: 'RATE_LIMITED' })
@@ -150,7 +152,7 @@ export function patientEnrollment(config: Config, deps: Dependencies) {
         `carelink:patient-identity:v1:${body.identityType}:${normalized}`)
       const registration: Registration = {
         fullName: body.fullName.trim(), dateOfBirth: body.dateOfBirth, gender: body.gender.trim().toLowerCase(),
-        identityType: body.identityType as Registration['identityType'], phone: user.phone!,
+        identityType: body.identityType as Registration['identityType'], phone: body.phone,
         email: user.email.trim().toLowerCase(), address: body.address.trim(),
         emergencyContact: { name: emergency.name.trim(), relation: emergency.relation.trim(), phone: emergency.phone },
       }

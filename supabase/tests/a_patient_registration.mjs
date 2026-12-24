@@ -7,10 +7,10 @@ import { patientEnrollment, registrationArguments } from '../functions/a-patient
 export async function checkPatientRegistration(db) {
   const portal = 'https://portal.invalid'
   const key = randomUUID()
-  const owner = { id: randomUUID(), email: 'edge@carelink.invalid', phone: '+923000000057',
+  const owner = { id: randomUUID(), email: 'edge@carelink.invalid', phone: null,
     email_confirmed_at: '2026-12-22', phone_confirmed_at: null }
   const body = { fullName: ' Example Adult ', gender: 'Female', dateOfBirth: '1990-01-01',
-    identityType: 'cnic', identityNumber: '12345-1234567-1', phone: owner.phone, address: 'Example address',
+    identityType: 'cnic', identityNumber: '12345-1234567-1', phone: '+923000000057', address: 'Example address',
     emergencyContact: { name: 'Example Contact', relation: 'Sibling', phone: '+923000000058' },
     consents: { terms: true, privacy: true, emergency: true },
     consentVersions: { terms: 'v1', privacy: 'v1', emergency: 'v1' } }

@@ -61,7 +61,7 @@ test('derives confirmed owner/email/phone, versions, hashes and returns only reg
 })
 
 test('email-only exception requires its exact UUID and leaves Auth phone unconfirmed',async()=>{
-  const emailOnlyUser={...user,phone_confirmed_at:null}
+  const emailOnlyUser={...user,phone:null,phone_confirmed_at:null}
   const d=deps({authenticate:vi.fn(async()=>emailOnlyUser)})
   const allowlisted=patientEnrollment({portal,enabled:true,hmacKey:'fixture',allowedUserIds,
     emailOnlyUserIds:new Set([user.id])},d)

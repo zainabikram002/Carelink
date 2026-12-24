@@ -24,7 +24,7 @@ export function patientEnrollmentIdentity(client: GetClient, site: Site, emailOn
       const { data, error } = await client().auth.getUser()
       const user = data.user
       const scopedEmailOnly = Boolean(emailOnlyUserId && user?.id.toLowerCase() === emailOnlyUserId.toLowerCase())
-      if (error || !user || user.is_anonymous || !user.email || !user.email_confirmed_at || !user.phone ||
+      if (error || !user || user.is_anonymous || !user.email || !user.email_confirmed_at || (!user.phone && !scopedEmailOnly) ||
           (!user.phone_confirmed_at && !scopedEmailOnly)) return null
       return user.id
     } catch { return null }
@@ -60,7 +60,8 @@ export function patientContinuation(client: GetClient, site: Site, allowedUserId
       if (auth.error || !user) return { code: 'UNAUTHENTICATED' }
       const scopedEmailOnly = user.id.toLowerCase() === (allowedUserId ?? '').toLowerCase()
       if (user.is_anonymous || !user.email_confirmed_at || (!user.phone_confirmed_at && !scopedEmailOnly) ||
-          !user.email || user.phone !== input.phone) return { code: 'REGISTRATION_NOT_CONFIRMED' }
+          !user.email || (user.phone_confirmed_at ? user.phone !== input.phone : Boolean(user.phone && user.phone !== input.phone)))
+        return { code: 'REGISTRATION_NOT_CONFIRMED' }
       if (!z.string().uuid().safeParse(allowedUserId).success ||
           user.id.toLowerCase() !== allowedUserId!.toLowerCase()) return unavailable
       const consentVersions = consentVersionsSchema.safeParse(input.consentVersions)

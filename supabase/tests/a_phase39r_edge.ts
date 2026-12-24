@@ -68,9 +68,9 @@ Deno.test('patient service requires enabled gate and seven server arguments',asy
 })
 
 Deno.test('email-only patient exception is exact-UUID scoped and does not confirm the phone',async()=>{
-  const emailOnlyUser={...user,id,email:'patient@carelink.invalid',phone_confirmed_at:null}
+  const emailOnlyUser={...user,id,email:'patient@carelink.invalid',phone:null,phone_confirmed_at:null}
   const input={fullName:'Example Patient',dateOfBirth:'1990-01-01',gender:'Female',identityType:'cnic',
-    identityNumber:'12345-1234567-1',phone:emailOnlyUser.phone,address:'Example address',
+    identityNumber:'12345-1234567-1',phone:'+923000000042',address:'Example address',
     emergencyContact:{name:'Example Contact',relation:'Sibling',phone:'+923000000043'},
     consents:{terms:true,privacy:true,emergency:true},consentVersions:{terms:'1',privacy:'3',emergency:'2'}}
   let registered=false

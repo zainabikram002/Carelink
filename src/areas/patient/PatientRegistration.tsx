@@ -21,8 +21,8 @@ const initial: PatientRegistrationValues = {
 const controlledEnrollmentUserId = import.meta.env.VITE_B_CONTROLLED_PATIENT_ENROLLMENT_USER_ID
 
 const enrollmentMessages = {
-  UNAUTHENTICATED: 'Confirm your email and phone before continuing.',
-  REGISTRATION_NOT_CONFIRMED: 'Confirm your email and phone before continuing.',
+  UNAUTHENTICATED: 'Confirm your email before continuing.',
+  REGISTRATION_NOT_CONFIRMED: 'Confirm your email before continuing. Phone-based features require a confirmed phone.',
   ADULT_ENROLLMENT_REQUIRED: 'Verified guardian registration is not available yet.',
   CONSENT_POLICY_UNAVAILABLE: 'The current consent documents are unavailable.',
   CONSENT_POLICY_CHANGED: 'The published consent versions changed. Your selections were cleared. Refresh and review the current documents before retrying.',

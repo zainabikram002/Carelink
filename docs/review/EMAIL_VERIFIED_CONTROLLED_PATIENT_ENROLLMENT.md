@@ -8,9 +8,9 @@ The current hosted Supabase Auth settings report `external.phone=false`, `phone_
 
 ## Proposed exception
 
-The Edge Function recognizes a separate, empty-by-default `CARELINK_PATIENT_ENROLLMENT_EMAIL_ONLY_USER_ALLOWLIST`. An account must still appear in the existing `CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST`; the exact Auth UUID must match, the Auth email must be confirmed, the user must not be anonymous, and the submitted phone must match the phone already attached to that Auth identity. Only the phone confirmation prerequisite is relaxed for this exact UUID. The global feature flag remains mandatory.
+The Edge Function recognizes a separate, empty-by-default `CARELINK_PATIENT_ENROLLMENT_EMAIL_ONLY_USER_ALLOWLIST`. An account must still appear in the existing `CARELINK_PATIENT_ENROLLMENT_USER_ALLOWLIST`; the exact Auth UUID must match, the Auth email must be confirmed, and the user must not be anonymous. If an Auth phone is already attached, the submitted phone must match it; if none is attached, the registration phone is stored as unverified contact data. Only the phone confirmation prerequisite is relaxed for this exact UUID. The global feature flag remains mandatory.
 
-The transactional RPC still binds to the supplied `p_owner_id`, locks the Auth row, requires confirmed email and matching Auth phone, validates current consent versions, prevents duplicate owner/identity registration, creates profile/patient/consents/role atomically, and records the verified-phone state in the existing audit event. Its existing service-role-only execute grant is preserved. It does not change Auth phone confirmation.
+The transactional RPC still binds to the supplied `p_owner_id`, locks the Auth row, requires confirmed email, validates the submitted phone format and matches any Auth phone already attached, validates current consent versions, prevents duplicate owner/identity registration, creates profile/patient/consents/role atomically, and records the verified-phone state in the existing audit event. Its existing service-role-only execute grant is preserved. It does not change Auth phone confirmation.
 
 Emergency identity matching still requires `auth.users.phone_confirmed_at IS NOT NULL`; doctor enrollment continues to require phone verification and its existing scanner prerequisites.
 
