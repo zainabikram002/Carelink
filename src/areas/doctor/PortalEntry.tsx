@@ -30,7 +30,7 @@ export function Registration() {
       directoryState="ready" reloadDirectory={()=>void enrollment.refetch()}
       onSignIn={()=>navigate('/signin?role=doctor')} />
       : import.meta.env.VITE_C_DOCTOR_EMAIL_ONLY_ENROLLMENT_ENABLED === 'true' && doctorEnrollmentService
-        ? <DoctorEmailSignup signUp={doctorEnrollmentService.signUp} signIn={async(email,password)=>{
+        ? <DoctorEmailSignup signIn={async(email,password)=>{
             const service=doctorEnrollmentService
             if(!service)throw new Error('Enrollment unavailable.')
             await service.signIn(email,password)
@@ -53,41 +53,34 @@ export function Registration() {
     onSignIn={() => navigate('/signin?role=doctor')} />
 }
 
-function DoctorEmailSignup({signUp,signIn}:{
-  signUp:(email:string,password:string,origin:string)=>Promise<{confirmationRequired:true}>
+function DoctorEmailSignup({signIn}:{
   signIn:(email:string,password:string)=>Promise<void>
 }) {
   const [email,setEmail]=useState('')
   const [password,setPassword]=useState('')
-  const [confirmation,setConfirmation]=useState('')
   const [busy,setBusy]=useState(false)
-  const [sent,setSent]=useState(false)
-  const [existing,setExisting]=useState(false)
   const [error,setError]=useState('')
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();setError('')
-    if((existing&&!password)||(!existing&&(password.length<10||password!==confirmation))){setError(existing?'Enter your password.':'Use at least 10 characters and enter the same password twice.');return}
+    if(!password){setError('Enter your password.');return}
     setBusy(true)
     try {
-      if(existing){await signIn(email,password);setPassword('');return}
-      await signUp(email,password,window.location.origin);setPassword('');setConfirmation('');setSent(true)
+      await signIn(email,password)
+      setPassword('')
     }
-    catch { setError('Could not start email enrollment. Sign in if you already have an account, or try again later.') }
+    catch { setError('Could not continue enrollment. Check your confirmed account details and try again.') }
     finally { setBusy(false) }
   }
   return <section className="auth-panel">
     <h1>Doctor email enrollment</h1>
-    {sent ? <p role="status">Check your email and open the CareLink confirmation link to continue. No phone number or SMS code is required.</p> : <>
-      <p className="mt-2 text-sm text-slate-600">Confirm your email to create an application. Licence and workplace review are still required before clinical access.</p>
-      <form className="auth-form mt-5" onSubmit={event=>void submit(event)}>
-        <label htmlFor="doctor-email">Email</label><input id="doctor-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={event=>setEmail(event.target.value)} />
-        <label htmlFor="doctor-password">Password</label><input id="doctor-password" type="password" autoComplete={existing?'current-password':'new-password'} required minLength={existing?undefined:10} value={password} onChange={event=>setPassword(event.target.value)} />
-        {!existing&&<><label htmlFor="doctor-confirm-password">Confirm password</label><input id="doctor-confirm-password" type="password" autoComplete="new-password" required minLength={10} value={confirmation} onChange={event=>setConfirmation(event.target.value)} /></>}
-        {error&&<p role="alert">{error}</p>}
-        <button className="auth-primary w-full" disabled={busy}>{busy?'Sending…':'Create account and send confirmation email'}</button>
-      </form>
-    </>}
-    {!sent&&<button className="mt-4 text-sm font-semibold underline" type="button" onClick={()=>{setExisting(!existing);setError('');setPassword('');setConfirmation('')}}>{existing?'Create a new account':'Already have an account? Continue with email'}</button>}
+    <p className="mt-2 text-sm text-slate-600">Continue with your existing confirmed email account. A doctor application remains pending until professional and workplace review; submitting it does not grant clinical access.</p>
+    <form className="auth-form mt-5" onSubmit={event=>void submit(event)}>
+      <label htmlFor="doctor-email">Email</label><input id="doctor-email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={event=>setEmail(event.target.value)} />
+      <label htmlFor="doctor-password">Password</label><input id="doctor-password" type="password" autoComplete="current-password" required value={password} onChange={event=>setPassword(event.target.value)} />
+      {error&&<p role="alert">{error}</p>}
+      <button className="auth-primary w-full" disabled={busy}>{busy?'Checking…':'Continue with email'}</button>
+    </form>
+    <p className="mt-3 text-sm text-slate-600">New account creation is paused while public Auth signup is disabled. Patient signup remains closed.</p>
     <p className="mt-3 text-sm"><Link to="/signin?role=doctor">Doctor sign in</Link></p>
   </section>
 }
