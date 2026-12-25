@@ -735,3 +735,9 @@ Updated `a_doctor_continuation.sql` to exercise the email-confirmed doctor enrol
 ## PR #32 integration conflict resolution | 2026-12-25
 
 Merged the latest `integration/team` update containing PR #30 and resolved the only content conflict in `scripts/rehearse-promoted-migrations.mjs`. The runner retains the 60-source validation and verifies all 53 deployable entries and their hashes against `HOSTED_DEPLOYABLE_MIGRATIONS.csv`; it does not revert to PR #30's intermediate 51-file count. Re-ran the full disposable PostgreSQL 19 rehearsal after the merge: 53 migrations, 37 SQL groups passed, 0 failed, RLS 41/41. No hosted changes.
+
+## PR #33 doctor consent review corrections | 2026-12-25
+
+Updated the consent source and Doctor onboarding display to the exact five-paragraph wording requested in review. Migration `20261225100000_a_doctor_verification_consent_policy.sql` rotates the current policy in one transaction, preserves history, rejects a same-version digest mismatch, and permits an idempotent retry. Updated the current-policy SQL fixture and the 61-source/54-deployable promotion manifests and rehearsal counts.
+
+Disposable PostgreSQL 19 rehearsal passed with 54 migrations, 38 SQL groups, 0 failures and RLS 41/41. The rehearsal exercised publication against an empty policy table, migration retry, and retirement of an existing current policy while preserving its row. `npm run typecheck`, Vitest 534/534, focused Deno context tests 6/6, and the Portal build with the enrollment flag enabled passed. No hosted migration or secret was changed; enrollment and scanner gates remain false pending approval and corrected Portal deployment.

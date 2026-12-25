@@ -52,3 +52,4 @@
 "51","20261224000300_b_require_verified_phone_for_patient_signup.sql","3a99c9d9a4d103ed8c8bbc57cd1ab26ff0ef905e0a753dbb1ef028057bc8a2dd"
 "52","20261224000400_a_doctor_email_only_enrollment.sql","792c1e316613501dc367bb74bc1c53684b9f12aa6b268c9dfd074c852a976cbc"
 "53","20261224120000_a_doctor_evidence_3_5mb.sql","e64453485e43dc1b1333aa0405974e077cbce83424f05b99464617997892fbe3"
+"54","20261225100000_a_doctor_verification_consent_policy.sql","39b7350bdb4b312014a301d9b99f72226404565a87ba630bd12d0dd32fedcf91"

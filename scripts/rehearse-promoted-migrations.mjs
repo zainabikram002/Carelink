@@ -30,20 +30,45 @@ try {
   if(createHash('sha256').update(bytes).digest('hex')!==row[5]) throw Error('digest mismatch '+row[4])
  }
  const promotion = (await readFile('docs/HOSTED_MIGRATION_PROMOTION.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('\",\"'))
- if(promotion.length!==60)throw Error('Expected 60 source inputs in hosted promotion manifest, found '+promotion.length)
+ if(promotion.length!==61)throw Error('Expected 61 source inputs in hosted promotion manifest, found '+promotion.length)
  for(const row of promotion){
   const bytes=await readFile(row[4])
   if(createHash('sha256').update(bytes).digest('hex')!==row[5])throw Error('Hosted source manifest digest mismatch '+row[4])
  }
  const deployed = (await readdir('supabase/migrations')).filter(name=>name.endsWith('.sql')).sort()
  const deployManifest = (await readFile('docs/HOSTED_DEPLOYABLE_MIGRATIONS.csv','utf8')).trim().split(/\r?\n/).slice(1).map(line=>line.slice(1,-1).split('\",\"'))
- if(deployed.length!==53||deployManifest.length!==deployed.length)throw Error(`Expected 53 deployable migration files and manifest rows, found ${deployed.length}/${deployManifest.length}`)
+ if(deployed.length!==54||deployManifest.length!==deployed.length)throw Error(`Expected 54 deployable migration files and manifest rows, found ${deployed.length}/${deployManifest.length}`)
  for(const [index,name] of deployed.entries()){
   const bytes=await readFile('supabase/migrations/'+name)
   if(deployManifest[index][1]!==name||createHash('sha256').update(bytes).digest('hex')!==deployManifest[index][2])throw Error('Deployable manifest mismatch '+name)
  }
  for(const name of deployed){
+  const doctorPolicyMigration='20261225100000_a_doctor_verification_consent_policy.sql'
+  if(name===doctorPolicyMigration){
+   const empty=(await client.query('select version from carelink_private.a_doctor_policy')).rows
+   if(empty.length!==0)throw Error('Doctor policy publication empty-table case did not start empty')
+  }
   await query('supabase/migrations/'+name);console.log('APPLIED DEPLOYABLE',name)
+  if(name===doctorPolicyMigration){
+   const policyVersion='demo-doctor-verification-v1'
+   const policyDigest=createHash('sha256').update(await readFile('docs/review/doctor-consent/'+policyVersion+'.txt')).digest('hex')
+   const readPolicies=()=>client.query("select version,is_current,encode(content_sha256,'hex') as content_sha256 from carelink_private.a_doctor_policy order by version")
+   const assertPublished=async(preserveLegacy=false)=>{
+    const rows=(await readPolicies()).rows
+    const current=rows.filter(row=>row.is_current)
+    const target=rows.find(row=>row.version===policyVersion)
+    if(current.length!==1||current[0].version!==policyVersion||target?.content_sha256!==policyDigest)throw Error('Doctor consent publication digest or current-policy invariant failed')
+    if(preserveLegacy){const legacy=rows.find(row=>row.version==='rehearsal-prior-doctor-policy-v1');if(!legacy||legacy.is_current)throw Error('Doctor consent rotation did not preserve the retired policy')}
+   }
+   await assertPublished()
+   await query('supabase/migrations/'+name)
+   await assertPublished()
+   await client.query('update carelink_private.a_doctor_policy set is_current=false where version=$1',[policyVersion])
+   await client.query("insert into carelink_private.a_doctor_policy(version,content_sha256,is_current) values($1,decode($2,'hex'),true)",['rehearsal-prior-doctor-policy-v1','a'.repeat(64)])
+   await query('supabase/migrations/'+name)
+   await assertPublished(true)
+   console.log('PASS doctor policy publication: empty table, existing current policy, idempotent retry');passed++
+  }
   if(name==='000_core.sql') await check('supabase/tests/000_core.sql')
   if(name==='20261223100000_b_ai_presentation_budget.sql') await check('supabase/tests/a_ai_intermediate_permissions.sql')
  }

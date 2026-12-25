@@ -98,7 +98,7 @@ function DoctorRegistrationForm(props:Props){
         {mode==="supabase"?<p className="text-sm text-[#64748B]">Your confirmed email is used for this application. Phone verification is not required; your application still needs manual professional review.</p>:<>
         <h2 className="font-bold">Account security</h2>
         <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Create password<input className={field} type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><label className="block text-sm font-semibold">Confirm password<input className={field} type="password" autoComplete="new-password" value={confirmation} onChange={e=>setConfirmation(e.target.value)}/></label></div></>}
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span>{doctorVerificationConsent.trim()}</span></label>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/><span className="whitespace-pre-line">{doctorVerificationConsent.trim()}</span></label>
       </fieldset>
       {!!errors.length&&<ul role="alert" className="list-disc space-y-1 rounded-lg border border-red-200 p-4 pl-8 text-sm text-red-800">{errors.map(error=><li key={error}>{error}</li>)}</ul>}
       {!uncertain&&<button type="submit" className={primary} disabled={busy}>{busy?"Submitting…":"Submit registration"}</button>}
