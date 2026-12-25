@@ -1,0 +1,9 @@
+I confirm that the professional information and supporting evidence I provide are accurate for the intended demonstration.
+
+I consent to CareLink processing my submitted information and evidence for identity verification, security scanning, professional review and institutional affiliation verification.
+
+Submitted evidence may be processed by the configured scanning service and reviewed by authorized administrators. Enrollment remains pending until the required verification and approval procedures are completed.
+
+I understand that submitting an application does not automatically grant clinical access or permission to view patient records.
+
+For this hackathon demonstration, I agree to use fictional information and synthetic evidence only. I may contact the CareLink team to withdraw from the demonstration or request eligible account and data removal.
